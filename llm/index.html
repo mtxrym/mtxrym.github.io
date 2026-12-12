@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>大模型工程教学 — AI Infra · 模型训练 · Agent 机制</title>
+  <meta name="description" content="面向专业开发者的大模型全栈机制与量化工程教学：覆盖 AI Infra（Roofline、FlashAttention-4、vLLM/SGLang、PD 分离、Wide-EP）、模型训练（MLA、混合注意力、5D 并行、DualPipe、FP8/MuonClip、GRPO/DAPO/GSPO）与 Agent 机制（Harness、KV 缓存上下文工程、MCP/A2A、沙箱、评估与安全），配 6 个交互式工程计算器与 ReAct 轨迹步进器。">
+  <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script>
+    // 尽早应用主题与阅读偏好，避免首屏闪烁（独立 try/catch：优先 llm-guide:prefs，损坏或缺失时回退首页 ai-coding-prefs）
+    (function () {
+      function readJson(key) {
+        try {
+          var raw = localStorage.getItem(key);
+          if (!raw) return null;
+          var parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch (e) {
+          return null;
+        }
+      }
+      var root = document.documentElement;
+      var guidePrefs = readJson('llm-guide:prefs') || {};
+      var rootPrefs = readJson('ai-coding-prefs') || {};
+      var theme = guidePrefs.theme;
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = rootPrefs.theme;
+      }
+      if (theme === 'light' || theme === 'dark') {
+        root.dataset.theme = theme;
+      }
+      if (guidePrefs.fontSize === 's' || guidePrefs.fontSize === 'm' || guidePrefs.fontSize === 'l') {
+        root.dataset.fontSize = guidePrefs.fontSize;
+      }
+      if (guidePrefs.focusMode === true) {
+        root.dataset.focus = 'true';
+      }
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳至正文内容</a>
+
+  <header id="llm-header" class="llm-header">
+    <div class="header-inner">
+      <div class="header-left">
+        <button id="mobile-nav-toggle" class="icon-btn mobile-only" type="button" aria-label="打开章节目录" aria-controls="left-sidebar" aria-expanded="false" title="章节目录">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+        <a id="back-to-home" class="back-link" href="../" title="返回 AI Coding 资讯看板" aria-label="返回 AI Coding 资讯看板">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+          <span>AI Coding</span>
+        </a>
+        <span class="header-sep" aria-hidden="true">/</span>
+        <a class="llm-brand" href="#overview" title="大模型工程教学首页">
+          <span class="brand-code" aria-hidden="true">LLM</span>
+          <span class="brand-title">大模型工程教学</span>
+        </a>
+      </div>
+
+      <div class="header-controls">
+        <button id="search-trigger" class="search-trigger" type="button" aria-label="搜索章节与术语（快捷键 /）" aria-haspopup="dialog" aria-controls="search-modal" title="搜索 (/)">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
+          <span class="search-trigger-label">搜索章节与术语</span>
+          <kbd aria-hidden="true">/</kbd>
+        </button>
+
+        <button id="font-size-toggle" class="tool-btn" type="button" data-size="m" aria-label="切换字号（当前：标准 M）" title="切换正文字号 (S / M / L)">
+          <span class="font-size-glyph" aria-hidden="true">A</span><span class="font-size-tag" aria-hidden="true">M</span>
+        </button>
+
+        <button id="focus-mode-toggle" class="icon-btn desktop-only" type="button" aria-pressed="false" aria-label="切换专注阅读模式" title="专注阅读模式（隐藏侧边栏）">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M8 4v16M16 4v16" /></svg>
+        </button>
+
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="切换浅色 / 深色主题" title="切换浅色 / 深色主题">
+          <svg class="ui-icon icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+          <svg class="ui-icon icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
+        </button>
+      </div>
+    </div>
+    <div id="reading-progress-bar" class="reading-progress-bar" role="progressbar" aria-label="本章阅读进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+  <div class="reader-shell">
+    <aside id="left-sidebar" class="left-sidebar" aria-label="课程章节目录">
+      <div class="sidebar-mobile-head">
+        <span class="sidebar-mobile-title">课程目录</span>
+        <button id="mobile-nav-close" class="icon-btn" type="button" aria-label="关闭章节目录" title="关闭">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
+        </button>
+      </div>
+      <nav id="chapter-nav" class="chapter-nav" aria-label="三支柱课程导航"></nav>
+    </aside>
+
+    <main id="main-content" class="main-content" tabindex="-1">
+      <div id="resume-banner" class="resume-banner" role="region" aria-label="继续上次阅读" hidden>
+        <div class="resume-inner">
+          <span class="resume-label">上次阅读</span>
+          <span id="resume-text" class="resume-text"></span>
+        </div>
+        <div class="resume-actions">
+          <a id="resume-link" class="resume-action" href="#overview">继续阅读</a>
+          <button id="resume-dismiss" class="icon-btn resume-dismiss" type="button" aria-label="关闭继续阅读提示" title="关闭">
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <article id="chapter-content" class="chapter-content">
+        <noscript>
+          <p class="callout callout-warn">本教学站依赖本地客户端脚本渲染章节目录与交互式工程计算器，请启用 JavaScript 后刷新。</p>
+        </noscript>
+      </article>
+
+      <div id="chapter-pager" class="chapter-pager" role="navigation" aria-label="上下章导航">
+        <a id="prev-chapter-btn" class="pager-btn pager-prev" href="#overview" hidden></a>
+        <a id="next-chapter-btn" class="pager-btn pager-next" href="#a1" hidden></a>
+      </div>
+
+      <footer class="llm-footer">
+        <p>大模型工程教学（AI Infra · 模型训练 · Agent 机制）· 零外部依赖静态站点</p>
+        <p class="llm-footer-links">
+          <a href="#overview">课程导读</a>
+          <a href="#labs">交互实验室</a>
+          <a href="#references">参考文献与致谢</a>
+          <a href="../">返回 AI Coding 看板</a>
+        </p>
+      </footer>
+    </main>
+
+    <aside id="right-toc" class="right-toc" aria-label="本页目录">
+      <div class="toc-sticky">
+        <p class="toc-heading">本页目录</p>
+        <nav aria-label="当前章节小节">
+          <ul id="toc-list" class="toc-list"></ul>
+        </nav>
+      </div>
+    </aside>
+  </div>
+
+  <div id="search-modal" class="search-modal" role="dialog" aria-modal="true" aria-labelledby="search-modal-title" aria-hidden="true">
+    <div id="search-backdrop" class="search-backdrop" aria-hidden="true"></div>
+    <div class="search-dialog">
+      <h2 id="search-modal-title" class="sr-only">搜索大模型工程教学站内容</h2>
+      <div class="search-input-row">
+        <svg class="ui-icon search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
+        <input id="search-input" type="search" placeholder="搜索章节、术语或机制（如 Roofline / MLA / DualPipe / GRPO / MCP / 屋顶线）" autocomplete="off" spellcheck="false" aria-label="搜索章节、术语或机制">
+        <button id="search-close" class="icon-btn" type="button" aria-label="关闭搜索" title="关闭 (Esc)">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
+        </button>
+      </div>
+      <div id="search-meta" class="search-meta" aria-live="polite">输入中文或英文关键词 · ↑↓ 选择 · Enter 跳转 · Esc 关闭</div>
+      <ul id="search-results" class="search-results" role="listbox" aria-label="搜索结果"></ul>
+    </div>
+  </div>
+
+  <div id="route-announcer" class="sr-only" role="status" aria-live="polite"></div>
+
+  <script src="./js/data-registry.js" defer></script>
+  <script src="./js/content-overview.js" defer></script>
+  <script src="./js/content-infra.js" defer></script>
+  <script src="./js/content-training.js" defer></script>
+  <script src="./js/content-agent.js" defer></script>
+  <script src="./js/calc-engine.js" defer></script>
+  <script src="./js/labs.js" defer></script>
+  <script src="./js/app.js" defer></script>
+</body>
+</html>
