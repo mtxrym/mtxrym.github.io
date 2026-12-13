@@ -1,5 +1,5 @@
 // 离线缓存：页面与数据都走“网络优先、失败回退缓存”，保证在线时永远是最新内容。
-const CACHE = 'ai-coding-v1';
+const CACHE = 'ai-coding-v2';
 const PRECACHE = ['./', './index.html', './index.css', './app.js', './blog.json', './data/status.json', './assets/icon.svg'];
 
 self.addEventListener('install', (event) => {

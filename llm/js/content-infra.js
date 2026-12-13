@@ -198,14 +198,14 @@
     '        <td><code>~279 GB</code> 可用 (288 封装)<br><code>8.0 TB/s</code> · 整柜 <code>~20 TB</code></td>',
     '        <td class="num"><strong>2,500 T</strong><br><small>(5,000 T)</small></td>',
     '        <td class="num"><strong>5,000 T</strong><br><small>(10,000 T)</small></td>',
-    '        <td class="num"><strong>15,000 T</strong><br><small>(30,000 T)</small></td>',
+    '        <td class="num"><strong>15,000 T</strong><br><small>(20,000 T)</small></td>',
     '        <td class="num"><strong>312.5</strong> / <strong>625.0</strong> / <strong>1875.0</strong></td>',
-    '        <td>NVLink 5 · <code>1,800 GB/s</code><br>72-GPU <code>130 TB/s</code> 一致域<br>整柜 <code>1,080 P</code> 稠密 FP4</td>',
+    '        <td>NVLink 5 · <code>1,800 GB/s</code><br>72-GPU <code>130 TB/s</code> 一致域<br>整柜 <code>1,080 P</code> 稠密 / <code>1,440 P</code> 稀疏 FP4</td>',
     '      </tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
-    '<p class="table-note">*注：上表所有 T/P 单位均以十进制 10<sup>12</sup> / 10<sup>15</sup> FLOPs/s 计；H100 FP32 CUDA Core 为 <code>67 T</code>、TF32 Tensor Core 稠密为 <code>494.5 T</code>。HGX B200 部分云端实测档位带宽为 <code>7.7 TB/s</code>（对应 BF16 拐点 <code>292.2</code>），DGX B200 / NVL72 官方档位为 <code>8.0 TB/s</code>。GB200 NVL72 整柜稠密算力为 BF16 <code>180 PFLOPS</code> / FP8 <code>360 PFLOPS</code> / FP4 <code>720 PFLOPS</code>（稀疏 <code>1,440 PFLOPS</code>），另配约 <code>16.7 TB</code> Grace CPU LPDDR5X 内存。</p>',
+    '<p class="table-note">*注：上表所有 T/P 单位均以十进制 10<sup>12</sup> / 10<sup>15</sup> FLOPs/s 计；H100 FP32 CUDA Core 为 <code>67 T</code>、TF32 Tensor Core 稠密为 <code>494.5 T</code>。HGX B200 部分云端实测档位带宽为 <code>7.7 TB/s</code>（对应 BF16 拐点 <code>292.2</code>），DGX B200 / NVL72 官方档位为 <code>8.0 TB/s</code>。GB200 NVL72 整柜稠密算力为 BF16 <code>180 PFLOPS</code> / FP8 <code>360 PFLOPS</code> / FP4 <code>720 PFLOPS</code>（稀疏 <code>1,440 PFLOPS</code>）；GB300 NVL72 整柜稠密 FP4 为 <code>1,080 PFLOPS</code>（单卡 <code>15,000 T</code>），2:4 稀疏 FP4 仍为 <code>1,440 PFLOPS</code>（单卡 <code>20,000 T</code>，即 Dense 的 <code>1.33&times;</code> 而非 <code>2&times;</code>），另配约 <code>16.7 TB</code> Grace CPU LPDDR5X 内存。</p>',
 
     '<h3 id="a1-lower-bounds">2. 物理下界、MFU/MBU 与两步差异归因实战</h3>',
     '<p>现在回到开篇的两个生产谜题。先看 <strong>H100 vs H200 现象</strong>：当系统执行单请求 Decode（<code>batch = 1</code>）时，每个线性层权重读入一次只做 2 次浮点运算（乘加），BF16 算术强度仅为 <code>I &approx; 2 / 2 = 1.0 FLOP/Byte</code>，远低于两款卡的拐点（<code>295.4</code> 与 <code>206.1</code>）。此时决定延迟的是 <code>T_memory = R / &beta;</code>。H200 的 HBM3e 带宽（<code>4.80 TB/s</code>）恰好是 H100（<code>3.35 TB/s</code>）的 <strong><code>1.43&times;</code></strong>——哪怕 Tensor Core 算力分毫未涨，Decode 延迟下界也直接缩短 30%！同理，Llama-3 70B 权重在 FP8 下仅占 <code>70.55 GB</code>，单张 H200（<code>141 GB</code>）即可装下整模型并留出约 <code>70 GB</code> 剩余显存（扣除 <code>10–15%</code> 框架与激活预留后仍约余 <code>56 GB</code> 给 KV Cache），单步权重读取下界为 <code>70.55 GB / 4.80 TB/s = 14.70 ms</code>（零跨卡 AllReduce 开销）。</p>',
@@ -333,7 +333,7 @@
     '<h3 id="a1-questions">3. 思考题</h3>',
     '<div class="thought-questions">',
     '  <ol>',
-    '    <li><span class="badge-diff">★☆☆</span> 一台 8&times;H100 SXM 节点部署 FP8 精度的 DeepSeek-V3（671B 总参数，权重连同缩放因子约 <code>688.6 GB</code>）。按十进制与二进制分别核算，这台 8 卡机器（总标称 <code>640 GB</code> HBM3）能否装下该模型权重？需要至少几张 H200（<code>141 GB</code>）才能在不做 CPU Offload 的前提下留出 <code>&ge; 200 GB</code> 给 KV Cache？',
+    '    <li><span class="badge-diff">★☆☆</span> 一台 8&times;H100 SXM 节点部署 FP8 精度的 DeepSeek-V3（主模型 <code>671B</code> + <code>14B</code> MTP 模块 = Hugging Face safetensors <code>685B</code> 参数，含少量保留 BF16 层与缩放因子合计约 <code>688.6 GB</code>；若不含 MTP，仅 <code>671B</code> 主体 FP8 约 <code>674 GB</code>）。按十进制与二进制分别核算，这台 8 卡机器（总标称 <code>640 GB</code> HBM3）能否装下该模型权重？需要至少几张 H200（<code>141 GB</code>）才能在不做 CPU Offload 的前提下留出 <code>&ge; 200 GB</code> 给 KV Cache？',
     '      <details><summary>展开参考思路</summary><p>8&times;H100 合计仅 <code>640 GB</code>，小于 <code>688.6 GB</code> 权重本身（即使用二进制换算，<code>688.6 GB &approx; 641.3 GiB</code>，而 8&times;80 GB 实际可用仅约 <code>596 GiB</code>），单机 8&times;H100 <strong>装不下</strong>，必须跨机（如 16&times;H100）。若换用 H200（单卡 <code>141 GB</code>）：8&times;H200 合计 <code>1,128 GB</code>，减去 <code>688.6 GB</code> 权重及约 <code>15–20 GB</code>/卡框架开销（约 <code>120–160 GB</code>）后，仍余约 <code>280–320 GB</code> 可用于 KV Cache，刚好满足 <code>&ge; 200 GB</code> 的要求——这正是 8&times;H200 成为单机部署满血 DeepSeek-V3 FP8 黄金规格的物理原因。</p></details>',
     '    </li>',
     '    <li><span class="badge-diff">★★☆</span> 比较 GB200 NVL72 单卡（FP4 <code>10,000 T</code>，<code>8.0 TB/s</code>）与 GB300 NVL72 单卡（FP4 <code>15,000 T</code>，<code>8.0 TB/s</code>）。为什么在 <code>batch = 32</code> 的在线低延迟 Decode 场景下，两者吐字延迟几乎完全相同，而只有在超大并发批或超长 Prefill 下 GB300 的 1.5&times; 算力红利才会兑现？',
@@ -521,7 +521,7 @@
     '<h3 id="a2-flashmla-deepgemm">3. 面向前沿架构的专用算子：FlashMLA 与 DeepGEMM</h3>',
     '<p>随着模型架构演进到 MLA 潜变量注意力与细粒度 FP8 MoE（详见 <a href="#b1">B1</a>、<a href="#b3">B3</a>），通用标准算子已不足以吃满硬件，2025–2026 涌现出两套极具代表性的开源轻量级高性能内核：</p>',
     '<ul>',
-    '  <li><strong>FlashMLA</strong>（<code>deepseek-ai/FlashMLA</code>）：专为 Hopper SM90 与 Blackwell SM100 打造的稠密与稀疏 MLA 解码内核。它在片上直接对 DeepSeek-V3 的 <code>656 B/层</code> FP8 KV 布局（<code>512</code> 维 FP8 潜变量 + <code>64</code> 维 BF16 解耦 RoPE + <code>16 B</code> 缩放因子）执行权重吸收解码，在 H800 上实测可达 <strong><code>3,000 GB/s</code></strong> 访存带宽与 <strong><code>580 TFLOPS</code></strong> 算力。</li>',
+    '  <li><strong>FlashMLA</strong>（<code>deepseek-ai/FlashMLA</code>）：专为 Hopper SM90 与 Blackwell SM100 打造的稠密与稀疏 MLA 内核。其 <strong>BF16 解码内核</strong>（2025 年 2 月首版，4 月升级 seesaw 流水）在 H800 上实测可达 <strong><code>3,000 GB/s</code></strong> 带宽受限吞吐与 <strong><code>580 TFLOPS</code></strong>（升级后达 <strong><code>660 TFLOPS</code></strong>）算力受限吞吐；而面向 DeepSeek-V3.2 的 <strong>FP8 <code>656 B/层</code> 稀疏内核</strong>（2025 年 9 月，片上直接对 <code>512</code> 维 FP8 潜变量 + <code>64</code> 维 BF16 解耦 RoPE + <code>16 B</code> 缩放因子执行权重吸收解码）在 H800 上实测可达 <strong><code>410 TFLOPS</code> Decode / <code>640 TFLOPS</code> Prefill</strong>。</li>',
     '  <li><strong>DeepGEMM</strong>（<code>deepseek-ai/DeepGEMM</code>）：核心代码仅约 <strong>300 行</strong>的轻量级运行时 JIT 编译 FP8 GEMM 库，原生支持稠密矩阵与 MoE 分组布局（Grouped GEMM），深度贴合 DeepSeek-V3 的 <strong><code>1&times;128</code> 激活分片 / <code>128&times;128</code> 权重分块缩放</strong>与 Hopper WGMMA 每 128 步向 FP32 寄存器提精度累加机制。</li>',
     '</ul>',
 
@@ -596,7 +596,7 @@
     '        <tr><td><strong>FlashAttention-1 / 2</strong></td><td>HBM <code>O(N²)</code> 读写与容量爆炸</td><td>SRAM 分块 + Online Softmax + 序列维并行</td></tr>',
     '        <tr><td><strong>FlashAttention-3 (SM90)</strong></td><td>Hopper 同步管线气泡与 FP8 离群值</td><td>TMA + WGMMA Warp 分工 + Ping-Pong + Hadamard；H100 <code>~740 T</code> BF16 / <code>1.2 P</code> FP8</td></tr>',
     '        <tr><td><strong>FlashAttention-4 (SM100)</strong></td><td>Blackwell 非对称扩展（SFU &amp; SMEM 落后 MMA）</td><td>FMA <code>exp2</code> 仿真 + 条件重缩放(<code>~10&times;</code>减量) + <code>256 KB</code> TMEM + 2-CTA + CuTe-DSL；B200 <code>1,613 T</code> (71.7% / 论文口径 71%)</td></tr>',
-    '        <tr><td><strong>FlashMLA / DeepGEMM</strong></td><td>MLA 解码权重吸收与 <code>1&times;128</code> FP8 缩放</td><td>FlashMLA H800 达 <code>3,000 GB/s</code> / <code>580 T</code>；DeepGEMM ~300 行 JIT 分组核</td></tr>',
+    '        <tr><td><strong>FlashMLA / DeepGEMM</strong></td><td>MLA 解码权重吸收与 <code>1&times;128</code> FP8 缩放</td><td>FlashMLA H800：BF16 达 <code>3,000 GB/s</code> / <code>580&rarr;660 T</code>；FP8 <code>656 B</code> 稀疏核 <code>410 T</code> Decode / <code>640 T</code> Prefill；DeepGEMM ~300 行 JIT 分组核</td></tr>',
     '        <tr><td><strong>Piecewise CUDA Graphs</strong></td><td>低延迟 Decode 的 CPU Launch 气泡</td><td>静态分段捕获线性/MLP + 图外动态执行 PagedAttention</td></tr>',
     '      </tbody>',
     '    </table>',
@@ -631,9 +631,9 @@
     '<ol class="ref-list">',
     '  <li><strong>FlashAttention-1 &amp; 2</strong>: Tri Dao et al. <em>FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</em> (<a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener noreferrer">arXiv:2205.14135</a>) &amp; <em>FlashAttention-2</em> (<a href="https://arxiv.org/abs/2307.08691" target="_blank" rel="noopener noreferrer">arXiv:2307.08691</a>).</li>',
     '  <li><strong>FlashAttention-3</strong>: Jay Shah et al. <em>FlashAttention-3: Fast and Accurate Attention with Asynchrony and Low-precision</em> (NeurIPS 2024). <a href="https://arxiv.org/abs/2407.08608" target="_blank" rel="noopener noreferrer">arXiv:2407.08608</a></li>',
-    '  <li><strong>FlashAttention-4</strong>: Tri Dao et al. <em>FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling</em> (MLSys 2026). <a href="https://arxiv.org/abs/2603.05451" target="_blank" rel="noopener noreferrer">arXiv:2603.05451</a></li>',
+    '  <li><strong>FlashAttention-4</strong>: Ted Zadouri et al. (Tri Dao, senior author). <em>FlashAttention-4: Algorithm and Kernel Pipelining Co-Design for Asymmetric Hardware Scaling</em> (MLSys 2026). <a href="https://arxiv.org/abs/2603.05451" target="_blank" rel="noopener noreferrer">arXiv:2603.05451</a></li>',
     '  <li><strong>FlashMLA &amp; DeepGEMM</strong>: DeepSeek-AI. <a href="https://github.com/deepseek-ai/FlashMLA" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/FlashMLA</a> · <a href="https://github.com/deepseek-ai/DeepGEMM" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DeepGEMM</a></li>',
-    '  <li><strong>TileLang</strong>: Lei Wang et al. <em>TileLang: A Composable Tiled Programming Model for AI Systems</em> (ICLR 2026). <a href="https://arxiv.org/abs/2504.17577" target="_blank" rel="noopener noreferrer">arXiv:2504.17577</a> · <a href="https://github.com/tile-ai/tilelang" target="_blank" rel="noopener noreferrer">github.com/tile-ai/tilelang</a></li>',
+    '  <li><strong>TileLang</strong>: Lei Wang et al. <em>TileLang: A Composable Tiled Programming Model for AI Systems</em> (ICLR 2026，OpenReview 原题 <em>Bridge Programmability and Performance in Modern Neural Kernels</em>). <a href="https://arxiv.org/abs/2504.17577" target="_blank" rel="noopener noreferrer">arXiv:2504.17577</a> · <a href="https://github.com/tile-ai/tilelang" target="_blank" rel="noopener noreferrer">github.com/tile-ai/tilelang</a></li>',
     '  <li><strong>李博杰</strong>. 《深入理解 AI Infra：量化分析与系统设计》（第 5 章：算子与运行时），2026. <a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a></li>',
     '</ol>'
   ].join('\n');
@@ -876,7 +876,7 @@
     '      </tr>',
     '    </thead>',
     '    <tbody>',
-    '      <tr><td><strong>核心运行时架构</strong></td><td>独立多进程 <code>EngineCore</code> + ZMQ 通信，彻底重叠 CPU 分词调度与 GPU 执行（较 V0 吞吐 <strong>+1.7&times;</strong>）</td><td>零开销（Zero-Overhead）CPU 调度器，异步提前一拍准备下一轮元数据，极低调度抖动</td><td>NVIDIA 深度定制 C++/CUDA 编译引擎与新 PyTorch 后端双轨并进</td></tr>',
+    '      <tr><td><strong>核心运行时架构</strong></td><td>独立多进程 <code>EngineCore</code> + ZMQ 通信，彻底重叠 CPU 分词调度与 GPU 执行（较 V0 吞吐<strong>最高 1.7&times;</strong>，即最高 +70%）</td><td>零开销（Zero-Overhead）CPU 调度器，异步提前一拍准备下一轮元数据，极低调度抖动</td><td>NVIDIA 深度定制 C++/CUDA 编译引擎与新 PyTorch 后端双轨并进</td></tr>',
     '      <tr><td><strong>KV 与前缀缓存</strong></td><td>PagedAttention + 自动前缀缓存（未命中开销 <code>&lt;1%</code>）与 Chunked Prefill <strong>默认全开</strong>；默认 <code>RECOMPUTE</code> 抢占</td><td><strong>RadixAttention</strong> 基数树原生自动前缀复用，多轮 Agent / 树搜索前缀命中体验极佳</td><td>Paged KV Cache + KV 复用；深度对接 NVIDIA Dynamo 与 LMCache 多级卸载</td></tr>',
     '      <tr><td><strong>CUDA Graph 与约束解码</strong></td><td><strong>Piecewise CUDA Graphs</strong> 默认启用；集成 XGrammar / Guidance</td><td>分段 CUDA Graph；首创 <strong>Compressed FSM 跳跃解码</strong> + XGrammar 原生集成</td><td>静态/动态 Shape 深度图融合与低层算子特调；支持 XGrammar</td></tr>',
     '      <tr><td><strong>前沿特性与硬件生态</strong></td><td>硬件覆盖最广（NVIDIA、AMD ROCm、Intel XPU、TPU），社区模型首日适配极快</td><td>DeepSeek <strong>DP-Attention + Wide-EP</strong>、Spec V2（EAGLE-3 / MTP）落地极其激进</td><td>NVIDIA 独占生态，Hopper/Blackwell <strong>NVFP4 / GB300</strong> Day-0 峰值压榨与 Dynamo 原生协同</td></tr>',
@@ -1126,7 +1126,7 @@
     '</div>',
 
     '<h2 id="a4-wide-ep">四、MoE 推理与 Wide-EP：从专家并集公式到 DP-Attention、DeepEP 与 DBO</h2>',
-    '<p>现在回过头彻底解答开篇的 DeepSeek-V3 MoE 生产难题。MoE 模型的显存容量由<strong>总参数量</strong>决定（DeepSeek-V3 <code>671B</code> 在 FP8 下约 <code>688.6 GB</code>），而单请求 Decode 的访存量表面上看只等于<strong>活跃参数量</strong>（<code>37B</code> = <code>17.1B</code> 稠密与共享层 + <code>20.4B</code> 来自 8/256 个路由专家）。可一旦进入高并发批处理，每个 Token 都会独立路由到 <code>k = 8</code> 个专家——一个批大小为 <code>B</code> 的前向步骤，究竟要从 HBM 读入多少个不重复的路由专家？概率论给出了冷酷的<strong>批内唯一专家并集公式</strong>：</p>',
+    '<p>现在回过头彻底解答开篇的 DeepSeek-V3 MoE 生产难题。MoE 模型的显存容量由<strong>总参数量</strong>决定（DeepSeek-V3 主模型 <code>671B</code> + <code>14B</code> MTP 模块 = Hugging Face safetensors <code>685B</code> 参数，含少量保留 BF16 层与 FP8 缩放因子合计约 <code>688.6 GB</code>；仅 <code>671B</code> 主体 FP8 约 <code>674 GB</code>），而单请求 Decode 的访存量表面上看只等于<strong>活跃参数量</strong>（约 <code>37B</code>，精确 <code>37.5B = 17.1B</code> 稠密与共享层 + <code>20.4B</code> 来自 8/256 个路由专家）。可一旦进入高并发批处理，每个 Token 都会独立路由到 <code>k = 8</code> 个专家——一个批大小为 <code>B</code> 的前向步骤，究竟要从 HBM 读入多少个不重复的路由专家？概率论给出了冷酷的<strong>批内唯一专家并集公式</strong>：</p>',
 
     '<div class="math-block">',
     '  <div><strong>MoE 批内唯一激活专家数期望（均匀路由，总路由专家 E_routed，每 Token 选 k 个）</strong></div>',
@@ -1285,7 +1285,7 @@
     '  <li><strong>NVIDIA Dynamo &amp; NIXL</strong>: NVIDIA Technical Blog (2025). <a href="https://developer.nvidia.com/blog/introducing-nvidia-dynamo-a-low-latency-distributed-inference-framework-for-scaling-reasoning-ai-models/" target="_blank" rel="noopener noreferrer">Introducing NVIDIA Dynamo</a> · <a href="https://github.com/ai-dynamo/dynamo" target="_blank" rel="noopener noreferrer">github.com/ai-dynamo/dynamo</a></li>',
     '  <li><strong>Speculative Decoding &amp; EAGLE-3</strong>: Yaniv Leviathan et al. <em>Fast Inference from Transformers via Speculative Decoding</em> (ICML 2023); Yuhui Li et al. <em>EAGLE-3</em> (2025, <a href="https://arxiv.org/abs/2503.01840" target="_blank" rel="noopener noreferrer">arXiv:2503.01840</a>).</li>',
     '  <li><strong>Quantization &amp; NVIDIA NVFP4</strong>: SmoothQuant (ICML 2023), GPTQ (ICLR 2023), AWQ (MLSys 2024); NVIDIA Technical Blog <a href="https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/" target="_blank" rel="noopener noreferrer">Introducing NVFP4</a> (2025).</li>',
-    '  <li><strong>DeepSeek-V3 (MTP/FP8/Wide-EP) &amp; DeepInfer / DeepEP / EPLB</strong>: DeepSeek-AI (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>); DeepSeek Open Source Infrastructure (<a href="https://github.com/deepseek-ai/deepinfer" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/deepinfer</a>).</li>',
+    '  <li><strong>DeepSeek-V3 (MTP/FP8/Wide-EP) &amp; DeepInfer / DeepEP / EPLB</strong>: DeepSeek-AI (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>); DeepSeek Open Source Infrastructure (<a href="https://github.com/deepseek-ai/DeepInfer" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DeepInfer</a> · <a href="https://github.com/deepseek-ai/DeepEP" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DeepEP</a> · <a href="https://github.com/deepseek-ai/EPLB" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/EPLB</a>).</li>',
     '  <li><strong>李博杰</strong>. 《深入理解 AI Infra：量化分析与系统设计》（第 8、9 章：推测解码、量化与分布式推理），2026. <a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a></li>',
     '</ol>'
   ].join('\n');

@@ -470,14 +470,32 @@
       var ridgeMarkerBox = { x1: ridgeX - 6, y1: peakY - 6, x2: ridgeX + 6, y2: peakY + 6 };
 
       var memBottomBox = makeTextBox(padL + 10, padT + plotH - 12, 'start', memBoundStr);
-      var memTopBox = makeTextBox(padL + 10, padT + 15, 'start', memBoundStr);
-      var memNeedTop = (decX < (padL + 220) && decY > (padT + plotH - 52)) ||
-        rectOverlapArea(memBottomBox, decMarkerBox, 8) > 0 ||
-        rectOverlapArea(memBottomBox, preMarkerBox, 8) > 0;
-      var memBoundY = (memNeedTop && rectOverlapArea(memTopBox, ridgeBox, 6) === 0)
-        ? (padT + 15)
-        : (padT + plotH - 12);
-      var memBoundBox = memBoundY === (padT + 15) ? memTopBox : memBottomBox;
+      var memTopBox = makeTextBox(padL + 10, padT + 18, 'start', memBoundStr);
+      var memTopClear = rectOverlapArea(memTopBox, ridgeBox, 6) === 0 &&
+        rectOverlapArea(memTopBox, decMarkerBox, 8) === 0 &&
+        rectOverlapArea(memTopBox, preMarkerBox, 8) === 0;
+      var memBoundY = memTopClear ? (padT + 18) : (padT + plotH - 12);
+      var memBoundBox = memTopClear ? memTopBox : memBottomBox;
+
+      function rooflineYAtX(xPos, isEff) {
+        var frac = (xPos - padL) / plotW;
+        var ai = minAi * Math.pow(maxAi / minAi, Math.max(0, Math.min(1, frac)));
+        var tf = isEff
+          ? Math.min(ai * res.hardware.hbmBwTBps * res.inputs.memUtil, res.hardware.peakDenseTflopsPerGpu * res.inputs.computeUtil)
+          : Math.min(ai * res.hardware.hbmBwTBps, res.hardware.peakDenseTflopsPerGpu);
+        return yOf(tf);
+      }
+      function boxCrossesLinePenalty(box) {
+        var xs = [box.x1, (box.x1 + box.x2) / 2, box.x2];
+        var pen = 0;
+        for (var xi2 = 0; xi2 < xs.length; xi2++) {
+          var pyPeak = rooflineYAtX(xs[xi2], false);
+          if (pyPeak >= box.y1 - 3 && pyPeak <= box.y2 + 3) pen += 1800;
+          var pyEff = rooflineYAtX(xs[xi2], true);
+          if (pyEff >= box.y1 - 2 && pyEff <= box.y2 + 2) pen += 900;
+        }
+        return pen;
+      }
 
       var decLabelStr = 'Decode (' + fmtNum(res.decode.arithmeticIntensity, 1) + ')';
       var preLabelStr = 'Prefill (' + fmtNum(res.prefill.arithmeticIntensity, 0) + ')';
@@ -525,7 +543,7 @@
         for (var c = 0; c < raw.length; c++) {
           var cand = raw[c];
           var box = makeTextBox(cand.x, cand.y, cand.anchor, str);
-          var staticPen = outOfPlotPenalty(box);
+          var staticPen = outOfPlotPenalty(box) + boxCrossesLinePenalty(box);
           var mDec = rectOverlapArea(box, decMarkerBox, 1);
           var mPre = rectOverlapArea(box, preMarkerBox, 1);
           var mRid = rectOverlapArea(box, ridgeMarkerBox, 1);
@@ -568,7 +586,7 @@
       var preLabelY = bestPre.y;
       var preAnchor = bestPre.anchor;
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="GPU 屋顶线对数坐标图：显示带宽受限区、算力受限区与 Prefill/Decode 实时落点">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="GPU 屋顶线对数坐标图：显示带宽受限区、算力受限区与 Prefill/Decode 实时落点">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<rect x="' + padL + '" y="' + padT + '" width="' + Math.max(0, ridgeX - padL).toFixed(1) + '" height="' + plotH + '" fill="var(--diag-coral)" opacity="0.28"/>' +
         '<rect x="' + ridgeX.toFixed(1) + '" y="' + padT + '" width="' + Math.max(0, padL + plotW - ridgeX).toFixed(1) + '" height="' + plotH + '" fill="var(--diag-blue)" opacity="0.24"/>' +
@@ -579,7 +597,7 @@
         '<polyline fill="none" stroke="var(--diag-blue-stroke)" stroke-width="2.5" points="' + leftPeak + ' ' + kneePeak + ' ' + rightPeak + '"/>' +
         '<polyline fill="none" stroke="var(--diag-line)" stroke-width="1.5" stroke-dasharray="4,4" points="' + effPts.join(' ') + '"/>' +
         '<circle cx="' + ridgeX.toFixed(1) + '" cy="' + peakY.toFixed(1) + '" r="4.5" fill="var(--diag-amber-stroke)"/>' +
-        '<text x="' + ridgeLabelX.toFixed(1) + '" y="' + (padT + 15) + '" text-anchor="' + ridgeAnchor + '" font-size="12.5" font-weight="600" fill="var(--warn)">' + ridgeStr + '</text>' +
+        '<text x="' + ridgeLabelX.toFixed(1) + '" y="' + (padT + 18) + '" text-anchor="' + ridgeAnchor + '" font-size="12.5" font-weight="600" fill="var(--warn)">' + ridgeStr + '</text>' +
         '<text x="' + (padL + 10) + '" y="' + memBoundY + '" font-size="12.5" font-weight="600" fill="var(--track-agent)">' + memBoundStr + '</text>' +
         '<text x="' + (padL + plotW - 10) + '" y="' + (padT + plotH - 12) + '" text-anchor="end" font-size="12.5" font-weight="600" fill="var(--accent-ink)">' + compBoundStr + '</text>' +
         /* Decode marker (diamond) */
@@ -624,7 +642,7 @@
       }
       var dynamicH = Math.max(H, 138 + rows.length * 24 + 18);
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + dynamicH + '" style="min-width:680px;" role="img" aria-label="集群 HBM 显存堆叠条与不同 Attention 机制单 Token KV 对比图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + dynamicH + '" style="min-width:620px;" role="img" aria-label="集群 HBM 显存堆叠条与不同 Attention 机制单 Token KV 对比图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + dynamicH + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="28" font-size="13" font-weight="700" fill="var(--diag-ink)">集群 HBM 显存分配（' + res.inputs.numGpus + '× ' + esc(res.hardware.name) + ' = ' + fmtNum(res.memory.totalHbmGB, 1) + ' GB / ' + fmtNum(res.memory.totalHbmGiB, 1) + ' GiB）</text>' +
         '<rect x="' + barX + '" y="' + barY + '" width="' + barW + '" height="' + barH + '" rx="4" fill="var(--diag-slate)" stroke="var(--border)"/>' +
@@ -869,16 +887,16 @@
               '<option value="512">512</option><option value="1024">1024</option>' +
             '</select>' +
           '</div>' +
-          '<div class="lab-field">' +
+          '<div class="lab-field lab-field-span2">' +
             '<div class="lab-field-head"><label for="' + uid + '-tp">TP / PP / CP / EP</label></div>' +
-            '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;">' +
-              '<select id="' + uid + '-tp" data-control="tp" aria-label="TP"><option value="1">TP1</option><option value="2">TP2</option><option value="4">TP4</option><option value="8" selected>TP8</option><option value="16">TP16</option></select>' +
+            '<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;">' +
+              '<select id="' + uid + '-tp" class="lab-select-compact" data-control="tp" aria-label="TP"><option value="1">TP1</option><option value="2">TP2</option><option value="4">TP4</option><option value="8" selected>TP8</option><option value="16">TP16</option></select>' +
               '<label for="' + uid + '-pp" class="sr-only">流水线并行度 PP</label>' +
-              '<select id="' + uid + '-pp" data-control="pp" aria-label="PP"><option value="1">PP1</option><option value="2">PP2</option><option value="4">PP4</option><option value="8" selected>PP8</option><option value="16">PP16</option></select>' +
+              '<select id="' + uid + '-pp" class="lab-select-compact" data-control="pp" aria-label="PP"><option value="1">PP1</option><option value="2">PP2</option><option value="4">PP4</option><option value="8" selected>PP8</option><option value="16">PP16</option></select>' +
               '<label for="' + uid + '-cp" class="sr-only">上下文并行度 CP</label>' +
-              '<select id="' + uid + '-cp" data-control="cp" aria-label="CP"><option value="1" selected>CP1</option><option value="2">CP2</option><option value="4">CP4</option><option value="8">CP8</option><option value="16">CP16</option></select>' +
+              '<select id="' + uid + '-cp" class="lab-select-compact" data-control="cp" aria-label="CP"><option value="1" selected>CP1</option><option value="2">CP2</option><option value="4">CP4</option><option value="8">CP8</option><option value="16">CP16</option></select>' +
               '<label for="' + uid + '-ep" class="sr-only">专家并行度 EP</label>' +
-              '<select id="' + uid + '-ep" data-control="ep" aria-label="EP"><option value="1" selected>EP1</option><option value="4">EP4</option><option value="8">EP8</option><option value="16">EP16</option><option value="32">EP32</option><option value="64">EP64</option></select>' +
+              '<select id="' + uid + '-ep" class="lab-select-compact" data-control="ep" aria-label="EP"><option value="1" selected>EP1</option><option value="4">EP4</option><option value="8">EP8</option><option value="16">EP16</option><option value="32">EP32</option><option value="64">EP64</option></select>' +
             '</div>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -898,12 +916,12 @@
           '<div class="lab-field">' +
             '<div class="lab-field-head"><label for="' + uid + '-zero">ZeRO / 优化器</label></div>' +
             '<div style="display:flex;gap:6px;">' +
-              '<select id="' + uid + '-zero" data-control="zeroStage" aria-label="ZeRO 阶段" style="flex:1.1;">' +
+              '<select id="' + uid + '-zero" class="lab-select-compact" data-control="zeroStage" aria-label="ZeRO 阶段" style="flex:1;">' +
                 '<option value="0">ZeRO-0</option><option value="1" selected>ZeRO-1</option><option value="2">ZeRO-2</option><option value="3">ZeRO-3 / FSDP2</option>' +
               '</select>' +
               '<label for="' + uid + '-opt" class="sr-only">优化器</label>' +
-              '<select id="' + uid + '-opt" data-control="optimizer" aria-label="优化器" style="flex:1;">' +
-                '<option value="adamw" selected>AdamW (16Ψ)</option><option value="muon">Muon (12Ψ)</option>' +
+              '<select id="' + uid + '-opt" class="lab-select-compact" data-control="optimizer" aria-label="优化器" style="flex:1;">' +
+                '<option value="adamw" selected>AdamW 16Ψ</option><option value="muon">Muon 12Ψ</option>' +
               '</select>' +
             '</div>' +
           '</div>' +
@@ -1007,7 +1025,7 @@
       var aW = (res.memory.activationGB / memMax) * trackW;
       var hbmX = leftX + (res.memory.gpuHbmGB / memMax) * trackW;
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + totalH + '" style="min-width:680px;" role="img" aria-label="流水线并行甘特气泡时序图与单卡显存组成条">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + totalH + '" style="min-width:620px;" role="img" aria-label="流水线并行甘特气泡时序图与单卡显存组成条">' +
         '<rect x="0" y="0" width="' + W + '" height="' + totalH + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">流水线并行调度甘特预览（' + esc(res.pipeline.activeSchedule.toUpperCase()) + ' · 气泡率 ' + fmtPct(res.pipeline.bubblePct, 1) + '，空白灰槽 = 气泡）</text>' +
         rowsSvg +
@@ -1020,7 +1038,14 @@
         '<line x1="' + hbmX.toFixed(1) + '" y1="' + (memTop - 5) + '" x2="' + hbmX.toFixed(1) + '" y2="' + (memTop + 34) + '" stroke="var(--danger)" stroke-width="2" stroke-dasharray="4,3"/>' +
         '<text x="16" y="' + (memTop + 48) + '" font-size="12.5" fill="var(--diag-ink-muted)">■ 参数 ' + fmtNum(res.memory.paramsGB, 1) + 'G   ■ 梯度 ' + fmtNum(res.memory.gradsGB, 1) + 'G   ■ 优化器 ' + fmtNum(res.memory.optimizerGB, 1) + 'G   ■ 激活 ' + fmtNum(res.memory.activationGB, 1) + 'G</text>' +
         '</svg>';
-      return wrapSvg(svg, '图例：蓝色 F (Forward)、琥珀 B (Backward)、绿色 W (Weight Grad)、珊瑚 F&B (DualPipe 双向重叠)。');
+      return wrapSvg(svg, '图例：蓝色 F (Forward)、琥珀 B (Backward)、绿色 W (Weight Grad)、珊瑚 F&B (DualPipe / DualPipeV 双向重叠)。');
+    }
+
+    function fmtActPeak(val) {
+      if (!isFinite(val)) return '—';
+      if (Math.abs(val - Math.round(val)) < 1e-6) return String(Math.round(val));
+      if (Math.abs(val * 10 - Math.round(val * 10)) < 1e-6) return val.toFixed(1);
+      return val.toFixed(2);
     }
 
     function update() {
@@ -1046,14 +1071,14 @@
         {
           label: '流水线气泡比例',
           value: fmtPct(res.pipeline.bubblePct, 1),
-          sub: 'T_bub=' + fmtNum(res.pipeline.bubbleTime, 1) + ' / 有效=' + fmtNum(res.pipeline.usefulTime, 0),
+          sub: 'T_bub=' + fmtNum(res.pipeline.bubbleTime, 1) + ' / 有效=' + fmtNum(res.pipeline.usefulTime, 0) + ' · 激活 ' + fmtActPeak(res.pipeline.activationPeak),
           tone: res.pipeline.bubblePct <= 7.5 ? 'ok' : (res.pipeline.bubblePct <= 15 ? 'info' : 'warn'),
           attr: 'data-metric="bubble"'
         },
         {
           label: '层间通信量 (TP / CP / EP)',
           value: fmtNum(res.comm.tpMBPerLayer + res.comm.cpMBPerLayer + res.comm.epMBPerLayer, 1) + ' MB/层',
-          sub: 'DP/FSDP ' + fmtNum(res.comm.dpGBPerStep, 2) + ' GB/步',
+          sub: 'DP/FSDP ' + fmtNum(res.comm.dpGBPerStep, 2) + ' GB/步 · P2P ' + res.pipeline.p2pCommMultiplier + '×',
           tone: 'info',
           attr: 'data-metric="comm"'
         }
@@ -1067,14 +1092,16 @@
           '<td>' + esc(c.label) + (c.isActive ? ' ★' : '') + '</td>' +
           '<td class="num">' + fmtNum(c.bubbleTime, 1) + '</td>' +
           '<td class="num">' + fmtPct(c.bubblePct, 1) + '</td>' +
-          '<td class="num">' + c.weightMultiplier + '× 权重</td>' +
+          '<td class="num">' + c.weightMultiplier + '×</td>' +
+          '<td class="num">' + fmtActPeak(c.activationPeak) + '</td>' +
+          '<td class="num">' + c.p2pCommMultiplier + '×</td>' +
           '</tr>';
       }).join('');
 
       slotTable.innerHTML =
         '<div class="data-table-wrap" style="margin:12px 0 6px;">' +
           '<table class="data-table">' +
-            '<thead><tr><th>PP 调度算法（PP=' + res.inputs.pp + ', M=' + res.inputs.microbatches + '）</th><th class="num">气泡时间 T_bub</th><th class="num">气泡占比</th><th class="num">权重副本</th></tr></thead>' +
+            '<thead><tr><th>PP 调度算法（PP=' + res.inputs.pp + ', M=' + res.inputs.microbatches + '）</th><th class="num">气泡 T_bub</th><th class="num">气泡占比</th><th class="num">权重</th><th class="num">峰值激活</th><th class="num">P2P</th></tr></thead>' +
             '<tbody>' + ppRows + '</tbody>' +
           '</table>' +
         '</div>';
@@ -1146,13 +1173,13 @@
       totalReplicas: 8,
       prefillReplicas: 3,
       linkBwGBps: 50,
-      ttftSloMs: 500,
+      ttftSloMs: 800,
       tpotSloMs: 50,
       mode: 'disaggregated'
     };
 
     var presets = [
-      { id: 'll70_ndr', label: 'Llama-3 70B · IB NDR 50 GB/s', patch: { gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2, weightPrecision: 'bf16', kvPrecision: 'bf16', promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50, ttftSloMs: 500, tpotSloMs: 50 } },
+      { id: 'll70_ndr', label: 'Llama-3 70B · IB NDR 50 GB/s', patch: { gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2, weightPrecision: 'bf16', kvPrecision: 'bf16', promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50, ttftSloMs: 800, tpotSloMs: 50 } },
       { id: 'dsv3_xdr', label: 'DeepSeek-V3 · IB XDR 100 GB/s', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', gpusPerReplica: 8, weightPrecision: 'fp8', kvPrecision: 'fp8', promptLen: 8192, outputLen: 512, chunkSize: 512, decodeBatch: 32, arrivalRate: 3.0, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 100, ttftSloMs: 600, tpotSloMs: 45 } },
       { id: 'slow_eth', label: '低速 200GbE KV 传输瓶颈', patch: { gpu: 'gb200_gpu', model: 'llama3_70b', gpusPerReplica: 4, weightPrecision: 'fp8', kvPrecision: 'bf16', promptLen: 16384, outputLen: 256, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 4, linkBwGBps: 25, ttftSloMs: 1200, tpotSloMs: 50 } }
     ];
@@ -1218,8 +1245,8 @@
             '<input id="' + uid + '-tpot" type="range" min="15" max="150" step="5" value="50" data-control="tpotSloMs">' +
           '</div>' +
           '<div class="lab-field">' +
-            '<div class="lab-field-head"><label for="' + uid + '-ttft">TTFT SLO 上限</label><span class="lab-value" data-out="ttftSloMs">500 ms</span></div>' +
-            '<input id="' + uid + '-ttft" type="range" min="100" max="3000" step="50" value="500" data-control="ttftSloMs">' +
+            '<div class="lab-field-head"><label for="' + uid + '-ttft">TTFT SLO 上限</label><span class="lab-value" data-out="ttftSloMs">800 ms</span></div>' +
+            '<input id="' + uid + '-ttft" type="range" min="100" max="3000" step="50" value="800" data-control="ttftSloMs">' +
           '</div>' +
         '</div>' +
         '<div data-slot="metrics"></div>' +
@@ -1311,7 +1338,7 @@
         return out;
       }
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:700px;" role="img" aria-label="三种推理架构（混部静态批、Chunked Prefill、PD 分离）时间轴甘特对比图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="三种推理架构（混部静态批、Chunked Prefill、PD 分离）时间轴甘特对比图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="24" font-size="13" font-weight="700" fill="var(--diag-ink)">三种调度架构实时甘特对比（同一时间轴 0 → ' + fmtNum(horizon, 0) + ' ms，新请求 Req #2 抵达时）</text>' +
         /* Row 1: Colocated Static */
@@ -1390,7 +1417,7 @@
       var lamLabelX = lamFlip ? (curX - 6) : (curX + 6);
       var lamAnchor = lamFlip ? 'end' : 'start';
 
-      var svg = '<svg class="tech-diagram" data-chart="goodput-curve" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="三种推理架构有效吞吐 Goodput 随请求到达率变化曲线图">' +
+      var svg = '<svg class="tech-diagram" data-chart="goodput-curve" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="三种推理架构有效吞吐 Goodput 随请求到达率变化曲线图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">有效吞吐 Goodput vs 请求到达率 λ（TTFT≤' + res.inputs.ttftSloMs + 'ms &amp; ITL≤' + res.inputs.tpotSloMs + 'ms）</text>' +
         '<rect x="' + padL + '" y="' + padT + '" width="' + plotW + '" height="' + plotH + '" fill="var(--diag-slate)" opacity="0.28"/>' +
@@ -1677,7 +1704,7 @@
           '<rect x="176" y="' + y + '" width="' + bw.toFixed(1) + '" height="22" rx="3" fill="' + color + '" opacity="0.85"/>' +
           '<text x="664" y="' + (y + 16) + '" text-anchor="end" font-size="12.5" font-family="var(--font-mono)" fill="var(--diag-ink)">AI=' + fmtNum(row.arithmeticIntensity, 2) + ' · ' + fmtNum(row.hbmReadGBTotal, 2) + ' GB</text>';
       }
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="MHA、GQA 与 MLA 矩阵吸收解码算术强度对比柱状图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="MHA、GQA 与 MLA 矩阵吸收解码算术强度对比柱状图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="25" font-size="13" font-weight="700" fill="var(--diag-ink)">Decode Attention 算术强度（FLOPs/Byte, 对数长度）与单步总 HBM 读取量（S=' + fmtInt(attn.seqLen) + '）</text>' +
         bars +
@@ -1690,22 +1717,39 @@
 
     function buildRopeSvg(ry) {
       var W = 680;
-      var H = 266;
+      var H = 272;
       /* Left panel: YaRN Ramp gamma(r_i), x=[48..316] */
-      var lx = 48, lw = 268, ty = 44, ph = 166;
+      var lx = 48, lw = 268, ty = 50, ph = 158;
+      var plotTop = ty + 8, plotBot = ty + ph - 8, innerH = plotBot - plotTop;
       var rampPts = [];
       var dims = ry.dims;
       for (var i = 0; i < dims.length; i++) {
         var px = lx + (i / Math.max(1, dims.length - 1)) * lw;
-        var py = ty + ph - dims[i].rampGamma * ph;
+        var py = plotBot - dims[i].rampGamma * innerH;
         rampPts.push(px.toFixed(1) + ',' + py.toFixed(1));
+      }
+      var leftYTicks = [1.0, 0.5, 0.0];
+      var leftYGrid = '';
+      for (var lyi = 0; lyi < leftYTicks.length; lyi++) {
+        var lyVal = leftYTicks[lyi];
+        var lgy = plotBot - lyVal * innerH;
+        leftYGrid += '<line x1="' + lx + '" y1="' + lgy.toFixed(1) + '" x2="' + (lx + lw) + '" y2="' + lgy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>' +
+          '<text x="' + (lx - 6) + '" y="' + (lgy + 4).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--diag-ink-muted)">' + lyVal.toFixed(1) + '</text>';
       }
       /* Right panel: Dot-Product Decay sim(Delta m), x=[386..654] */
       var rx = 386, rw = 268;
       var curve = ry.decayCurve;
       var maxD = 256;
       function rxOf(d) { return rx + (d / maxD) * rw; }
-      function ryOf(v) { return ty + ph - ((v + 0.2) / 1.2) * ph; }
+      function ryOf(v) { return plotBot - ((v + 0.2) / 1.2) * innerH; }
+      var rightYTicks = [1.0, 0.5, 0.0];
+      var rightYGrid = '';
+      for (var ryi = 0; ryi < rightYTicks.length; ryi++) {
+        var ryVal = rightYTicks[ryi];
+        var rgy = ryOf(ryVal);
+        rightYGrid += '<line x1="' + rx + '" y1="' + rgy.toFixed(1) + '" x2="' + (rx + rw) + '" y2="' + rgy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>' +
+          '<text x="' + (rx - 6) + '" y="' + (rgy + 4).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--diag-ink-muted)">' + ryVal.toFixed(1) + '</text>';
+      }
       var origPts = [], piPts = [], yarnPts = [];
       for (var j = 0; j < curve.length; j++) {
         var c = curve[j];
@@ -1714,21 +1758,23 @@
         yarnPts.push(rxOf(c.delta).toFixed(1) + ',' + ryOf(c.yarn).toFixed(1));
       }
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="YaRN NTK-by-parts 频率分段斜坡图与点积衰减对比图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="YaRN NTK-by-parts 频率分段斜坡图与点积衰减对比图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
-        '<text x="' + lx + '" y="24" font-size="13" font-weight="700" fill="var(--diag-ink)">YaRN 分段斜坡 γ(r_i)（高频保持 → 低频插值）</text>' +
+        '<text x="' + lx + '" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">YaRN 分段斜坡 γ(r_i)（高频保持 → 低频插值）</text>' +
+        '<text x="' + lx + '" y="41" font-size="12.5" font-weight="600" fill="var(--ok)">高频 γ=1 (' + ry.bandCounts.highFreqUntouched + '维)</text>' +
+        '<text x="' + (lx + lw) + '" y="41" text-anchor="end" font-size="12.5" font-weight="600" fill="var(--track-agent)">低频 γ=0 (' + ry.bandCounts.lowFreqInterpolated + '维)</text>' +
         '<rect x="' + lx + '" y="' + ty + '" width="' + lw + '" height="' + ph + '" fill="var(--diag-slate)" opacity="0.35" stroke="var(--border)"/>' +
+        leftYGrid +
         '<polyline fill="none" stroke="var(--diag-green-stroke)" stroke-width="2.5" points="' + rampPts.join(' ') + '"/>' +
-        '<text x="' + (lx + 6) + '" y="' + (ty + 18) + '" font-size="12.5" font-weight="600" fill="var(--ok)">高频 γ=1 (' + ry.bandCounts.highFreqUntouched + '维)</text>' +
-        '<text x="' + (lx + lw - 6) + '" y="' + (ty + ph - 8) + '" text-anchor="end" font-size="12.5" font-weight="600" fill="var(--track-agent)">低频 γ=0 (' + ry.bandCounts.lowFreqInterpolated + '维)</text>' +
-        '<text x="' + (lx + lw / 2) + '" y="' + (ty + ph + 24) + '" text-anchor="middle" font-size="12.5" fill="var(--diag-ink-muted)">旋转维对索引 i (0 → ' + (dims.length - 1) + ')</text>' +
+        '<text x="' + (lx + lw / 2) + '" y="' + (ty + ph + 22) + '" text-anchor="middle" font-size="12.5" fill="var(--diag-ink-muted)">旋转维对索引 i (0 → ' + (dims.length - 1) + ')</text>' +
 
-        '<text x="' + rx + '" y="24" font-size="13" font-weight="700" fill="var(--diag-ink)">局部相对位置点积衰减 sim(Δm)</text>' +
+        '<text x="' + rx + '" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">局部相对位置点积衰减 sim(Δm)</text>' +
         '<rect x="' + rx + '" y="' + ty + '" width="' + rw + '" height="' + ph + '" fill="var(--diag-slate)" opacity="0.35" stroke="var(--border)"/>' +
+        rightYGrid +
         '<polyline fill="none" stroke="var(--diag-coral-stroke)" stroke-width="2" stroke-dasharray="5,3" points="' + piPts.join(' ') + '"/>' +
         '<polyline fill="none" stroke="var(--diag-blue-stroke)" stroke-width="2.5" points="' + origPts.join(' ') + '"/>' +
         '<polyline fill="none" stroke="var(--diag-green-stroke)" stroke-width="2.2" points="' + yarnPts.join(' ') + '"/>' +
-        '<text x="' + (rx + rw / 2) + '" y="' + (ty + ph + 24) + '" text-anchor="middle" font-size="12.5" fill="var(--diag-ink-muted)">相对偏移 Δm (0 → 256)</text>' +
+        '<text x="' + (rx + rw / 2) + '" y="' + (ty + ph + 22) + '" text-anchor="middle" font-size="12.5" fill="var(--diag-ink-muted)">相对偏移 Δm (0 → 256)</text>' +
         '<text x="16" y="' + (H - 10) + '" font-size="12.5" fill="var(--diag-ink-muted)">右图曲线：■ 蓝色 原始 RoPE   ■ 绿色 YaRN（贴合原始局部锐度）   ┄ 珊瑚 朴素 PI（局部严重模糊）</text>' +
         '</svg>';
       return wrapSvg(svg, '在 Δm=' + ry.probeAtDelta.delta + ' 处：原始 RoPE=' + fmtNum(ry.probeAtDelta.orig, 4) + '，YaRN=' + fmtNum(ry.probeAtDelta.yarn, 4) + '（保持局部区分度），朴素 PI=' + fmtNum(ry.probeAtDelta.pi, 4) + '。');
@@ -1736,19 +1782,34 @@
 
     function buildMoeSvg(moe) {
       var W = 680;
-      var H = 266;
+      var H = 268;
       var lx = 48, lw = 285, ty = 44, ph = 166;
       var maxY = Math.max(4.2, moe.numExperts / moe.topK + 0.2);
       var steps = moe.steps;
+      var plotTop = ty + 10;
+      var idealY = ty + ph - 20;
       function xOf(st) { return lx + ((st - 1) / Math.max(1, steps - 1)) * lw; }
-      function yOf(val) { return ty + ph - ((Math.min(maxY, val) - 0.8) / (maxY - 0.8)) * ph; }
+      function yOf(val) {
+        var clamped = Math.max(1.0, Math.min(maxY, val));
+        return idealY - ((clamped - 1.0) / Math.max(0.5, maxY - 1.0)) * (idealY - plotTop);
+      }
 
       function poly(hist) {
         return hist.map(function (h) { return xOf(h.step).toFixed(1) + ',' + yOf(h.maxAvgRatio).toFixed(1); }).join(' ');
       }
-      var idealY = yOf(1.0);
       var curIdx = Math.min(steps - 1, Math.max(0, state.inspectStep - 1));
       var curX = xOf(curIdx + 1);
+      var midVal = (1.0 + maxY) / 2;
+      var moeYTicks = [1.0, midVal, maxY];
+      var moeYGrid = '';
+      for (var myi = 0; myi < moeYTicks.length; myi++) {
+        var mv = moeYTicks[myi];
+        var mgy = yOf(mv);
+        if (myi > 0) {
+          moeYGrid += '<line x1="' + lx + '" y1="' + mgy.toFixed(1) + '" x2="' + (lx + lw) + '" y2="' + mgy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>';
+        }
+        moeYGrid += '<text x="' + (lx - 6) + '" y="' + (mgy + 4).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--diag-ink-muted)">' + mv.toFixed(1) + '×</text>';
+      }
 
       /* Right panel: Per-expert load bars at inspectStep (Aux-Loss-Free vs None) */
       var rx = 382, rw = 274;
@@ -1771,16 +1832,17 @@
         }
       }
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="MoE 三种负载均衡收敛曲线与各专家实时负载分布图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="MoE 三种负载均衡收敛曲线与各专家实时负载分布图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="' + lx + '" y="24" font-size="13" font-weight="700" fill="var(--diag-ink)">最大/平均负载比 (max/avg) 演进曲线</text>' +
         '<rect x="' + lx + '" y="' + ty + '" width="' + lw + '" height="' + ph + '" fill="var(--diag-slate)" opacity="0.35" stroke="var(--border)"/>' +
+        moeYGrid +
         '<line x1="' + lx + '" y1="' + idealY.toFixed(1) + '" x2="' + (lx + lw) + '" y2="' + idealY.toFixed(1) + '" stroke="var(--diag-line)" stroke-width="1.2" stroke-dasharray="4,3"/>' +
         '<line x1="' + curX.toFixed(1) + '" y1="' + ty + '" x2="' + curX.toFixed(1) + '" y2="' + (ty + ph) + '" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="3,3"/>' +
         '<polyline fill="none" stroke="var(--danger)" stroke-width="2.2" points="' + poly(moe.modes.none.history) + '"/>' +
         '<polyline fill="none" stroke="var(--diag-amber-stroke)" stroke-width="2.2" points="' + poly(moe.modes.aux_loss.history) + '"/>' +
         '<polyline fill="none" stroke="var(--diag-green-stroke)" stroke-width="2.6" points="' + poly(moe.modes.aux_loss_free.history) + '"/>' +
-        '<text x="' + (lx + lw - 4) + '" y="' + (idealY - 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">理想 1.0×</text>' +
+        '<text x="' + (lx + lw - 6) + '" y="' + (idealY + 15).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">理想 1.0×</text>' +
         '<text x="' + (lx + lw / 2) + '" y="' + (ty + ph + 24) + '" text-anchor="middle" font-size="12.5" fill="var(--diag-ink-muted)">训练步数 Step (1 → ' + steps + ')</text>' +
 
         '<text x="' + rx + '" y="24" font-size="13" font-weight="700" fill="var(--diag-ink)">Aux-Loss-Free 各专家负载 (Step ' + (curIdx + 1) + ')</text>' +
@@ -2072,7 +2134,7 @@
       var yTok = ryOf(o4.gspo.tokenMaxRatio);
       var ySeq = ryOf(o4.gspo.seqRatio);
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="GRPO 与 Dr.GRPO 单 Token 梯度权重对比及 GSPO 序列级比率稳定性对比图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="GRPO 与 Dr.GRPO 单 Token 梯度权重对比及 GSPO 序列级比率稳定性对比图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="18" y="26" font-size="13" font-weight="700" fill="var(--diag-ink)">单 Token 权重：GRPO (上) vs Dr.GRPO (下)</text>' +
         '<line x1="' + zeroX + '" y1="42" x2="' + zeroX + '" y2="216" stroke="var(--diag-line)" stroke-width="1.2"/>' +
@@ -2175,7 +2237,7 @@
       slotTable.innerHTML =
         '<div class="data-table-wrap" style="margin:12px 0 6px;">' +
           '<table class="data-table">' +
-            '<thead><tr><th>Rollout</th><th class="num">GRPO A_i</th><th class="num">GRPO A_i/|o_i|</th><th class="num">Dr.GRPO A_i / (A_i/C)</th><th class="num">DAPO 组权重</th><th class="num">GSPO s_i(θ)</th></tr></thead>' +
+            '<thead><tr><th>Rollout</th><th class="num">GRPO A_i</th><th class="num">GRPO A_i/|o_i|</th><th class="num">Dr.GRPO A_i/(A_i/C)</th><th class="num">DAPO 组权重</th><th class="num">GSPO s_i(θ)</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
         '</div>';
@@ -2325,7 +2387,7 @@
             '</div>' +
           '</div>' +
           '<div class="lab-field">' +
-            '<div class="lab-field-head"><label for="' + uid + '-mut">前缀破坏周期 (失效模式下)</label><span class="lab-value" data-out="mutateEvery">每 1 轮</span></div>' +
+            '<div class="lab-field-head"><label for="' + uid + '-mut">前缀破坏周期</label><span class="lab-value" data-out="mutateEvery">每 1 轮</span></div>' +
             '<input id="' + uid + '-mut" type="range" min="1" max="10" step="1" value="1" data-control="mutateEvery">' +
           '</div>' +
           '<div class="lab-field">' +
@@ -2369,6 +2431,14 @@
       if (mutSlider) {
         mutSlider.max = String(mutInfo.maxMut);
         mutSlider.value = String(mutInfo.effective);
+        mutSlider.disabled = state.cacheStable;
+        mutSlider.title = state.cacheStable
+          ? '请先点击“注入时间戳/重排破坏前缀”以启用周期调节'
+          : '每 N 轮触发一次 KV 前缀破坏';
+        var mutField = mutSlider.closest ? mutSlider.closest('.lab-field') : null;
+        if (mutField) {
+          mutField.classList.toggle('is-inactive', state.cacheStable);
+        }
       }
       root.querySelector('[data-control="subAgents"]').value = String(state.subAgents);
 
@@ -2425,7 +2495,7 @@
       }
 
       var rotY = yOf(rotThresh);
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:680px;" role="img" aria-label="Agent 多轮交互逐轮 KV 缓存命中与未命中堆叠柱状图">' +
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="Agent 多轮交互逐轮 KV 缓存命中与未命中堆叠柱状图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="' + padL + '" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">逐轮上下文构成（Turn 1 → ' + turns.length + '，峰值 ' + fmtInt(res.active.peakContextTokens) + ' tok）</text>' +
         '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (padL + plotW) + '" y2="' + (padT + plotH) + '" stroke="var(--diag-line)" stroke-width="1.2"/>' +
@@ -2891,20 +2961,6 @@
     return 'calc-1';
   }
 
-  function parseLabsHashSlug() {
-    var h = (global.location && global.location.hash) ? global.location.hash.replace(/^#/, '') : '';
-    var parts = h.split('/');
-    var rootId = (parts[0] || '').trim().toLowerCase();
-    if (rootId !== 'labs') return null;
-    if (parts.length <= 1) return '';
-    var raw = parts.slice(1).join('/');
-    try {
-      return decodeURIComponent(raw).trim();
-    } catch (_) {
-      return raw.trim();
-    }
-  }
-
   guide.renderLabsHub = function renderLabsHub(containerEl, opts) {
     var options = opts || {};
     var catalog = Array.isArray(guide.labCatalog) ? guide.labCatalog : [];
@@ -3014,26 +3070,16 @@
       }
     }
 
-    function onHashChange() {
-      var slug = parseLabsHashSlug();
-      if (slug === null) return;
-      var norm = slug ? slug.toLowerCase() : 'calc-1';
-      if (typeof guide.getLabMeta === 'function' && guide.getLabMeta(norm)) {
-        if (norm !== activeId) {
-          activateLab(norm, false);
-        }
-        if (slug) {
-          var ws = containerEl.querySelector('#labs-workspace');
-          if (ws && typeof ws.scrollIntoView === 'function') {
-            ws.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
-          }
-        }
+    /* Single-owner route sync hook invoked by app.js renderRoute on #labs / #labs/<id> changes */
+    containerEl._syncLabFromRoute = function syncLabFromRoute(labId) {
+      var norm = normalizeLabId(labId);
+      if (norm !== activeId) {
+        activateLab(norm, false);
       }
-    }
+    };
 
     tablistEl.addEventListener('click', onTabClick);
     containerEl.addEventListener('click', onDirClick);
-    global.addEventListener('hashchange', onHashChange);
 
     activateLab(activeId, false);
 
@@ -3050,7 +3096,7 @@
       detachHubTabKb();
       tablistEl.removeEventListener('click', onTabClick);
       containerEl.removeEventListener('click', onDirClick);
-      global.removeEventListener('hashchange', onHashChange);
+      delete containerEl._syncLabFromRoute;
     };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

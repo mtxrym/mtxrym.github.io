@@ -362,9 +362,9 @@
       difficulty: 2,
       readMinutes: 20,
       roles: ['应用 / Agent 开发者', 'AI Infra / 系统工程师'],
-      summary: '详解纵向工具协议 MCP（2025 Streamable HTTP + OAuth 2.1 及 2026-07-28 RC 无状态 MRTR 演进）与横向跨组织协议 A2A v1.0，对比 Docker/gVisor/Firecracker MicroVM 隔离边界，剖析 SWE-agent ACI、OpenHands EventStream、Claude Code/Codex 及异步/全双工语音/GUI 智能体。',
+      summary: '详解纵向工具协议 MCP（2025 Streamable HTTP + OAuth 2.1 及 2026-07-28 正式版无状态 MRTR 演进）与横向跨组织协议 A2A v1.0，对比 Docker/gVisor/Firecracker MicroVM 隔离边界，剖析 SWE-agent ACI、OpenHands EventStream、Claude Code/Codex 及异步/全双工语音/GUI 智能体。',
       topics: [
-        'MCP 纵向协议：2025 Streamable HTTP 与 2026 RC 无状态 MRTR',
+        'MCP 纵向协议：2025 Streamable HTTP 与 2026-07-28 无状态 MRTR',
         'A2A v1.0 横向协议：Agent Card、Task/Artifact 与三绑定',
         '执行沙箱谱系：Docker vs gVisor vs Firecracker MicroVMs',
         'Coding Harness：SWE-agent ACI、OpenHands 与 Claude Code/Codex',
@@ -373,7 +373,7 @@
       embeddedLabs: [],
       keywords: [
         'MCP', 'Model Context Protocol', 'JSON-RPC 2.0', 'Tools', 'Resources', 'Prompts',
-        'Streamable HTTP', 'OAuth 2.1', 'MRTR', '2026-07-28 RC', '无状态 MCP', 'A2A', 'Agent2Agent',
+        'Streamable HTTP', 'OAuth 2.1', 'MRTR', '2026-07-28', 'SEP-2567', 'SEP-2575', 'SEP-2322', '无状态 MCP', 'A2A', 'Agent2Agent',
         'agent-card.json', 'Task', 'Artifact', 'Linux Foundation', '沙箱', 'Sandbox', 'Docker',
         'gVisor', 'Firecracker', 'MicroVM', 'Kata', 'E2B', 'Modal', 'Coding Agent', 'SWE-agent',
         'ACI', 'OpenHands', 'EventStream', 'CodeAct', 'Claude Code', 'Codex CLI', '事件驱动',

@@ -894,6 +894,7 @@ process.stdout.write(JSON.stringify({
     def test_sw_navigation_scoped_offline_fallback(self):
         """验证根 sw.js 离线兜底严格限定于 navigate 请求且按子站路径隔离（禁止向 /llm/ 或 JS 返回根 index.html）。"""
         sw_text = (ROOT / "sw.js").read_text(encoding="utf-8")
+        self.assertIn("const CACHE = 'ai-coding-v2';", sw_text, "sw.js 须升级缓存版本至 ai-coding-v2 以清理旧 v1 缓存")
         self.assertIn("request.mode !== 'navigate'", sw_text, "sw.js 必须对非导航子资源禁止 HTML 兜底")
         self.assertIn("Response.error()", sw_text, "sw.js 对未缓存子资源或未缓存子站导航须返回 Response.error()")
         self.assertIn("./llm/index.html", sw_text, "sw.js 须为 /llm/ 导航单独匹配 ./llm/index.html")
@@ -1062,6 +1063,7 @@ const mockResponse = {
   redirect(url, status) { return { type: 'redirect', status: status || 302, location: url }; },
 };
 
+const deletedCaches = [];
 const mockCaches = {
   async match(req, opts) {
     const rawUrl = typeof req === 'string' ? req : req.url;
@@ -1081,8 +1083,8 @@ const mockCaches = {
   async open() {
     return { async put() {}, async addAll() {} };
   },
-  async keys() { return []; },
-  async delete() { return true; },
+  async keys() { return ['ai-coding-v1', 'ai-coding-v2']; },
+  async delete(k) { deletedCaches.push(k); return true; },
 };
 
 const ctx = {
@@ -1111,7 +1113,14 @@ async function dispatch(url, mode) {
 }
 
 (async () => {
+  let activatePromise = Promise.resolve();
+  listeners.activate({
+    waitUntil(p) { activatePromise = p; },
+  });
+  await activatePromise;
+
   const results = {
+    deletedCaches,
     llmNoSlash: await dispatch('https://example.com/subpath/llm', 'navigate'),
     llmNoSlashQuery: await dispatch('https://example.com/subpath/llm?ref=1', 'navigate'),
     llmNested: await dispatch('https://example.com/subpath/llm/foo/bar', 'navigate'),
@@ -1137,6 +1146,7 @@ async function dispatch(url, mode) {
         self.assertEqual(proc.returncode, 0, f"sw.js Node VM 校验失败: {proc.stderr or proc.stdout}")
         res = json.loads(proc.stdout)
 
+        self.assertEqual(res["deletedCaches"], ["ai-coding-v1"])
         self.assertEqual(res["llmNoSlash"], {"type": "redirect", "status": 302, "location": "https://example.com/subpath/llm/"})
         self.assertEqual(res["llmNoSlashQuery"], {"type": "redirect", "status": 302, "location": "https://example.com/subpath/llm/?ref=1"})
         self.assertEqual(res["llmNested"], {"type": "redirect", "status": 302, "location": "https://example.com/subpath/llm/"})
@@ -1269,7 +1279,7 @@ const c6Break = CE.calcAgentContextEconomics({ turns: 60, cacheStable: false, mu
 
 // GAP-C3-B4: Calc 3 Decode pool full horizon coverage across ll70_ndr, dsv3_xdr, slow_eth
 const c3Presets = {
-  ll70_ndr: { gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2, weightPrecision: 'bf16', kvPrecision: 'bf16', promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50, ttftSloMs: 500, tpotSloMs: 50 },
+  ll70_ndr: { gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2, weightPrecision: 'bf16', kvPrecision: 'bf16', promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50, ttftSloMs: 800, tpotSloMs: 50 },
   dsv3_xdr: { gpu: 'h200_sxm', model: 'deepseek_v3', gpusPerReplica: 8, weightPrecision: 'fp8', kvPrecision: 'fp8', promptLen: 8192, outputLen: 512, chunkSize: 512, decodeBatch: 32, arrivalRate: 3.0, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 100, ttftSloMs: 600, tpotSloMs: 45 },
   slow_eth: { gpu: 'gb200_gpu', model: 'llama3_70b', gpusPerReplica: 4, weightPrecision: 'fp8', kvPrecision: 'bf16', promptLen: 16384, outputLen: 256, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 4, linkBwGBps: 25, ttftSloMs: 1200, tpotSloMs: 50 },
 };
@@ -1427,6 +1437,139 @@ process.stdout.write(JSON.stringify({
         self.assertIn("prefix_mutation", m4_warns)
         self.assertEqual(m4_warns["prefix_mutation"]["severity"], "error")
         self.assertNotIn("prefix_mutation_untriggered", m4_warns)
+
+    def test_audit_p0_p1_p2_calc_and_frontend_regressions(self):
+        """验证审校修复：GB300 FP4 稀疏 20 PFLOPS、DualPipeV/Interleaved 1F1B 精确公式、Calc 3 SLO 与 Goodput 一致性及前端 UX/CSS 修复。"""
+        # 1. Static CSS & JS UX contracts
+        root_css = (ROOT / "index.css").read_text(encoding="utf-8")
+        self.assertIn("@media (max-width: 460px)", root_css)
+        self.assertIn("@media (max-width: 420px)", root_css)
+
+        llm_css = (LLM_DIR / "styles.css").read_text(encoding="utf-8")
+        self.assertIn("#search-input::-webkit-search-cancel-button", llm_css)
+        self.assertIn(".lab-field-span2", llm_css)
+        self.assertIn(".lab-select-compact", llm_css)
+        self.assertIn(".lab-field.is-inactive", llm_css)
+        self.assertIn(".lab-card .data-table", llm_css)
+
+        labs_js = (LLM_JS_DIR / "labs.js").read_text(encoding="utf-8")
+        self.assertNotIn("min-width:680px", labs_js, "内联实验 SVG min-width 应统一降为 620px")
+        self.assertNotIn("min-width:700px", labs_js, "Calc 3 SVG min-width 应降为 620px")
+        self.assertNotIn("addEventListener('hashchange'", labs_js, "labs.js 不应保留重复 hashchange 监听器")
+        self.assertIn("_syncLabFromRoute", labs_js)
+        self.assertIn("AdamW 16Ψ", labs_js)
+        self.assertIn("Muon 12Ψ", labs_js)
+        self.assertIn("Dr.GRPO A_i/(A_i/C)", labs_js)
+        self.assertNotIn("前缀破坏周期 (失效模式下)", labs_js)
+        self.assertIn("mutSlider.disabled = state.cacheStable", labs_js)
+
+        app_js = (LLM_JS_DIR / "app.js").read_text(encoding="utf-8")
+        self.assertIn("_syncLabFromRoute", app_js)
+
+        # 2. Node math verification for GB300, DualPipeV, Interleaved 1F1B, and Calc 3 Goodput/SLO alignment
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node 未安装，跳过审校 calc-engine Node 校验")
+
+        node_script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+const gb300 = CE.GPU_PRESETS.gb300_gpu;
+const dp = CE.calcParallelism5D({ pp: 8, tp: 8, worldSize: 64, microbatches: 32, ppSchedule: 'dualpipe' });
+const dpv = CE.calcParallelism5D({ pp: 8, tp: 8, worldSize: 64, microbatches: 32, ppSchedule: 'dualpipev' });
+const dpOdd = CE.calcParallelism5D({ pp: 7, tp: 8, worldSize: 56, microbatches: 32, ppSchedule: 'dualpipe' });
+const dpvOdd = CE.calcParallelism5D({ pp: 7, tp: 8, worldSize: 56, microbatches: 32, ppSchedule: 'dualpipev' });
+const int2 = CE.calcParallelism5D({ pp: 8, tp: 8, worldSize: 64, microbatches: 32, ppSchedule: 'interleaved', virtualStages: 2 });
+const int4 = CE.calcParallelism5D({ pp: 8, tp: 8, worldSize: 64, microbatches: 32, ppSchedule: 'interleaved', virtualStages: 4 });
+
+const c3Default = CE.calcPDDisaggregation({
+  gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2,
+  weightPrecision: 'bf16', kvPrecision: 'bf16',
+  promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16,
+  arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50,
+  ttftSloMs: 800, tpotSloMs: 50,
+});
+const c3Tight = CE.calcPDDisaggregation({
+  gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2,
+  weightPrecision: 'bf16', kvPrecision: 'bf16',
+  promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16,
+  arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50,
+  ttftSloMs: 500, tpotSloMs: 50,
+});
+
+process.stdout.write(JSON.stringify({
+  gb300: { denseFp4: gb300.fp4DenseTflops, sparseFp4: gb300.sparseTflops.fp4, note: gb300.denseVsSparseNote },
+  dp: {
+    bubbleTime: dp.pipeline.bubbleTime, bubblePct: dp.pipeline.bubblePct,
+    wMult: dp.memory.weightMultiplier, actPeak: dp.memory.inFlightPeak, p2p: dp.pipeline.p2pCommMultiplier,
+    denseWarn: (dp.warnings.find((w) => w.code === 'dualPipeDenseMemory') || {}).message || '',
+  },
+  dpv: {
+    bubbleTime: dpv.pipeline.bubbleTime, bubblePct: dpv.pipeline.bubblePct,
+    wMult: dpv.memory.weightMultiplier, actPeak: dpv.memory.inFlightPeak, p2p: dpv.pipeline.p2pCommMultiplier,
+  },
+  dpOddCodes: dpOdd.warnings.map((w) => w.code),
+  dpvOddCodes: dpvOdd.warnings.map((w) => w.code),
+  int2Act: int2.memory.inFlightPeak,
+  int4Act: int4.memory.inFlightPeak,
+  c3Default: {
+    staticSlo: c3Default.modes.colocated_static.sloPass,
+    chunkSlo: c3Default.modes.colocated_chunked.sloPass,
+    disaggSlo: c3Default.modes.disaggregated.sloPass,
+    maxDisaggGp: Math.max(...c3Default.goodputCurve.map((g) => g.disaggregated)),
+  },
+  c3Tight: {
+    disaggSlo: c3Tight.modes.disaggregated.sloPass,
+    maxDisaggGp: Math.max(...c3Tight.goodputCurve.map((g) => g.disaggregated)),
+    maxStaticGp: Math.max(...c3Tight.goodputCurve.map((g) => g.colocatedStatic)),
+    maxChunkGp: Math.max(...c3Tight.goodputCurve.map((g) => g.colocatedChunked)),
+  },
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", node_script, str(ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, f"审校 calc-engine Node 校验失败: {proc.stderr or proc.stdout}")
+        d = json.loads(proc.stdout)
+
+        self.assertEqual(d["gb300"]["denseFp4"], 15000)
+        self.assertEqual(d["gb300"]["sparseFp4"], 20000)
+        self.assertIn("20 PFLOPS", d["gb300"]["note"])
+        self.assertNotIn("30 PFLOPS", d["gb300"]["note"])
+
+        self.assertAlmostEqual(d["dp"]["bubbleTime"], 6.0, delta=1e-9)
+        self.assertAlmostEqual(d["dp"]["bubblePct"], 5.8824, delta=1e-3)
+        self.assertEqual(d["dp"]["wMult"], 2)
+        self.assertAlmostEqual(d["dp"]["actPeak"], 9.0, delta=1e-9)
+        self.assertEqual(d["dp"]["p2p"], 1)
+        self.assertIn("6.8%", d["dp"]["denseWarn"])
+
+        self.assertAlmostEqual(d["dpv"]["bubbleTime"], 7.0, delta=1e-9)
+        self.assertAlmostEqual(d["dpv"]["bubblePct"], 6.7961, delta=1e-3)
+        self.assertEqual(d["dpv"]["wMult"], 1)
+        self.assertAlmostEqual(d["dpv"]["actPeak"], 8.5, delta=1e-9)
+        self.assertEqual(d["dpv"]["p2p"], 2)
+        self.assertIn("dualPipeOddPP", d["dpOddCodes"])
+        self.assertNotIn("dualPipeOddPP", d["dpvOddCodes"])
+
+        self.assertAlmostEqual(d["int2Act"], 11.5, delta=1e-9)
+        self.assertAlmostEqual(d["int4Act"], 9.75, delta=1e-9)
+        self.assertLess(d["int4Act"], d["int2Act"])
+
+        self.assertFalse(d["c3Default"]["staticSlo"])
+        self.assertFalse(d["c3Default"]["chunkSlo"])
+        self.assertTrue(d["c3Default"]["disaggSlo"])
+        self.assertGreater(d["c3Default"]["maxDisaggGp"], 2.5)
+
+        self.assertFalse(d["c3Tight"]["disaggSlo"])
+        self.assertEqual(d["c3Tight"]["maxDisaggGp"], 0)
+        self.assertEqual(d["c3Tight"]["maxStaticGp"], 0)
+        self.assertEqual(d["c3Tight"]["maxChunkGp"], 0)
 
 
 if __name__ == "__main__":

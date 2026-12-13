@@ -1190,6 +1190,7 @@ def t1_082_calc2_pp_bubble_golden(session: TestSession) -> None:
     expected = [
         ("1F1B", 21.0, 17.9487),
         ("ZB1P", 7.0, 6.7961),
+        ("DualPipeV", 7.0, 6.7961),
         ("DualPipe", 6.0, 5.8824),
     ]
     pcts: dict[str, float] = {}
@@ -1207,6 +1208,9 @@ def t1_082_calc2_pp_bubble_golden(session: TestSession) -> None:
         assert_rel_close(b_pct, exp_pct, label=f"Calc 2 {sched} bubble %")
         pcts[sched] = b_pct
     assert pcts["1F1B"] > pcts["ZB1P"] > pcts["DualPipe"], f"Bubble ordering broken: {pcts}"
+    assert abs(pcts["DualPipeV"] - pcts["ZB1P"]) < 0.05 and pcts["DualPipeV"] > pcts["DualPipe"], (
+        f"DualPipeV bubble should match ZB1P (6.8%) and exceed DualPipe (5.9%) at fixed d=8: {pcts}"
+    )
 
 
 def t1_083_calc2_zero_fsdp2_memory_sharding(session: TestSession) -> None:

@@ -192,14 +192,14 @@
       bf16DenseTflops: 2500,
       fp8DenseTflops: 5000,
       fp4DenseTflops: 15000,
-      sparseTflops: { bf16: 5000, fp8: 10000, fp4: 30000 },
+      sparseTflops: { bf16: 5000, fp8: 10000, fp4: 20000 },
       supportsFp4: true,
       nvlinkGen: 5,
       nvlinkBwGBps: 1800,
       nvlinkUnidirGBps: 900,
       nvlinkDomain: 72,
       tdpW: 1400,
-      denseVsSparseNote: '所有计算以 Dense 算力为基准（2,500 BF16 / 5,000 FP8 / 15,000 FP4）；2:4 稀疏标称值为 2×（最高 30 PFLOPS FP4）。'
+      denseVsSparseNote: '所有计算以 Dense 算力为基准（2,500 BF16 / 5,000 FP8 / 15,000 FP4）；2:4 稀疏标称值 BF16/FP8 为 2×、FP4 最高 20 PFLOPS（1,440 PFLOPS/rack vs Dense 1,080 PFLOPS/rack）。'
     }
   };
 
@@ -1005,23 +1005,38 @@
     }
     var totalStaticBytes = paramsBytes + gradsBytes + optimizerBytes;
 
-    /* Peak activation memory estimate (selective activation checkpointing) */
+    /* Peak activation memory estimate (selective activation checkpointing):
+       - 1F1B / ZB1P: PP
+       - Interleaved 1F1B (Megatron-LM v2, SC21): PP * (1 + (PP - 1) / (PP * v)) = PP + (PP - 1) / v (for v > 1)
+       - DualPipe (2x weights, d=PP devices): PP + 1
+       - DualPipeV (1x weights, V-folded on d=PP devices, Sea AI Lab): PP + 0.5 */
     var layersPerStage = model.layers / pp;
-    var inFlightPeak = 1;
-    if (pp > 1) {
-      if (ppSchedule === 'interleaved') {
-        inFlightPeak = Math.min(M, pp * (1 + (virtualStages - 1) / virtualStages));
-      } else if (ppSchedule === 'dualpipe' || ppSchedule === 'dualpipev') {
-        inFlightPeak = Math.min(M, pp + 1);
-      } else {
-        inFlightPeak = Math.min(M, pp);
+    function computeActivationPeakFor(sched) {
+      if (pp <= 1) return 1;
+      if (sched === 'interleaved') {
+        var rawInter = virtualStages > 1 ? (pp * (1 + (pp - 1) / (pp * virtualStages))) : pp;
+        return Math.min(M, rawInter);
       }
+      if (sched === 'dualpipe') {
+        return Math.min(M, pp + 1);
+      }
+      if (sched === 'dualpipev') {
+        return Math.min(M, pp + 0.5);
+      }
+      return Math.min(M, pp);
     }
+    function computeP2pCommMultiplierFor(sched) {
+      if (pp <= 1) return 0;
+      if (sched === 'interleaved') return virtualStages;
+      if (sched === 'dualpipev') return 2;
+      return 1;
+    }
+    var inFlightPeak = computeActivationPeakFor(ppSchedule);
     var activationBytes = inFlightPeak * layersPerStage * microBatch * (seqLen / cp) * model.hiddenDim * 10 / tp;
     var totalMemBytes = totalStaticBytes + activationBytes;
     var gpuHbmBytes = gpu.hbmGB * GB_BYTES;
 
-    /* Pipeline bubble equations across ALL 5 schedules */
+    /* Pipeline bubble equations across ALL 5 schedules (fixed #Devices = d = PP) */
     var usefulTime = M * (stageF + stageB);
     function computeBubbleFor(sched) {
       var tBub = 0;
@@ -1033,8 +1048,10 @@
           tBub = ((pp - 1) / virtualStages) * (stageF + stageB);
         } else if (sched === 'zb1p') {
           tBub = (pp - 1) * Math.max(0, stageF + stageB - 2 * stageW);
-        } else if (sched === 'dualpipe' || sched === 'dualpipev') {
+        } else if (sched === 'dualpipe') {
           tBub = Math.max(0, (pp / 2 - 1) * (stageFB + stageB - 3 * stageW));
+        } else if (sched === 'dualpipev') {
+          tBub = Math.max(0, ((pp - 1) / 2) * (stageFB + stageB - 3 * stageW));
         }
       }
       var frac = (usefulTime + tBub) > 0 ? (tBub / (usefulTime + tBub)) : 0;
@@ -1045,7 +1062,9 @@
         totalTime: usefulTime + tBub,
         bubbleFraction: frac,
         bubblePct: frac * 100,
-        weightMultiplier: wMult
+        weightMultiplier: wMult,
+        activationPeak: computeActivationPeakFor(sched),
+        p2pCommMultiplier: computeP2pCommMultiplierFor(sched)
       };
     }
 
@@ -1058,11 +1077,13 @@
     ];
     var ppComparison = [];
     var activeBubble = null;
+    var dualPipeVBubble = null;
     for (var si = 0; si < scheduleList.length; si++) {
       var item = computeBubbleFor(scheduleList[si].id);
       item.label = scheduleList[si].label;
       item.isActive = (scheduleList[si].id === ppSchedule);
       if (item.isActive) activeBubble = item;
+      if (scheduleList[si].id === 'dualpipev') dualPipeVBubble = item;
       ppComparison.push(item);
     }
 
@@ -1131,17 +1152,18 @@
       });
     }
     if (ppSchedule === 'dualpipe' && (!model.isMoE || shardedEp <= 1)) {
+      var dpvPctStr = dualPipeVBubble ? dualPipeVBubble.bubblePct.toFixed(1) : activeBubble.bubblePct.toFixed(1);
       warnings.push({
         code: 'dualPipeDenseMemory',
         severity: 'warn',
-        message: 'DualPipe 需在每卡保存 2× 模型权重副本（Dense 模型显存翻倍），且缺乏 EP All-to-All 掩盖收益。建议切换为 DualPipeV（1× 权重，同等 ' + activeBubble.bubblePct.toFixed(1) + '% 气泡）或 ZB1P！'
+        message: 'DualPipe 需在每卡保存 2× 模型权重副本（Dense 模型显存翻倍），且缺乏 EP All-to-All 掩盖收益。建议切换为 DualPipeV（1× 权重，气泡 ' + dpvPctStr + '%、2× P2P 通信）或 ZB1P！'
       });
     }
-    if ((ppSchedule === 'dualpipe' || ppSchedule === 'dualpipev') && pp > 1 && (pp % 2 !== 0)) {
+    if (ppSchedule === 'dualpipe' && pp > 1 && (pp % 2 !== 0)) {
       warnings.push({
         code: 'dualPipeOddPP',
         severity: 'warn',
-        message: 'DualPipe / DualPipeV 要求偶数流水线级数 PP（当前 PP=' + pp + '），请调整为偶数以保持双向对称调度。'
+        message: 'DualPipe 要求偶数流水线级数 PP（当前 PP=' + pp + '），请调整为偶数以保持双向对称调度，或切换为支持任意级数且 1× 权重的 DualPipeV。'
       });
     }
     if (totalMemBytes > gpuHbmBytes) {
@@ -1163,7 +1185,7 @@
           blocks.push({ type: 'F', start: mb0 * 3, dur: 1, label: 'F' + (mb0 + 1) });
           blocks.push({ type: 'B', start: mb0 * 3 + 1, dur: 2, label: 'B' + (mb0 + 1) });
         }
-      } else if (ppSchedule === 'dualpipe' || ppSchedule === 'dualpipev') {
+      } else if (ppSchedule === 'dualpipe') {
         var half = Math.max(1, Math.floor(visStages / 2));
         var dist = Math.min(st, visStages - 1 - st);
         var tCur = dist * 0.8;
@@ -1179,6 +1201,25 @@
         for (var wIdx = 0; wIdx < Math.max(1, half - dist); wIdx++) {
           blocks.push({ type: 'W', start: tCur, dur: 0.9, label: 'W' });
           tCur += 0.9;
+        }
+      } else if (ppSchedule === 'dualpipev') {
+        /* V-shaped fold across d=visStages devices: entry & exit both at Stage 0, V-vertex at Stage d-1 */
+        var nVSlots = Math.max(3, Math.min(visM, 8));
+        var vWarm = Math.max(1, Math.min(nVSlots - 1, Math.ceil((visStages - st) / 2)));
+        var vSteady = Math.max(1, nVSlots - vWarm);
+        var tV = st * 0.5;
+        for (var vf = 0; vf < vWarm; vf++) {
+          blocks.push({ type: 'F', start: tV, dur: 0.8, label: 'F' });
+          tV += 0.8;
+        }
+        for (var vfb = 0; vfb < vSteady; vfb++) {
+          blocks.push({ type: 'FB', start: tV, dur: 2.4, label: 'F&B' });
+          tV += 2.4;
+        }
+        for (var vc = 0; vc < vWarm; vc++) {
+          blocks.push({ type: 'B', start: tV, dur: 0.8, label: 'B' });
+          blocks.push({ type: 'W', start: tV + 0.8, dur: 0.8, label: 'W' });
+          tV += 1.6;
         }
       } else if (ppSchedule === 'zb1p') {
         var tZ = st * 1.0;
@@ -1253,6 +1294,7 @@
         expertPerStage: expertPerStage,
         paramsPerStage: paramsPerStage,
         weightMultiplier: weightMultiplier,
+        inFlightPeak: inFlightPeak,
         bytesPerParamStatic: (4 + bOpt),
         paramsBytes: paramsBytes,
         gradsBytes: gradsBytes,
@@ -1278,6 +1320,8 @@
         usefulTime: activeBubble.usefulTime,
         bubbleFraction: activeBubble.bubbleFraction,
         bubblePct: activeBubble.bubblePct,
+        activationPeak: activeBubble.activationPeak,
+        p2pCommMultiplier: activeBubble.p2pCommMultiplier,
         comparison: ppComparison,
         gantt: ganttSlots
       },
@@ -1320,7 +1364,7 @@
     var decodeReplicas = totalReplicas - prefillReplicas;
     var linkBwGBps = toPosNum(p.linkBwGBps, 50, 1, 1e9);
     var netEfficiency = clamp(toFinite(p.netEfficiency, 0.80), 0.1, 1.0);
-    var ttftSloMs = toPosNum(p.ttftSloMs, 500, 10, 1e12);
+    var ttftSloMs = toPosNum(p.ttftSloMs, 800, 10, 1e12);
     var tpotSloMs = toPosNum(p.tpotSloMs, 50, 1, 1e12);
     var activeMode = (typeof p.mode === 'string') ? p.mode.trim().toLowerCase() : 'disaggregated';
     if (['colocated_static', 'colocated_chunked', 'disaggregated'].indexOf(activeMode) === -1) {
@@ -1530,8 +1574,20 @@
       };
     }
 
-    /* Goodput vs Arrival Rate Curve */
+    /* Goodput vs Arrival Rate Curve — strictly aligned with dual TTFT & ITL SLO feasibility */
     var maxCap = Math.max(0.2, Math.min(prefillReplicas / Math.max(1e-6, prefillSecPerReq), decodeReplicas / Math.max(1e-6, decodeSecPerReq)));
+    var disaggBaseTtftMs = tpMs + tKvMs;
+    var disaggIntrinsicallyFeasible = (disaggBaseTtftMs <= ttftSloMs) && (tdMs <= tpotSloMs);
+    var disaggSloCap = 0;
+    if (disaggIntrinsicallyFeasible) {
+      var queueBudgetMs = Math.max(0, ttftSloMs - disaggBaseTtftMs);
+      var bRatio = tpMs > 1e-6 ? ((2 * queueBudgetMs) / tpMs) : 0;
+      var rhoPMax = Math.min(0.95, bRatio / (1 + bRatio));
+      var lamPMax = (rhoPMax * prefillReplicas) / Math.max(1e-6, prefillSecPerReq);
+      var lamDMax = (0.95 * decodeReplicas) / Math.max(1e-6, decodeSecPerReq);
+      disaggSloCap = Math.max(0, Math.min(lamPMax, lamDMax));
+    }
+    var baseChunkTtftMs = numChunks * (tpChunkMs + tdMs);
     var goodputCurve = [];
     var mults = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6];
     for (var gi = 0; gi < mults.length; gi++) {
@@ -1542,11 +1598,20 @@
       var rD2 = (lam * decodeSecPerReq) / decodeReplicas;
       var qP2 = (rP2 / (2 * (1 - Math.min(rP2, 0.96)))) * tpMs;
 
-      var gpStatic = (rC < 0.96 && (qC + tpMs) <= ttftSloMs && (tdMs + tpMs) <= tpotSloMs) ? lam : (rC < 0.96 ? lam * 0.25 : 0);
-      var gpChunk = (rC < 0.96 && (qC + numChunks * (tpChunkMs + tdMs)) <= ttftSloMs && (tdMs + tpChunkMs) <= tpotSloMs) ? lam : (rC < 0.96 ? lam * 0.55 : 0);
-      var gpDisagg = (rP2 < 0.96 && rD2 < 0.96 && (qP2 + tpMs + tKvMs) <= ttftSloMs && tdMs <= tpotSloMs)
-        ? lam
-        : Math.min(lam, maxCap * 0.95) * ((tdMs <= tpotSloMs) ? 0.85 : 0.3);
+      var staticTtftOk = rC < 0.96 && (qC + tpMs) <= ttftSloMs;
+      var gpStatic = staticTtftOk ? ((tdMs + tpMs) <= tpotSloMs ? lam : lam * 0.25) : 0;
+
+      var chunkTtftOk = rC < 0.96 && (qC + baseChunkTtftMs) <= ttftSloMs;
+      var gpChunk = chunkTtftOk ? ((tdMs + tpChunkMs) <= tpotSloMs ? lam : lam * 0.55) : 0;
+
+      var gpDisagg = 0;
+      if (disaggIntrinsicallyFeasible) {
+        if (rP2 < 0.96 && rD2 < 0.96 && (qP2 + disaggBaseTtftMs) <= ttftSloMs) {
+          gpDisagg = lam;
+        } else {
+          gpDisagg = Math.min(lam, disaggSloCap);
+        }
+      }
 
       goodputCurve.push({
         arrivalRate: lam,

@@ -843,7 +843,7 @@
     '  <ul>',
     '    <li><strong>适用角色与难度：</strong><span class="role-chip">应用 / Agent 开发者</span> <span class="role-chip">AI Infra / 系统工程师</span> · <span class="badge-diff">★★☆</span> · 预计 20 分钟</li>',
     '    <li><strong>前置知识：</strong>掌握 <a href="#c1">C1</a> 工具调用协议与 JSON-RPC / HTTP 基础；了解 Linux 容器隔离（namespace / cgroup）与虚拟机基本概念。</li>',
-    '    <li><strong>选读提示：</strong>标有 <code>[可选深入]</code> 的折叠块汇总了 MCP <code>2025-11-25</code> 到 <code>2026-07-28 RC</code> 的完整协议迁移对照，服务端架构师务必细读。</li>',
+    '    <li><strong>选读提示：</strong>标有 <code>[可选深入]</code> 的折叠块汇总了 MCP <code>2025-11-25</code> 到 <code>2026-07-28</code> 正式版的完整协议迁移对照，服务端架构师务必细读。</li>',
     '  </ul>',
     '</div>',
 
@@ -864,9 +864,9 @@
     '  <li><strong>A2A v1.0（Agent2Agent Protocol）——横向协议：</strong>解决<strong>多个彼此不透明（opaque）的自治智能体如何跨团队、跨组织协作委派任务</strong>（Agent ↔ Agent），互不暴露内部提示词、私有记忆与底层工具实现。</li>',
     '</ul>',
 
-    '<h3 id="c3-mcp-evolution">MCP：从 2025 Streamable HTTP 到 2026-07-28 RC 无状态 MRTR</h3>',
+    '<h3 id="c3-mcp-evolution">MCP：从 2025 Streamable HTTP 到 2026-07-28 无状态 MRTR</h3>',
     '<p>MCP 架构由三类角色构成：<strong>Host</strong>（IDE / 桌面或云端 Agent 运行时）为每个外部连接维护 1:1 的 <strong>Client</strong>，通过 <strong>JSON-RPC 2.0</strong> 与 <strong>Server</strong> 通信。Server 向外暴露三类原语且控制权清晰分离：<strong>Tools</strong>（模型主导调用的可执行动作）、<strong>Resources</strong>（应用主导读取的只读 URI 数据）与 <strong>Prompts</strong>（用户主导触发的交互模板）。</p>',
-    '<p>但在云原生与无服务器（Serverless）规模化部署压力下，MCP 传输层在 2024–2026 年经历了极为关键的三步演进，工程落地必须同时看清 <strong><code>2025-11-25</code> 生产基线</strong>与 <strong><code>2026-07-28</code> Release Candidate</strong> 的代际分水岭：</p>',
+    '<p>但在云原生与无服务器（Serverless）规模化部署压力下，MCP 传输层在 2024–2026 年经历了极为关键的三步演进，工程落地必须同时看清 <strong><code>2025-11-25</code> 生产基线</strong>与 <strong><code>2026-07-28</code> 正式规范（2026 年 7 月 28 日发布）</strong>的代际分水岭：</p>',
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
     '    <thead>',
@@ -874,17 +874,17 @@
     '    </thead>',
     '    <tbody>',
     '      <tr><td><strong>2024-11-05</strong><br>初版</td><td>本地 <code>stdio</code> + 旧版双端点 <code>HTTP+SSE</code></td><td>长连接维持双工消息</td><td>强绑定单机内存态，负载均衡脆弱</td></tr>',
-    '      <tr><td><strong>2025-03-26 &rarr;<br>2025-11-25</strong></td><td>单端点 <code>/mcp</code> <strong>Streamable HTTP</strong>（可选有状态 Session）</td><td><strong>OAuth 2.1</strong> 授权、<strong>Elicitation</strong> 表单补参、结构化工具输出、<code>Mcp-Session-Id</code></td><td>当前广泛部署的<strong>生产基线</strong>；但有状态长连接仍需粘性会话</td></tr>',
-    '      <tr><td><strong>2026-07-28 RC</strong><br>(<code>SEP-2575 / 2322 / 2577</code>)</td><td><strong>严格无状态 Streamable HTTP</strong></td><td>对旧式独立 <code>GET</code>/<code>DELETE</code> 返 <strong><code>405 Method Not Allowed</code></strong>；丢弃 <code>Mcp-Session-Id</code> / <code>Last-Event-ID</code>；引入 <strong>MRTR（<code>InputRequiredResult</code>）</strong>；弃用独立 Roots/Sampling/Logging</td><td>原生契合 Serverless 与多副本无状态水平扩展，消除粘性会话瓶颈</td></tr>',
+    '      <tr><td><strong>2025-03-26 &rarr;<br>2025-11-25</strong></td><td>单端点 <code>/mcp</code> <strong>Streamable HTTP</strong>（可选有状态 Session）</td><td><strong>OAuth 2.1</strong> 授权、<strong>Elicitation</strong> 表单补参、结构化工具输出、<code>Mcp-Session-Id</code></td><td>存量广泛部署的<strong>生产基线</strong>；但有状态长连接仍需粘性会话</td></tr>',
+    '      <tr><td><strong>2026-07-28 正式版</strong><br>(<code>SEP-2567 / 2575 / 2322 / 2577</code>)</td><td><strong>严格无状态 Streamable HTTP</strong></td><td><strong><code>SEP-2567</code></strong> 移除 <code>Mcp-Session-Id</code> 与协议级 Session；<strong><code>SEP-2575</code></strong> 移除 <code>initialize</code> 握手与 <code>Last-Event-ID</code>（改由每请求 <code>_meta</code> + <code>server/discover</code>）；对旧式独立 <code>GET</code>/<code>DELETE</code> 返 <strong><code>405 Method Not Allowed</code></strong>；<strong><code>SEP-2322</code></strong> 引入 <strong>MRTR</strong>（<code>resultType: "input_required"</code> + <code>inputRequests</code> / <code>requestState</code>）；弃用独立服务端反向 Roots/Sampling/Logging</td><td>原生契合 Serverless 与多副本无状态水平扩展，消除粘性会话瓶颈</td></tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
 
     '<details class="optional-deep">',
-    '  <summary>[可选深入] MCP 2026-07-28 RC（SEP-2575 / 2322 / 2577）服务端迁移要点</summary>',
+    '  <summary>[可选深入] MCP 2026-07-28 正式版（SEP-2567 / 2575 / 2322 / 2577）服务端迁移要点</summary>',
     '  <div class="optional-deep-body">',
-    '    <p>在 <code>2025-11-25</code> 架构下，若服务端执行工具到一半需要向客户端反向请求采样（Sampling）或追问用户输入，必须依赖粘性的 <code>Mcp-Session-Id</code> 与阻塞式双向连接，这在 Kubernetes 多副本或 AWS Lambda / Cloudflare Workers 等无状态运行时中极难维护。</p>',
-    '    <p><code>2026-07-28 RC</code> 通过 <strong>MRTR（Multi Round-Trip Requests）</strong> 彻底翻转了交互范式：当工具需要补充审批或额外输入时，服务端不挂起长连接，而是直接返回带显式续传状态令牌的 <code>InputRequiredResult</code>；客户端收集完信息后发起下一次独立 HTTP <code>POST</code> 续传即可。对于仍按旧规范发起独立 <code>GET</code> SSE 监听或 <code>DELETE</code> 销毁会话的客户端，无状态服务端应直接返回 <strong><code>405 Method Not Allowed</code></strong> 明确宣告无状态边界。</p>',
+    '    <p>在 <code>2025-11-25</code> 架构下，客户端建连前须执行 <code>initialize</code> 握手并绑定粘性 <code>Mcp-Session-Id</code>；若服务端执行工具到一半需要向客户端反向请求采样（Sampling）或追问用户输入，必须依赖粘性会话与阻塞式双向连接，这在 Kubernetes 多副本或 AWS Lambda / Cloudflare Workers 等无状态运行时中极难维护。</p>',
+    '    <p>2026 年 7 月 28 日正式发布的 <code>2026-07-28</code> 规范通过四项核心 SEP 彻底重构了无状态内核：<strong><code>SEP-2567</code></strong> 正式移除 <code>Mcp-Session-Id</code> 与协议级会话，<strong><code>SEP-2575</code></strong> 移除 <code>initialize/initialized</code> 握手与 <code>Last-Event-ID</code> 断线重放（客户端版本与能力随每条请求的 <code>_meta</code> 透传，服务端能力由 <code>server/discover</code> 返回），<strong><code>SEP-2322</code></strong> 则以 <strong>MRTR（Multi Round-Trip Requests）</strong> 翻转交互范式——所有结果均携带必填 <code>resultType</code>（<code>"complete"</code> 或 <code>"input_required"</code>）；当工具需要补充审批或额外输入时，服务端不挂起长连接，直接返回 <code>"resultType": "input_required"</code>、键控请求映射 <code>"inputRequests"</code> 与经完整性签名的不透明 <code>"requestState"</code>，客户端收集完回复后以新请求重发同一调用并附带 <code>"inputResponses"</code> 与原样回传的 <code>"requestState"</code> 即可由任意无状态副本接续处理。对仍按旧规范发起独立 <code>GET</code> SSE 监听或 <code>DELETE</code> 销毁会话的客户端，无状态服务端应直接返回 <strong><code>405 Method Not Allowed</code></strong> 明确宣告无状态边界。</p>',
     '  </div>',
     '</details>',
 
@@ -948,7 +948,7 @@
     '      <!-- MCP Spec Evolution Banner -->',
     '      <rect x="16" y="316" width="728" height="64" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
     '      <text x="32" y="342" fill="var(--diag-ink)" font-size="14" font-weight="700">MCP 演进：2025-11-25（Streamable HTTP + OAuth 2.1 + Elicitation）</text>',
-    '      <text x="32" y="366" fill="var(--diag-ink)" font-size="14">&rarr; 2026-07-28 RC（无状态化：GET/DELETE 返 405 · 去 Session ID · MRTR 续传）</text>',
+    '      <text x="32" y="366" fill="var(--diag-ink)" font-size="14">&rarr; 2026-07-28 正式版（无状态：去 Session/握手 · GET/DEL 返 405 · MRTR 续传）</text>',
 
     '      <!-- Legend -->',
     '      <line x1="36" y1="404" x2="76" y2="404" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#c3-d1-arrow-data)" />',
@@ -1074,27 +1074,31 @@
     '</ol>',
 
     '<h2 id="c3-code-skeleton">四、核心机制代码骨架：兼容 2025/2026 的无状态 MCP MRTR 端点</h2>',
-    '<p>下面是一段 19 行的无状态 <code>/mcp</code> Streamable HTTP 服务端处理骨架，完整体现了 <code>2026-07-28 RC</code> 规范：拒绝旧版独立 <code>GET/DELETE</code> 返回 <code>405</code>、无视 <code>Mcp-Session-Id</code>、在 Firecracker 沙箱执行工具，并在涉及破坏性写操作时通过 MRTR（<code>InputRequiredResult</code>）无状态续传审批：</p>',
+    '<p>下面是一段 23 行的无状态 <code>/mcp</code> Streamable HTTP 服务端处理骨架，严格遵循 <code>2026-07-28</code> 正式规范（<code>SEP-2567 / 2575 / 2322</code>）：拒绝旧版独立 <code>GET/DELETE</code> 返回 <code>405</code>、不依赖 <code>Mcp-Session-Id</code>、在 Firecracker 沙箱执行工具，并在涉及破坏性写操作时通过 MRTR（<code>"resultType": "input_required"</code> + <code>"inputRequests"</code> + 签名 <code>"requestState"</code>）无状态续传审批，客户端重发时携带 <code>"inputResponses"</code> 与原样回传的 <code>"requestState"</code>：</p>',
     '<pre class="code-block"><code data-lang="python">' +
     'def handle_mcp_http(method: str, req: dict, sandbox) -&gt; tuple[int, dict]:\n' +
-    '    # 1. MCP 2026-07-28 RC 无状态铁律：独立 GET SSE / DELETE 返回 405\n' +
+    '    # 1. MCP 2026-07-28 无状态铁律（SEP-2567/2575）：独立 GET SSE / DELETE 返回 405\n' +
     '    if method in ("GET", "DELETE"):\n' +
     '        return 405, {"error": "Method Not Allowed (stateless Streamable HTTP)"}\n' +
     '    if method != "POST" or req.get("jsonrpc") != "2.0":\n' +
     '        return 400, {"error": "Invalid JSON-RPC 2.0 request"}\n' +
-    '    req_id, rpc_method = req.get("id"), req.get("method")\n' +
+    '    req_id, rpc_method, params = req.get("id"), req.get("method"), req.get("params", {})\n' +
     '    if rpc_method == "tools/call":\n' +
-    '        name, args = req["params"]["name"], req["params"]["arguments"]\n' +
-    '        # 2. 破坏性操作不挂起长连接，返回 MRTR InputRequiredResult 触发审批续传\n' +
-    '        if name == "shell_exec" and is_destructive(args) and not args.get("approval_token"):\n' +
+    '        name, args = params["name"], params["arguments"]\n' +
+    '        approved = verify_approval(params.get("inputResponses"), params.get("requestState"))\n' +
+    '        # 2. SEP-2322 MRTR：破坏性操作不挂起长连接，返回 input_required + requestState\n' +
+    '        if name == "shell_exec" and is_destructive(args) and not approved:\n' +
     '            return 200, {"jsonrpc": "2.0", "id": req_id, "result": {\n' +
-    '                "type": "InputRequiredResult", "reason": "需要人工确认破坏性命令",\n' +
-    '                "resume_token": sign_stateless_state(name, args)\n' +
+    '                "resultType": "input_required",\n' +
+    '                "inputRequests": {"confirm": {\n' +
+    '                    "method": "elicitation/create", "params": {"message": "确认执行破坏性命令"}\n' +
+    '                }},\n' +
+    '                "requestState": sign_stateless_state(name, args),\n' +
     '            }}\n' +
     '        # 3. 经 Firecracker MicroVM 快照沙箱执行，超时强杀并支持 &lt;50ms 回滚\n' +
     '        out = sandbox.run_in_microvm(name, args, timeout_ms=10000)\n' +
-    '        return 200, {"jsonrpc": "2.0", "id": req_id, "result": {"content": out}}\n' +
-    '    return 200, {"jsonrpc": "2.0", "id": req_id, "result": {"protocolVersion": "2026-07-28-rc"}}' +
+    '        return 200, {"jsonrpc": "2.0", "id": req_id, "result": {"resultType": "complete", "content": out}}\n' +
+    '    return 200, {"jsonrpc": "2.0", "id": req_id, "result": {"resultType": "complete", "protocolVersion": "2026-07-28"}}' +
     '</code></pre>',
 
     '<h2 id="c3-interaction-frontier">五、观测与动作空间的扩展：异步事件、全双工语音与 Computer Use</h2>',
@@ -1124,7 +1128,7 @@
     '  <ul>',
     '    <li><strong>谬误一（“用 <code>docker run --rm</code> 跑 Agent 生成的 Python/Bash 就足够安全了”）：</strong>普通 Docker 与宿主机共享同一个 Linux 内核，单次内核提权 CVE 或特权配置疏漏即可让不可信载荷横向渗透整台主机。生产多租户执行必须上 Firecracker MicroVM 或 gVisor。</li>',
     '    <li><strong>谬误二（“有了 MCP 就不需要 A2A，或者有了 A2A 就能淘汰 MCP”）：</strong>两者完全正交——MCP 负责单个智能体纵向挂载 Tools/Resources/Prompts，A2A v1.0 负责多个不透明智能体之间横向委派长程异步 Task 并交换 Artifact，真实企业架构往往同时采用两者。</li>',
-    '    <li><strong>谬误三（“按 2025 教程把 MCP Server 写成强状态 <code>Mcp-Session-Id</code> + 独立 <code>GET</code> SSE 长连接，以后能无缝升级”）：</strong>MCP <code>2026-07-28 RC</code>（<code>SEP-2575 / 2322</code>）明确将 Streamable HTTP 推向严格无状态（对 <code>GET/DELETE</code> 返 <code>405</code>），并用 MRTR（<code>InputRequiredResult</code>）取代服务端阻塞式反向 RPC；有状态粘性连接也会卡死云端弹性伸缩。</li>',
+    '    <li><strong>谬误三（“按 2025 教程把 MCP Server 写成强状态 <code>Mcp-Session-Id</code> + 独立 <code>GET</code> SSE 长连接，以后能无缝升级”）：</strong>MCP <code>2026-07-28</code> 正式版通过 <code>SEP-2567</code> 移除 <code>Mcp-Session-Id</code> 与会话、通过 <code>SEP-2575</code> 移除 <code>initialize</code> 握手并将 Streamable HTTP 推向严格无状态（对 <code>GET/DELETE</code> 返 <code>405</code>），并用 <code>SEP-2322</code> MRTR（<code>resultType: "input_required"</code> + <code>inputRequests</code> / <code>requestState</code>）取代服务端阻塞式反向 RPC；有状态粘性连接也会卡死云端弹性伸缩。</li>',
     '    <li><strong>谬误四（“给 Coding Agent 开一个裸 <code>bash</code> 工具最自由，没必要折腾专用编辑接口”）：</strong>SWE-agent（<code>arXiv:2405.15793</code>）的消融实验证实，裸 <code>cat</code>/<code>sed</code> 极易引发大文件刷爆上下文与行号偏移改坏代码；带行号窗口的查看器与写盘前 Linter 校验编辑工具能大幅拉升端到端修复率。</li>',
     '  </ul>',
     '</div>',
@@ -1138,7 +1142,7 @@
     '        <tr><th scope="col">技术模块</th><th scope="col">推荐架构选型</th><th scope="col" class="num">关键指标 / 协议锚点</th></tr>',
     '      </thead>',
     '      <tbody>',
-    '        <tr><td><strong>纵向工具协议</strong></td><td>MCP Streamable HTTP（兼容 <code>2025-11-25</code> 与 <code>2026-07-28 RC</code> 无状态）</td><td class="num">N&times;M &rarr; N+M · GET/DEL 返 405</td></tr>',
+    '        <tr><td><strong>纵向工具协议</strong></td><td>MCP Streamable HTTP（兼容 <code>2025-11-25</code> 与 <code>2026-07-28</code> 正式版无状态）</td><td class="num">N&times;M &rarr; N+M · GET/DEL 返 405</td></tr>',
     '        <tr><td><strong>横向 Agent 协议</strong></td><td>A2A v1.0（Linux Foundation · <code>agent-card.json</code> + Task/Artifact）</td><td class="num">JSON-RPC / gRPC / REST 三绑定</td></tr>',
     '        <tr><td><strong>多租户执行沙箱</strong></td><td>Firecracker MicroVM / Kata（次选 gVisor；严禁裸 Docker）</td><td class="num">125–200 ms 冷启 · &lt;50 ms 快照</td></tr>',
     '        <tr><td><strong>编码 Agent 界面</strong></td><td>窗口化读文件 + Linter 护栏编辑 + 分级沙箱 + <code>AGENTS.md</code></td><td class="num">SWE-agent ACI / OpenHands</td></tr>',
@@ -1151,7 +1155,7 @@
     '<div class="chapter-summary">',
     '  <h3 id="c3-takeaways">本章小结</h3>',
     '  <ul>',
-    '    <li>MCP（纵向工具/数据）与 A2A v1.0（横向不透明智能体）正交互补；新建 MCP 服务端应面向无状态 Streamable HTTP 与 MRTR 续传设计，平滑对接 <code>2026-07-28 RC</code>。</li>',
+    '    <li>MCP（纵向工具/数据）与 A2A v1.0（横向不透明智能体）正交互补；新建 MCP 服务端应面向无状态 Streamable HTTP 与 MRTR 续传设计，直接对齐 <code>2026-07-28</code> 正式规范（<code>SEP-2567 / 2575 / 2322</code>）。</li>',
     '    <li>普通 Docker 共享宿主机内核，绝不可用于隔离不可信 Agent 代码；Firecracker MicroVM 凭借硬件 KVM 隔离与 <code>&lt;50 ms</code> 内存快照恢复成为生产金标准。</li>',
     '    <li>代码是智能体的通用元能力，Coding Agent 的工程护城河在于 ACI 工具人体工学、EventStream/CodeAct 运行时与分层审批沙箱。</li>',
     '    <li>事件驱动异步触发、全双工快慢双路径语音（<code>500–600 ms</code>）与混合 GUI Grounding 正在把智能体从聊天窗口推向真实操作系统与实时交互前沿。</li>',
@@ -1162,12 +1166,12 @@
     '<div class="thought-questions">',
     '  <ol>',
     '    <li>',
-    '      <span class="badge-diff">★☆☆</span> <strong>无状态 MCP 演进动因：</strong>为什么 MCP <code>2026-07-28 RC</code> 选择要求无状态 Streamable HTTP 服务端对旧版独立 <code>GET</code>/<code>DELETE</code> 返回 <code>405 Method Not Allowed</code>，并改用 MRTR <code>InputRequiredResult</code> 替代阻塞式服务端反向请求？',
+    '      <span class="badge-diff">★☆☆</span> <strong>无状态 MCP 演进动因：</strong>为什么 MCP <code>2026-07-28</code> 正式版通过 <code>SEP-2567 / 2575</code> 移除 <code>Mcp-Session-Id</code> 与 <code>initialize</code> 握手、要求无状态服务端对旧版独立 <code>GET</code>/<code>DELETE</code> 返回 <code>405 Method Not Allowed</code>，并改用 <code>SEP-2322</code> MRTR（<code>resultType: "input_required"</code> + <code>inputRequests</code> / <code>requestState</code>）替代阻塞式服务端反向请求？',
     '      <details>',
     '        <summary>查看参考思路</summary>',
     '        <div>',
-    '          <p>有状态的 <code>Mcp-Session-Id</code> 与长连接 <code>GET</code> SSE 迫使负载均衡器维持粘性会话，一旦副本重启或 Serverless 实例缩容，进行中的多轮工具调用立即中断。</p>',
-    '          <p>返回 <code>405</code> 明确宣告服务端无内存会话状态，配合 MRTR 把“等待用户输入/审批”转化为携带加密状态令牌的常规 HTTP 响应，使任意副本都能处理下一次 <code>POST</code> 续传请求。</p>',
+    '          <p>有状态的 <code>Mcp-Session-Id</code>、连接级握手与长连接 <code>GET</code> SSE 迫使负载均衡器维持粘性会话，一旦副本重启或 Serverless 实例缩容，进行中的多轮工具调用立即中断。</p>',
+    '          <p>返回 <code>405</code> 明确宣告服务端无内存会话状态，配合 MRTR 把“等待用户输入/审批”转化为携带 <code>inputRequests</code> 与完整性签名 <code>requestState</code> 的常规 HTTP 响应；客户端收集完答案后附带 <code>inputResponses</code> 与原样回传的 <code>requestState</code> 重发独立 <code>POST</code>，任意副本都能无状态接续处理。</p>',
     '        </div>',
     '      </details>',
     '    </li>',
@@ -1197,7 +1201,7 @@
     '<h3 id="c3-refs">参考文献</h3>',
     '<ol class="ref-list">',
     '  <li><strong>Model Context Protocol.</strong> <em>MCP 2025-11-25 Transports (Streamable HTTP)</em>. <a href="https://modelcontextprotocol.io/specification/2025-11-25/basic/transports" target="_blank" rel="noopener noreferrer">modelcontextprotocol.io/specification/2025-11-25</a></li>',
-    '  <li><strong>Model Context Protocol Blog.</strong> <em>2026-07-28 Release Candidate (Stateless Streamable HTTP &amp; MRTR)</em>. <a href="https://blog.modelcontextprotocol.io/posts/2026-07-28-release-candidate/" target="_blank" rel="noopener noreferrer">blog.modelcontextprotocol.io/posts/2026-07-28-release-candidate/</a></li>',
+    '  <li><strong>Model Context Protocol Blog.</strong> <em>The 2026-07-28 Specification (Stateless Core &amp; MRTR, SEP-2567 / 2575 / 2322)</em> (2026-07-28). <a href="https://blog.modelcontextprotocol.io/posts/2026-07-28/" target="_blank" rel="noopener noreferrer">blog.modelcontextprotocol.io/posts/2026-07-28/</a> · <a href="https://modelcontextprotocol.io/specification/2026-07-28/" target="_blank" rel="noopener noreferrer">modelcontextprotocol.io/specification/2026-07-28/</a></li>',
     '  <li><strong>Linux Foundation A2A Project.</strong> <em>Agent2Agent (A2A) Protocol v1.0 Specification</em>. <a href="https://a2a-protocol.org/latest/specification/" target="_blank" rel="noopener noreferrer">a2a-protocol.org/latest/specification/</a></li>',
     '  <li><strong>John Yang et al.</strong> <em>SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering</em> (NeurIPS 2024). <a href="https://arxiv.org/abs/2405.15793" target="_blank" rel="noopener noreferrer">arXiv:2405.15793</a></li>',
     '  <li><strong>Xingyao Wang et al.</strong> <em>OpenHands: An Open Platform for AI Software Developers as Generalist Agents</em> (ICLR 2025). <a href="https://arxiv.org/abs/2407.16741" target="_blank" rel="noopener noreferrer">arXiv:2407.16741</a></li>',
@@ -1620,7 +1624,7 @@
 
     '<h3 id="c4-refs">参考文献</h3>',
     '<ol class="ref-list">',
-    '  <li><strong>Anthropic.</strong> <em>How we built our multi-agent research system</em> (2025-06-13) · <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noopener noreferrer">Building Effective Agents</a></li>',
+    '  <li><strong>Anthropic.</strong> <a href="https://www.anthropic.com/engineering/multi-agent-research-system" target="_blank" rel="noopener noreferrer">How we built our multi-agent research system</a> (2025-06-13) · <a href="https://www.anthropic.com/research/building-effective-agents" target="_blank" rel="noopener noreferrer">Building Effective Agents</a></li>',
     '  <li><strong>Shunyu Yao et al.</strong> <em>&tau;-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains</em>. <a href="https://arxiv.org/abs/2406.12045" target="_blank" rel="noopener noreferrer">arXiv:2406.12045</a></li>',
     '  <li><strong>Carlos E. Jimenez et al. / Grégoire Mialon et al.</strong> SWE-bench (<a href="https://arxiv.org/abs/2310.06770" target="_blank" rel="noopener noreferrer">arXiv:2310.06770</a>) · GAIA (<a href="https://arxiv.org/abs/2311.12983" target="_blank" rel="noopener noreferrer">arXiv:2311.12983</a>)</li>',
     '  <li><strong>OpenTelemetry.</strong> <em>Semantic Conventions for Generative AI (<code>gen_ai.*</code>, Development)</em>. <a href="https://github.com/open-telemetry/semantic-conventions-genai" target="_blank" rel="noopener noreferrer">github.com/open-telemetry/semantic-conventions-genai</a></li>',
@@ -1684,7 +1688,7 @@
         '了解 Linux 容器隔离（namespace/cgroup）与基本虚拟机概念'
       ],
       keyTakeaways: [
-        'MCP（纵向工具/数据）与 A2A v1.0（横向跨智能体）正交互补；开发 2026 MCP 服务须同时兼容 2025-11-25 Streamable HTTP 与 2026-07-28 RC 无状态 MRTR 边界（405 响应）',
+        'MCP（纵向工具/数据）与 A2A v1.0（横向跨智能体）正交互补；开发 2026 MCP 服务须同时兼容 2025-11-25 Streamable HTTP 与 2026-07-28 正式版无状态 MRTR 边界（SEP-2567/2575/2322，405 响应）',
         '普通 Docker 共享宿主机内核，绝对不能隔离不可信 Agent 代码；生产安全沙箱应选 Firecracker MicroVM（125–200ms 冷启 / <50ms 快照）或 gVisor',
         'Coding Agent 的核心壁垒是 Harness 与 ACI 工程（SWE-agent/OpenHands/Claude Code），而实时语音（5s→500–600ms 全双工快慢路径）与 GUI Grounding 正在把 Agent 推向物理与桌面交互前沿'
       ],
