@@ -4,6 +4,8 @@
 Usage:
     python3 e2e/run_e2e.py --list
     python3 e2e/run_e2e.py --tier 1
+    python3 e2e/run_e2e.py --tier 1..4 --list
+    python3 e2e/run_e2e.py --tier 1,2,3,4 --root /path/to/site
     python3 e2e/run_e2e.py --tier all --root /path/to/site
     python3 e2e/run_e2e.py --tier 1 --filter calc1 --json /tmp/report.json
 """
@@ -12,7 +14,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib
 import json
+import re
 import sys
 import time
 import traceback
@@ -33,20 +37,64 @@ from e2e.common import (  # noqa: E402
     TestSession,
     serve_directory,
 )
-from e2e.tier1_features import get_tier1_tests  # noqa: E402
-from e2e.tier2_boundaries import get_tier2_tests  # noqa: E402
-from e2e.tier3_interactions import get_tier3_tests  # noqa: E402
-from e2e.tier4_scenarios import get_tier4_tests  # noqa: E402
-from e2e.tier5_adversarial import get_tier5_tests  # noqa: E402
+VALID_TIERS: tuple[int, ...] = (1, 2, 3, 4, 5)
 
-
-TIER_LOADERS = {
-    1: ("Tier 1: Feature Coverage", get_tier1_tests),
-    2: ("Tier 2: Boundaries, Responsive & A11y", get_tier2_tests),
-    3: ("Tier 3: Cross-Feature Interactions", get_tier3_tests),
-    4: ("Tier 4: Real-World Developer Scenarios", get_tier4_tests),
-    5: ("Tier 5: White-Box Adversarial Hardening", get_tier5_tests),
+TIER_SPECS: dict[int, tuple[str, str, str]] = {
+    1: ("Tier 1: Feature Coverage", "e2e.tier1_features", "get_tier1_tests"),
+    2: ("Tier 2: Boundaries, Responsive & A11y", "e2e.tier2_boundaries", "get_tier2_tests"),
+    3: ("Tier 3: Cross-Feature Interactions", "e2e.tier3_interactions", "get_tier3_tests"),
+    4: ("Tier 4: Real-World Developer Scenarios", "e2e.tier4_scenarios", "get_tier4_tests"),
+    5: ("Tier 5: White-Box Adversarial Hardening", "e2e.tier5_adversarial", "get_tier5_tests"),
 }
+
+
+def load_tier_tests(tier: int) -> list[TestCase]:
+    """Lazily import ONLY the requested tier module so Tiers 1-4 never touch Tier 5."""
+    _title, mod_name, fn_name = TIER_SPECS[tier]
+    mod = importlib.import_module(mod_name)
+    getter = getattr(mod, fn_name)
+    return list(getter())
+
+
+_RANGE_RE = re.compile(r"^(\d+)(?:\.\.|-)(\d+)$")
+
+
+def parse_tier_spec(tier_arg: str) -> list[int]:
+    raw = (tier_arg or "").strip().lower()
+    if not raw:
+        raise ValueError("Empty --tier specification")
+    if raw == "all":
+        return list(VALID_TIERS)
+    selected: set[int] = set()
+    for part in raw.split(","):
+        tok = part.strip()
+        if not tok:
+            raise ValueError(f"Empty token in --tier specification: {tier_arg!r}")
+        if tok.isdigit():
+            val = int(tok)
+            if val not in VALID_TIERS:
+                raise ValueError(f"Tier {val} out of valid range {VALID_TIERS[0]}..{VALID_TIERS[-1]}")
+            selected.add(val)
+            continue
+        m = _RANGE_RE.match(tok)
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            if lo not in VALID_TIERS or hi not in VALID_TIERS or lo > hi:
+                raise ValueError(f"Invalid tier range {tok!r}; expected start<=end within 1..5")
+            selected.update(range(lo, hi + 1))
+            continue
+        raise ValueError(
+            f"Invalid --tier value {tier_arg!r}; expected 1|2|3|4|5|all or range/list like 1..4, 1-4, 1,2,3,4"
+        )
+    return sorted(selected)
+
+
+def _validate_tier_arg(raw: str) -> str:
+    try:
+        parse_tier_spec(raw)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return raw
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -55,9 +103,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--tier",
-        choices=["1", "2", "3", "4", "5", "all"],
+        type=_validate_tier_arg,
         default="all",
-        help="Tier to run (1|2|3|4|5|all; default: all)",
+        help="Tier(s) to run: 1|2|3|4|5|all, range (1..4, 1-4), or list (1,2,3,4); default: all",
     )
     p.add_argument(
         "--base-url",
@@ -91,12 +139,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def select_tests(tier_arg: str, filter_sub: str | None) -> dict[int, list[TestCase]]:
-    tiers = [1, 2, 3, 4, 5] if tier_arg == "all" else [int(tier_arg)]
+    tiers = parse_tier_spec(tier_arg)
     needle = filter_sub.lower() if filter_sub else None
     grouped: dict[int, list[TestCase]] = {}
     all_ids: set[str] = set()
     for t in tiers:
-        cases = TIER_LOADERS[t][1]()
+        cases = load_tier_tests(t)
         for tc in cases:
             if tc.test_id in all_ids:
                 raise RuntimeError(f"Duplicate test ID registered: {tc.test_id}")
@@ -113,7 +161,7 @@ def select_tests(tier_arg: str, filter_sub: str | None) -> dict[int, list[TestCa
 def print_test_list(grouped: dict[int, list[TestCase]]) -> None:
     grand = 0
     for t, cases in grouped.items():
-        title = TIER_LOADERS[t][0]
+        title = TIER_SPECS[t][0]
         print(f"=== {title} ({len(cases)} tests) ===")
         for tc in cases:
             mode = "browser" if tc.needs_browser else "static/node"
@@ -135,7 +183,7 @@ def run_tier(
     cases: list[TestCase],
     config: TestConfig,
 ) -> list[TestResult]:
-    title = TIER_LOADERS[tier][0]
+    title = TIER_SPECS[tier][0]
     print(f"\n=== Running {title} ({len(cases)} tests) ===", flush=True)
     if not cases:
         return []
@@ -270,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
         report = {
             "root_dir": str(root_dir),
             "tier": args.tier,
+            "selected_tiers": list(grouped.keys()),
             "filter": args.filter_sub,
             "total": len(all_results),
             "passed": total_passed,

@@ -1,6 +1,6 @@
 /* ==========================================================================
-   LLM Engineering Guide — Track B (Model Training) Chapters B1–B4
-   Registers 'b1', 'b2', 'b3', 'b4' chapters on window.LLMGuide
+   LLM Engineering Guide v2 — Track B (Model Training) Part 1: B1, B2, B3
+   Registers 'b1', 'b2', 'b3' chapters on window.LLMGuide
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -9,359 +9,746 @@
   if (!guide || typeof guide.registerChapters !== 'function') return;
 
   /* ------------------------------------------------------------------------
-     Chapter B1: 现代大模型架构演进：MLA、原生稀疏与混合线性注意力
+     Chapter B1: 现代大模型架构深度解析：MLA、稀疏/混合线性、MoE 与 MTP
      ------------------------------------------------------------------------ */
   var b1Html = [
     '<div class="reading-guide">',
-    '  <p class="reading-guide-title">阅读指引 · 适用读者、前置知识与学习路线</p>',
-    '  <p><strong>适用读者</strong>：训练 / 算法工程师、AI Infra / 系统工程师。建议先熟悉标准 Transformer 的 Self-Attention 与 FFN 矩阵维度，并了解 <a href="#a1">A1 硬件屋顶线</a> 与 <a href="#a3">A3 KV Cache 显存账本</a>。</p>',
+    '  <p class="reading-guide-title">阅读指引 · 本章定位、前置知识与工程主线</p>',
+    '  <p><strong>适用读者</strong>：大模型架构 / 预训练工程师、AI Infra / 推理系统工程师。建议先熟悉标准 Transformer 的多头注意力与前馈网络矩阵维度，并结合 <a class="cross-link" href="#a1">↗ A1 硬件屋顶线</a> 与 <a class="cross-link" href="#a3">↗ A3 KV Cache 显存账本</a> 阅读，以便将每个公式直接映射到 GPU HBM 带宽墙与 Tensor Core 算术强度。</p>',
     '  <ul>',
-    '    <li><strong>核心主线</strong>：以李博杰《深入理解 AI Infra》的“从约束推导设计”与数据搬移五问为解剖刀，看清 HBM 带宽墙与显存墙如何逼出 MLA、原生稀疏注意力、3:1 混合线性注意力与无辅助损失 MoE。</li>',
-    '    <li><strong>[可选深入] 标记</strong>：文中折叠块包含 YaRN 波长斜坡与 Gated DeltaNet 分块并行 WY 表示的完整推导，首次通读可跳过，工程落地时再展开核对。</li>',
+    '    <li><strong>核心视角</strong>：沿袭李博杰《深入理解 AI Infra》的“从物理约束推导系统与算法设计”方法论，把 2024–2026 前沿模型架构拆解为四条硬约束的求解——深层梯度与 Logit 稳态、长上下文位置分辨率、HBM 显存与带宽墙，以及万亿参数下的算力—容量解耦。</li>',
+    '    <li><strong>阅读节奏</strong>：正文主干给出完整矩阵维数、精确字节账本与工程决策表；标注有 <code>[深度推导]</code> 与 <code>[协议/源码细节]</code> 的折叠块提供 YaRN 波长分带、MLA 逐项 GFLOPs 核算、GDN/KDA 分块 WY 变换等严格证明，可按需一键展开。</li>',
     '  </ul>',
     '</div>',
 
     '<div class="problem-opener">',
-    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇工程问题</p>',
-    '  <p>假设你要部署一个类似 DeepSeek-V3 规模的模型（<code>L = 61</code> 层、<code>n_h = 128</code> 个注意力头、每头维度 <code>d_h = 128</code>），并把单条请求上下文推到 <code>128K = 131,072</code> tokens。如果沿用经典 BF16 多头注意力（MHA），每生成一个 Token 必须缓存 <code>2 × 61 × 128 × 128 × 2 = 3,997,696 B</code>（约 <code>4.00 MB</code> / <code>3.81 MiB</code>），仅<strong>单条请求</strong>的 KV Cache 就会吃掉 <strong><code>523.99 GB</code>（<code>488.00 GiB</code>）</strong>——超过 6 张 80 GB H100 的全部显存！</p>',
-    '  <p>传统解法是激进缩减 KV 头数（例如 GQA-8），把 KV 降到 <code>249,856 B/tok</code>（<code>32.75 GB</code> / <code>30.50 GiB</code>），但这会直接削弱长程建模表达力。为什么 DeepSeek-V3 反而能在<strong>保持 128 头高表达力且效果优于 MHA</strong> 的前提下，用 MLA 把 BF16 KV 压到仅 <strong><code>70,272 B/tok</code>（缩小 <code>56.89×</code>，减少 <code>98.24%</code>）</strong>，再叠加 FlashMLA FP8 把 128K 上下文 KV 压进惊人的 <strong><code>5.24 GB</code>（<code>4.88 GiB</code>）</strong>？而当上下文继续冲向 256K–1M 时，为什么行业又分化出了<strong>原生稀疏（NSA/MoBA/DSA）</strong>与<strong>3:1 混合线性（Gated DeltaNet）</strong>两条技术路线？</p>',
+    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇双重工程谜题</p>',
+    '  <p><strong>谜题一（单请求吃光六张 H100 的 KV 显存墙）</strong>：假设你要在线部署一个类似 DeepSeek-V3 规模的旗舰模型（<code>L = 61</code> 层、<code>n_h = 128</code> 个注意力头、每头内容维 <code>d_h = 128</code>），并把单条请求上下文推到二进制 <code>128K = 131,072</code> tokens。若沿用经典 BF16 多头注意力（MHA），单个 Token 在每层需要缓存 <code>2 × 128 × 128 × 2 = 65,536 B</code>，跨 61 层合计 <strong><code>3,997,696 B/tok</code>（<code>3,904.00 KiB/tok</code>）</strong>，仅<strong>一条并发请求</strong>的 KV Cache 就高达 <strong><code>523.99 GB</code>（<code>488.00 GiB</code>）</strong>——超过 6 张 80 GB H100 的总显存！为什么 DeepSeek-V3 能在保持 128 头等效表达力甚至反超 MHA 质量的前提下，用 MLA 把 BF16 KV 压缩 <strong><code>56.89×</code>（减少 <code>98.24%</code>）</strong> 至 <strong><code>9.21 GB</code>（<code>8.58 GiB</code>）</strong>，再叠加 FlashMLA FP8 压到惊人的 <strong><code>5.24 GB</code>（<code>4.88 GiB</code>，<code>40,016 B/tok</code>）</strong>？</p>',
+    '  <p><strong>谜题二（权重吸收让 Prefill 反慢 4 倍的反直觉退化）</strong>：某推理团队照搬 MLA 论文的“解码期权重吸收”公式，把同一套吸收算子直接复用到长提示词 Prefill 阶段，结果 <code>32K</code> 提示词的首字延迟（TTFT）不仅没加速，反而暴涨 <strong><code>2.88×</code></strong>，注意力核心计算量足足膨胀了 <strong><code>3.40×–4.00×</code></strong>！同一套代数恒等式，为何在 Decode 阶段是救命稻草，在 Prefill 阶段却是性能毒药？而当上下文继续冲向 <code>256K–1M</code> 时，行业又为何在 MLA 之上进一步分化出<strong>原生可训练稀疏（NSA / MoBA / DeepSeek-V3.2 DSA）</strong>与<strong>混合线性（Mamba-2 / Gated DeltaNet / Kimi Linear KDA / MiniMax-01）</strong>两条大路线？</p>',
     '</div>',
 
-    '<h2 id="first-principles">一、第一性原理：从硬件约束推导现代架构</h2>',
-    '<p>现代大模型架构的每一次迭代，表面上看是论文里的公式变化，底层几乎都是对 <strong>HBM 显存容量、HBM 访存带宽、Tensor Core 算术强度与深层梯度稳定性</strong> 四大物理约束的正面回应。我们从单个 Transformer 块的基础原语出发，逐层向上拆解 2025–2026 前沿架构的演化逻辑。</p>',
+    '<h2 id="first-principles">一、Transformer 块微创新与位置编码前沿</h2>',
+    '<p>在讨论宏大的注意力压缩与稀疏混合专家之前，必须先看清单个 Transformer 层的微架构演进。2017 年原版论文采用 <code>Post-LayerNorm + ReLU + Sinusoidal PE</code>，但在扩展到 60–128 层、15T–36T tokens、低精度 FP8/BF16 与高阶优化器训练时，每一处看似微小的原语选择都会在万亿 Token 尺度上被放大为梯度爆炸、深层秩坍缩（Rank Collapse）或长程检索盲区。2024–2026 年的现代基座模型（Llama 3/4、Qwen3 / Qwen3-Next、DeepSeek-V3 / V3.2、Gemma 3/4、Kimi K2）在单层骨架上已经完成了系统性的工程重铸。</p>',
 
-    '<h3 id="block-anatomy">1. 现代 Transformer 块：Zero-Centered RMSNorm、SwiGLU 与 QK-Norm</h3>',
-    '<p>相比 2017 年原版 Post-Norm + ReLU Transformer，2025–2026 主流大模型的基础骨架已高度收敛到三个关键设计：</p>',
+    '<h3 id="block-anatomy">1. 归一化、残差与前馈演进：Zero-Centered RMSNorm、QK-Norm、ResFormer、Soft-Capping 与 SwiGLU</h3>',
+    '<p>把一个现代 Transformer 块的内部数据流放在显微镜下，可以看到五个彼此协同的稳定性与容量设计：</p>',
     '<ul>',
-    '  <li><strong>Pre-Norm RMSNorm 与 Zero-Centered RMSNorm</strong>：Pre-Norm 将归一化移到子层输入端，使残差主干保持恒等梯度通路；RMSNorm 去掉均值中心化，仅按均方根缩放：<code>RMSNorm(x) = (x / sqrt(mean(x²) + ε)) ⊙ g</code>，减少一次跨维度归约（Reduce）与片上寄存器压力。但在万亿 Token 长程训练中，权重衰减（Weight Decay）作用于初始化为 <code>1</code> 的缩放向量 <code>g</code> 时容易诱发漂移或范数失控；因此 <strong>Qwen3-Next</strong> 改用 <strong>Zero-Centered RMSNorm</strong>，将缩放改写为 <code>(1 + g)</code> 并把 <code>g</code> 初始化为 <code>0</code>，让 Weight Decay 天然把缩放系数拉回 <code>1.0</code> 附近，显著抑制深层激活幅值发散。</li>',
-    '  <li><strong>SwiGLU 门控前馈网络与 8/3 参数守恒推导</strong>：经典 FFN 包含两个投影矩阵（<code>d → 4d → d</code>），总参数量为 <code>8d²</code>。SwiGLU 引入门控支路：<code>SwiGLU(x) = (SiLU(x W_gate) ⊙ (x W_up)) W_down</code>，拥有 3 个 <code>d × d_ff</code> 矩阵，总参数为 <code>3 · d · d_ff</code>。令 <code>3 d · d_ff = 8 d²</code>，立即推导出隐藏维度 <strong><code>d_ff = (8/3) d ≈ 2.67 d</code></strong>；工程上会进一步向上取整到 <code>128</code> 或 <code>256</code> 的整数倍以对齐 Tensor Core 分块尺寸。</li>',
-    '  <li><strong>QK-Norm</strong>：在点积注意力之前对每个头的 <code>Q</code> 和 <code>K</code> 分别做 RMSNorm。随着模型加深、学习率提高或引入高阶正交优化器（见 <a href="#b3">B3 MuonClip</a>），注意力 Logits <code>Q Kᵀ / sqrt(d_h)</code> 极易失控导致 Softmax 熵坍缩（单点饱和、梯度归零）；QK-Norm 直接给 <code>Q</code>、<code>K</code> 的模长加了硬上界，在零额外 KV 缓存成本下大幅提升深层训练稳态。</li>',
+    '  <li><strong>Pre-RMSNorm 与 Zero-Centered RMSNorm</strong>：Pre-Norm 将归一化置于子层入口，确保残差支路 <code>x_(l+1) = x_l + F_l(Norm(x_l))</code> 形成畅通的恒等梯度高速公路；RMSNorm 去掉均值中心化，仅保留均方根缩放 <code>RMSNorm(x) = (x / sqrt(mean(x²) + ε)) ⊙ g</code>，减少一次跨通道同步归约并降低 SRAM 寄存器占用。然而在超长程训练中存在一个隐蔽陷阱：优化器对所有参数施加解耦权重衰减（Weight Decay）时，若可学习缩放向量 <code>g</code> 按常规初始化为全 <code>1</code>，Weight Decay 会持续将 <code>g</code> 往 <code>0</code> 拉扯，迫使后续线性层不断放大权重范数来补偿信号衰减，最终诱发深层激活幅值漂移。Gemma 系列与 <strong>Qwen3-Next</strong> 因此采用 <strong>Zero-Centered RMSNorm</strong>，将缩放改写为 <code>y = (x / RMS(x)) ⊙ (1 + g)</code> 并把 <code>g</code> 初始化为全 <code>0</code>。此时 Weight Decay 的平衡点天然落在 <code>g = 0</code>（即有效缩放 <code>1.0</code>），既抑制了无界增益膨胀，又与残差分支的稳态尺度严格对齐。</li>',
+    '  <li><strong>QK-Norm（查询—键头级归一化）</strong>：在缩放点积注意力之前，对每个注意力头的 <code>Q</code> 和 <code>K</code> 分别施加独立的 RMSNorm，再执行旋转位置编码与点积。当模型加深、学习率拉高或切换到正交动量优化器（见 <a class="cross-link" href="#b3">↗ B3 Muon / MuonClip</a>）时，某几个注意力头的 <code>W_Q</code> 与 <code>W_K</code> 奇异值协同增长，会使注意力分数 <code>Q Kᵀ / sqrt(d_h)</code> 迅速突破数百甚至上千，触发 Softmax 熵坍缩（几乎全部概率质量压在单个 Token 上，其余位置梯度归零）。QK-Norm 给 <code>‖q_t‖</code> 与 <code>‖k_s‖</code> 施加了显式范数上界，以极低算子开销（零额外 KV 显存）显著抬升训练可承受的最大学习率，现已成为 Gemma 3/4、Qwen3 与 Llama 4 系列的默认配置。</li>',
+    '  <li><strong>Value Residual Learning（ResFormer / SVFormer，ACL 2025，<code>arXiv:2410.17897</code>）</strong>：随着层数堆叠到 60 层以上，研究者发现深层自注意力输出的 Value 向量呈现严重的过平滑与低秩坍缩——底层细粒度的词法与实体锚点信息在经过数十次残差混合后被高频背景噪声稀释。ResFormer 提出极简却极其高效的<strong>值残差连接（Value Residual）</strong>：将第 1 层的原始值投影 <code>v^(1)</code> 通过短接通路直连至后续每一层 <code>l &ge; 2</code>，令该层的有效 Value 变为线性凸组合 <code>v^(l)_eff = λ_1 v^(l) + λ_2 v^(1)</code>（<code>λ_1, λ_2</code> 可固定为 <code>0.5</code> 或设为按头可学习标量）。这项改动几乎不增加额外参数量与显存（只多缓存一层临时值或复用首层特征），在严格等算力对照下实现同等验证集损失时减少 <strong><code>16.11%</code> 参数量</strong>或节省 <strong><code>20.3%</code> 训练数据量</strong>，直接缓解深层注意力退化。</li>',
+    '  <li><strong>Attention &amp; Final Logit Soft-Capping（软截断）</strong>：除 QK-Norm 外，Gemma 2/3 引入了基于双曲正切的光滑有界映射 <code>s\' = t · tanh(s / t)</code>（注意力层常取 <code>t = 50.0</code>，输出词表 LM Head 常取 <code>t = 30.0</code>）。当 <code>|s| &ll; t</code> 时，由泰勒展开 <code>t · tanh(s/t) ≈ s - s³/(3t²)</code> 可知几乎保持恒等无失真；一旦出现离群极大 Logit，输出被平滑钳位在 <code>(-t, +t)</code> 内，避免了硬截断 <code>clip</code> 导致梯度突变归零的问题。工程上需注意：在注意力内部开启 Soft-Capping 会打破标准 FlashAttention 内核的纯线性缩放假定，需要在自定义 Triton/CUTLASS 内核的片上 SRAM 累加器内融合 <code>tanh</code>，这也是 Gemma 3 在部分推理配置中权衡转向 QK-Norm 的底层系统动因。</li>',
+    '  <li><strong>SwiGLU 门控前馈网络与 <code>8/3</code> 参数守恒推导</strong>：经典 Transformer 的两矩阵 FFN（<code>d → 4d → d</code>）包含 <code>W_1 ∈ R^(d × 4d)</code> 与 <code>W_2 ∈ R^(4d × d)</code>，总参数量为 <code>8 d²</code>。现代大模型普遍切换为门控激活 <strong>SwiGLU</strong>：<code>SwiGLU(x) = (SiLU(x W_gate) ⊙ (x W_up)) W_down</code>，其中 <code>SiLU(z) = z · σ(z)</code>。因为多了一个并行门控投影矩阵，SwiGLU 包含 3 个 <code>d × d_ff</code> 矩阵，总参数量为 <code>3 d · d_ff</code>。令 <code>3 d · d_ff = 8 d²</code> 即可严格导出 <strong><code>d_ff = (8/3) d ≈ 2.6667 d</code></strong>；在硬件落地时，为了对齐 GPU Tensor Core 的 <code>128</code> 或 <code>256</code> 块尺寸并吃满 Warp 级矩阵指令，工程上按 <code>256</code> 向上取整。例如 <strong>Llama-2 7B</strong>（<code>d = 4,096</code>）计算 <code>(8/3) × 4,096 = 10,922.67</code>，向上对齐 <code>256</code> 倍数恰好得到 <strong><code>11,008</code></strong>（<code>2.688 d</code>）；<strong>Llama-3 70B</strong>（<code>d = 8,192</code>）基准为 <code>21,845.33</code>，但团队把 GQA-8 省下的 K/V 投影参数重新投入 FFN，将 <code>d_ff</code> 扩大至 <strong><code>28,672</code></strong>（<code>3.500 d</code>）以增强知识容量；<strong>DeepSeek-V3</strong>（<code>d = 7,168</code>）更展现出教科书般的对称美学——前 3 个稠密层采用 <code>d_ff = 18,432</code>（<code>72 × 256</code>），而后 58 个 MoE 层每个专家宽度设为 <code>2,048</code>，每次激活 <code>1</code> 个共享专家 + <code>8</code> 个路由专家合计 <code>9 × 2,048 = 18,432</code>，实现了稠密层与稀疏层激活宽度的精确守恒！</li>',
     '</ul>',
 
-    '<h3 id="rope-yarn">2. RoPE 旋转位置编码与长上下文外推（ABF + YaRN）</h3>',
-    '<p><strong>RoPE（Rotary Position Embedding）</strong>将每个头维度 <code>d_h</code> 两两配对为 <code>d_h / 2</code> 个二维复平面，对第 <code>i</code> 对分量施加频率 <code>θ_i = b^(-2i/d_h)</code>、角度 <code>m · θ_i</code> 的正交旋转矩阵 <code>R_m</code>。由于正交矩阵满足 <code>R_mᵀ R_n = R_(n-m)</code>，注意力内积 <code>(R_m q)ᵀ (R_n k) = qᵀ R_(n-m) k</code> 严格只依赖相对距离 <code>m - n</code>，兼顾绝对编码的工程简洁性与相对位置的平移不变性。</p>',
-    '<p>当推理上下文长度 <code>L_ext</code> 超出预训练窗口 <code>L_train</code>（扩展倍率 <code>s = L_ext / L_train</code>）时，直接外推会让低频旋转维度进入未见过的相位角；而朴素位置插值（PI，把所有位置统一除以 <code>s</code>）虽然保住了范围，却把<strong>高频局部维度</strong>也一起压缩了，导致近距离 Token 位置分辨率模糊。现代长上下文扩展（Llama-3、Qwen3、DeepSeek-V3）普遍组合使用 <strong>ABF（Adjusted Base Frequency）</strong>与 <strong>YaRN（Yet another RoPE extensioN）</strong>：</p>',
-    '<ul>',
-    '  <li><strong>ABF（调大基频底数）</strong>：将底数 <code>b</code> 从经典 <code>10,000</code> 提升至 <code>500,000</code> 乃至 <code>10,000,000</code>，整体拉长各维度波长，让模型在长距离上保持平缓相位衰减。</li>',
-    '  <li><strong>YaRN 的 NTK-by-parts 分频斜坡</strong>：按每个维度的波长 <code>λ_i = 2π / θ_i</code> 在训练窗口内转过的圈数 <code>r_i = L_train / λ_i</code> 分成三段处理——高频局部维度（转圈多、信息局部）保持原频<strong>不做插值</strong>，低频全局维度（转不满一圈）做线性位置插值 <code>θ_i / s</code>，中频过渡带通过斜坡函数 <code>γ(r_i) ∈ [0, 1]</code> 平滑混合。</li>',
-    '  <li><strong>注意力温度缩放</strong>：长窗口下 Softmax 分布变平导致熵偏移，YaRN 对注意力缩放引入温度因子 <code>sqrt(1/t) = 0.1 ln(s) + 1</code>（等价于对 <code>Q, K</code> 同时乘以 <code>sqrt(1/t)</code>，无需改写 FlashAttention 内核）：例如 <code>s = 4</code> 时系数为 <code>1.1386</code>，<code>s = 16</code> 时为 <code>1.2773</code>，<code>s = 32</code> 时为 <code>1.3466</code>。</li>',
-    '</ul>',
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>现代 Transformer 块四大核心原语：Zero-Centered RMSNorm、SwiGLU、ResFormer 与 Soft-Capping</span>',
+    '    <span class="formula-tag">BLOCK ANATOMY · B1</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① Zero-Centered RMSNorm：y = (x / sqrt(mean(x²) + ε)) ⊙ (1 + g)        （初始化 g = 0，WD 拉回 1.0）\n' +
+    '② SwiGLU 参数守恒：     3 · d · d_ff = 8 d²  ⇒  d_ff = (8/3) d ≈ 2.67 d （对齐 128/256 Tile）\n' +
+    '③ ResFormer 值残差：    v^(l)_eff = λ_1 · v^(l) + λ_2 · v^(1)          （缓解深层秩坍缩，-16.11% 参数）\n' +
+    '④ Logit Soft-Capping：  s_cap = t · tanh(s / t)                         （t = 50 Attn / 30 Final）' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>g ∈ R^d</dt><dd>零中心化缩放偏移量，初值为 <code>0</code>，消除 Weight Decay 对常规 <code>g=1</code> 的持续衰减漂移</dd></div>',
+    '    <div><dt>d_ff</dt><dd>SwiGLU 隐藏宽度；Llama-2 7B 为 <code>11,008</code>，DeepSeek-V3 稠密层与 9 激活专家均为 <code>18,432</code></dd></div>',
+    '    <div><dt>v^(1)</dt><dd>第 1 层注意力原始 Value 表征，跨层短接保留细粒度底层词法信号</dd></div>',
+    '    <div><dt>t</dt><dd>双曲正切软截断阈值；小幅值近线性，极端离群 Logit 光滑收敛到 <code>±t</code></dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>架构协同直觉：</strong>单层内的所有微创新本质都在做同一件事——让残差主干在 100+ 层深度与 20T+ tokens 训练中维持“高秩、单位方差、有界 Logit”的良态动力学，把稳定性问题消灭在注意力与归一化边界，而非寄希望于无限调小学习率。</p>',
+    '</div>',
 
-    '<details class="optional-deep">',
-    '  <summary>[可选深入] YaRN NTK-by-parts 波长分界与斜坡函数精确公式</summary>',
+    '<h3 id="rope-yarn">2. 位置编码与局部窗口演进：RoPE → ABF / YaRN → NoPE / Llama 4 iRoPE 与 Gemma 3–4 5:1 SWA</h3>',
+    '<p><strong>RoPE（Rotary Position Embedding，<code>arXiv:2104.09864</code>）</strong>之所以能一统 2022–2025 年的大模型位置编码，核心在于将绝对位置的工程简洁性与相对位置的数学平移不变性融为一体：把每个头维度 <code>d_h</code> 两两配对为 <code>d_h / 2</code> 个二维复平面，对第 <code>i</code> 对分量施加基础角频率 <code>θ_i = b^(-2i/d_h)</code>、旋转角 <code>m · θ_i</code> 的正交变换矩阵 <code>R_m</code>。由于二维旋转矩阵满足 <code>R_mᵀ R_n = R_(n-m)</code>，注意力内积 <code>(R_m q)ᵀ (R_n k) = qᵀ R_(n-m) k</code> 严格只取决于相对位移 <code>n - m</code>，且天然支持增量 Decode 的 KV Cache 缓存（历史 <code>k_n</code> 旋转一次即可复用，无需随序列增长重算）。</p>',
+    '<p>然而，当业务将上下文从预训练窗口 <code>L_train</code>（如 <code>4,096</code>）扩展 <code>s = L_ext / L_train</code> 倍至 <code>128K</code>（<code>s = 32</code>）乃至 <code>1M</code> 时，标准 RoPE 遭遇双重挑战：直接外推会让低频分量落入从未见过的相位角；朴素位置插值（PI，所有频率统一除以 <code>s</code>）则把负责相邻词序分辨的<strong>高频维度</strong>也压缩了 <code>s</code> 倍，直接拉崩短距句法与代码局部精度。工业界由此演化出两代递进方案：</p>',
+    '<ol>',
+    '  <li><strong>第一代外推组合（ABF + YaRN，ICLR 2024，<code>arXiv:2309.00071</code>）</strong>：<strong>ABF（Adjusted Base Frequency）</strong>将基频底数 <code>b</code> 从 <code>10,000</code> 大幅上调至 <code>500,000</code>（Llama-3）或 <code>10,000,000</code>（Qwen2.5/3），拉长全体波长；<strong>YaRN（Yet another RoPE extensioN）</strong>则基于波长周期数 <code>r_i = L_train / λ_i</code> 实施 <strong>NTK-by-parts 分频斜坡</strong>——高频维度（窗口内已转过超过 <code>β = 32</code> 圈）保持原频不动，低频维度（转不满 <code>α = 1</code> 圈）按 <code>1/s</code> 线性插值，中频过渡带按斜坡函数 <code>γ(r_i)</code> 平滑混合。以标准头维 <code>d_h = 128, b = 10,000, L_train = 4,096</code> 为例，全部 <code>64</code> 对频率恰好切分为 <strong><code>21</code> 对高频原频 + <code>25</code> 对中频斜坡 + <code>18</code> 对低频插值</strong>（DeepSeek-V3 解耦 RoPE 支路 <code>d_h^R = 64</code> 对应 <code>32</code> 对，切分为 <code>11</code> 高 + <code>12</code> 过渡 + <code>9</code> 低）。同时，YaRN 指出长窗口内 Softmax 分布变平会引入注意力熵漂移，必须在点积缩放中施加<strong>温度修正 <code>sqrt(1/t) = 0.1 ln(s) + 1</code></strong>（直接预乘到 <code>Q</code> 和 <code>K</code> 上，零改动 FlashAttention 内核）：在 <code>s = 4</code> 时为 <code>1.1386</code>（Logit 乘子 <code>1.2965</code>），<code>s = 8</code> 时为 <code>1.2079</code>（<code>1.4591</code>），<code>s = 16</code> 时为 <code>1.2773</code>（<code>1.6314</code>），在 <code>s = 32</code>（<code>4K → 128K</code>）时达到 <strong><code>1.3466</code></strong>（精确 Logit 乘子 <strong><code>1.8133</code></strong>）！</li>',
+    '  <li><strong>第二代长程解耦（NoPE / Llama 4 iRoPE 与 Gemma 3–4 5:1 SWA + p-RoPE）</strong>：2025–2026 年的实证研究（<code>arXiv:2501.18795</code> RoPE-to-NoPE）揭示了一个更深层的现象：RoPE 内置的远程衰减偏置（Long-term Decay）反而会妨碍百万级上下文下的精确“跨章节大海捞针检索”！于是两条架构级解法迅速成为主流：<br>① <strong>Llama 4 的 iRoPE（Interleaved Chunked RoPE + Global NoPE）</strong>：以 <strong>3:1</strong> 比例交错堆叠 3 层带局部块掩码的 RoPE 注意力层与 1 层<strong>完全不加位置编码的全局 NoPE 注意力层</strong>，并在推理期对 NoPE 层动态施加随位置递增的温度缩放。局部 RoPE 层负责精密近邻句法，全局 NoPE 层不受旋转相位外推限制，原生支撑高达 <strong><code>10M</code></strong>（千万级）Token 的超长上下文窗口。<br>② <strong>Gemma 3 与 Gemma 4 的 5:1 局部滑动窗口注意力（SWA）与比例旋转编码（p-RoPE）</strong>：Gemma 3（<code>arXiv:2503.19786</code>）将模型层按 <strong>5 层局部滑动窗口（窗口宽度 <code>W = 1,024</code>，使用 <code>b = 10,000</code>）+ 1 层全局全注意力（<code>b = 1,000,000</code>）</strong>的 <strong>5:1</strong> 节拍交错排列。在 <code>S = 128K (131,072)</code> 上下文下，理想 5:1 比例使 KV Cache 占用率骤降至 <code>1/6 + (5/6) × (1024 / 131072) = 133/768 = 17.32%</code>（直接压缩 <strong><code>5.77×</code>，省去 <code>82.68%</code> 显存</strong>）！在真实整数层数配置 <strong>Gemma-3 27B</strong>（<code>L = 62, n_kv = 16, d_h = 128</code>，每层每 Token BF16 占 <code>8,192 B</code>）上，62 层包含 <code>10</code> 层全局（每第 6 层）与 <code>52</code> 层局部 SWA，128K 总 KV 从全全局基线的 <strong><code>66.57 GB</code>（<code>62.00 GiB</code>）</strong> 锐减至 <strong><code>11.17 GB</code>（<code>10.41 GiB</code>，节省 <code>83.22%</code>，<code>5.96×</code> 压缩</strong>；理想连续 <code>1/6 + 5/6</code> 公式对应 <code>11.53 GB / 10.74 GiB</code>）。2026 年的 <strong>Gemma 4（<code>arXiv:2607.02770</code>）</strong>在此基础上引入<strong>比例旋转位置编码（p-RoPE，Proportional RoPE）</strong>——只在部分通道施加 RoPE 而保留其余通道为 NoPE，在全局层同时吸收 RoPE 局部对齐与 NoPE 远程检索两者的优势，并推出了 26B-A4B 稀疏 MoE 变体。</li>',
+    '</ol>',
+
+    '<div class="compare-grid">',
+    '  <div class="compare-col" data-tone="info">',
+    '    <p class="compare-col-title">方案 A：全层 ABF + YaRN 频段外推（Llama-3 / DeepSeek-V3）</p>',
+    '    <ul>',
+    '      <li><strong>物理机制</strong>：保留全部层的全局注意力感受野，靠调大基频底数 <code>b</code> + NTK-by-parts 三段斜坡 + <code>sqrt(1/t)</code> 温度校准平滑扩窗。</li>',
+    '      <li><strong>KV Cache 影响</strong>：不改变注意力层数结构，需与 GQA 或 MLA 正交叠加来压缩单 Token 字节数。</li>',
+    '      <li><strong>适用边界</strong>：<code>32K–256K</code> 通用长上下文，短长文一致性极强，无需修改全层因果掩码。</li>',
+    '    </ul>',
+    '  </div>',
+    '  <div class="compare-col" data-tone="ok">',
+    '    <p class="compare-col-title">方案 B：周期性局部窗口 + 全局 NoPE/p-RoPE（Llama 4 iRoPE / Gemma 3–4）</p>',
+    '    <ul>',
+    '      <li><strong>物理机制</strong>：<code>75%–83.3%</code> 层数锁死在固定局部窗口（<code>W=1024</code> 或 Chunked RoPE），剩余全局层采用 NoPE 或 p-RoPE 突破相位外推极限。</li>',
+    '      <li><strong>KV Cache 影响</strong>：局部层 KV 随上下文封顶为 <code>O(W)</code> 常数，5:1 SWA 在 128K 天然砍掉 <strong><code>82.68%–83.22%</code></strong> KV 显存。</li>',
+    '      <li><strong>适用边界</strong>：端侧/高并发部署与 <code>1M–10M</code> 超长上下文，需引擎支持按层异构 Ring-Buffer KV 分页。</li>',
+    '    </ul>',
+    '  </div>',
+    '</div>',
+
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>YaRN NTK-by-parts 波长分带与注意力温度精确推导（含 d_h=128 与 d_h^R=64 分段表）</summary>',
     '  <div class="optional-deep-body">',
-    '    <p>记训练窗口为 <code>L_train</code>，第 <code>i</code> 对维度的基础角频率 <code>θ_i = b^(-2i/d_h)</code>，对应完整旋转一圈的波长为 <code>λ_i = 2π · b^(2i/d_h)</code>，窗口内旋转周期数 <code>r_i = L_train / λ_i</code>。YaRN 设定低频阈值 <code>α = 1</code> 与高频阈值 <code>β = 32</code>：</p>',
+    '    <p>对第 <code>i ∈ {0, ..., d_h/2 - 1}</code> 对旋转维度，原始角频率 <code>θ_i = b^(-2i/d_h)</code>，完整旋转 <code>2π</code> 弧度对应的特征波长为 <code>λ_i = 2π / θ_i = 2π · b^(2i/d_h)</code>，在预训练窗口 <code>L_train</code> 内转过的周期数记为 <code>r_i = L_train / λ_i</code>。YaRN 设定低频阈值 <code>α = 1</code> 与高频阈值 <code>β = 32</code>，定义分段斜坡函数：</p>',
     '    <div class="math-block">',
-    '      <div>γ(r_i) = 0                     若 r_i &lt; α   （低频全局维度：完全按 1/s 插值）</div>',
-    '      <div>γ(r_i) = 1                     若 r_i &gt; β   （高频局部维度：保持原频不拉伸）</div>',
-    '      <div>γ(r_i) = (r_i - α) / (β - α)   若 α &le; r_i &le; β（中频带线性平滑过渡）</div>',
-    '      <div>θ_i\'  = (1 - γ(r_i)) · (θ_i / s) + γ(r_i) · θ_i</div>',
-    '      <div class="math-note">物理直觉：高频维度决定相邻 Token 的句法与局部对齐，压缩它们会直接破坏困惑度；低频维度负责捕捉整篇文档的宏观跨度，必须插值以避免相位溢出。</div>',
+    '      <div>γ(r_i) = clip((r_i - α) / (β - α), 0, 1)</div>',
+    '      <div>θ_i\'   = (1 - γ(r_i)) · (θ_i / s) + γ(r_i) · θ_i</div>',
+    '      <div>√(1/t) = 0.1 · ln(s) + 1   ⇒   1/t = (0.1 · ln(s) + 1)²</div>',
+    '      <div class="math-note">代入经典配置 <code>d_h = 128, b = 10,000, L_train = 4,096</code>：当 <code>i = 0..20</code>（共 <code>21</code> 对）时 <code>r_i &gt; 32</code>，保持 <code>γ = 1</code> 原频；<code>i = 21..45</code>（共 <code>25</code> 对）落在中频过渡带 <code>0 &lt; γ &lt; 1</code>；<code>i = 46..63</code>（共 <code>18</code> 对）满足 <code>r_i &lt; 1</code>，执行完整 <code>1/s</code> 线性插值。当扩展倍率 <code>s = 32</code>（<code>4K → 128K</code>）时，<code>ln(32) = 3.465736</code>，得 <code>√(1/t) = 1.346574</code>、Logit 乘子 <code>1/t = 1.813260</code>；若推理引擎遗漏此温度缩放，注意力分布将系统性过平，导致 128K 困惑度上升 <code>+0.4–1.2</code>。</div>',
     '    </div>',
     '  </div>',
     '</details>',
 
-    '<h3 id="mla">3. 注意力压缩演进：从 MHA/MQA/GQA 到 DeepSeek MLA</h3>',
-    '<p>解码期（Decode）是典型的 <strong>Memory-Bandwidth-Bound（带宽受限）</strong>阶段：每生成一个 Token，GPU 都必须把整条上下文历史的所有 KV Cache 从 HBM 完整扫一遍。因此，减少 KV 字节数不仅省显存容量（提升最大并发 Batch），还直接成比例压缩单步 Decode 的 HBM 搬移量。</p>',
-    '<p>从 <strong>MHA</strong>（<code>n_kv = n_h</code>）→ <strong>MQA</strong>（<code>n_kv = 1</code>，表达力明显下降）→ <strong>GQA</strong>（<code>1 &lt; n_kv &lt; n_h</code>，如 Llama-3 70B 采用 64 Q / 8 KV 头），本质都在“砍掉独立的 K/V 头数”与“损失表达能力”之间做妥协。<strong>DeepSeek-V2 / V3 的 MLA（Multi-Head Latent Attention）</strong>跳出了砍头数的思路，改用<strong>联合低秩潜变量投影 + 解耦 RoPE + 权重吸收</strong>实现两全：</p>',
-    '<ol>',
-    '  <li><strong>联合低秩 KV 压缩</strong>：将隐藏状态 <code>h_t ∈ R^7168</code> 投影为一个所有 128 个头共享的紧凑潜向量 <code>c_t^KV = W^DKV h_t ∈ R^512</code>（仅 <code>d_c = 512</code> 维！）；同时为了省激活显存，也将 Query 压缩为 <code>c_t^Q = W^DQ h_t ∈ R^1536</code>（<code>d_c\' = 1536</code>）。推理时 <strong>HBM KV Cache 只存 <code>c_t^KV</code></strong>，不再存展开后的 128 个头的 <code>K</code> 和 <code>V</code>。</li>',
-    '  <li><strong>解耦 RoPE（Decoupled RoPE）破解矩阵结合律冲突</strong>：若直接把 RoPE 旋转矩阵分别作用在位置 <code>t</code> 的 Query（<code>R_t</code>）与位置 <code>s</code> 升维后的 Key（<code>R_s W^UK c_s^KV</code>）上，由于 <code>R_tᵀ R_s = R_(s-t)</code> 夹在 <code>W^UQ</code> 与 <code>W^UK</code> 之间且随相对位置 <code>s - t</code> 变化，<code>(W^UQ)ᵀ R_(s-t) W^UK</code> 无法在推理期静态合并。MLA 的精妙解法是将每个注意力头拆为两段：无位置编码的内容部分 <code>NoPE</code>（<code>d_h^C = 128</code>）和带 RoPE 的位置部分（<code>d_h^R = 64</code>），并且让全部 128 个头<strong>共享同一个 64 维 RoPE Key</strong> <code>k_t^R = RoPE(W^KR h_t) ∈ R^64</code>！最终每层每个 Token 的 KV 缓存只需存放 <code>[c_t^KV (512), k_t^R (64)]</code> 共 <code>576</code> 维。</li>',
-    '  <li><strong>解码期权重吸收（Weight Absorption）与 Prefill/Decode 路径分化</strong>：对 NoPE 内容分项利用矩阵乘法结合律：<code>(W^UQ c_t^Q)ᵀ (W^UK c_s^KV) = (c_t^Q)ᵀ [(W^UQ)ᵀ W^UK] c_s^KV</code>。把升维矩阵 <code>W^UK</code> 直接吸收进 <code>W^UQ</code>，同理把 <code>W^UV</code> 吸收进输出矩阵 <code>W^O</code>，解码期就完全不需要把 <code>c_s^KV</code> 解压回 128 个头，直接拿吸收后的 512 维 Query 与单个 512 维 <code>c_s^KV</code> 做类 MQA 点积——<strong>HBM 搬移量暴降近 57×</strong>！<br><strong>关键工程分化</strong>：权重吸收<strong>只用于带宽受限的 Decode 阶段</strong>！在计算受限的 Prefill 阶段，吸收路径会让注意力分数计算内维从 <code>d_h^C = 128</code> 膨胀到 <code>d_c = 512</code>（增加 <strong>4×</strong> 矩阵乘 FLOPs），因此生产引擎（FlashMLA / SGLang / vLLM）在 Prefill 采用标准解压 MLA，而在 Decode 切换为权重吸收 MLA。</li>',
+    '<h2 id="mla">二、DeepSeek MLA 全矩阵推导：解耦 RoPE 与 Prefill/Decode 双路径分化</h2>',
+    '<p>要从根子上理解 <strong>DeepSeek-V2 / V3 的 MLA（Multi-Head Latent Attention，<code>arXiv:2405.04434</code> / <code>arXiv:2412.19437</code>）</strong>，必须用硬件屋顶线（见 <a class="cross-link" href="#a1">↗ A1</a>）同时审视两个物理截然相反的阶段：<strong>Decode 阶段</strong>是极度受限于 HBM 访存带宽的阶段（每吐 1 个 Token 必须把整段历史的 KV Cache 从 HBM 扫入 SRAM 一次，经典 BF16 MHA 在 <code>B = 1</code> 下的算术强度低至可怜的 <strong><code>1.00 FLOPs/B</code></strong>，距 H100 BF16 屋顶线拐点 <code>295.4 FLOPs/B</code> 差了近 300 倍）；而 <strong>Prefill 阶段</strong>一次性并行处理数千至数万个输入 Token，属于典型的 <strong>Compute-Bound（算力受限）</strong>阶段。</p>',
+    '<p>传统的 MQA 与 GQA 试图通过暴力砍掉独立 KV 头数（例如从 128 头砍到 8 头）来减少 HBM 搬移量，但这直接锁死了不同注意力头关注异构键值子空间的自由度。MLA 走了一条完全不同的代数路线：<strong>用低秩联合潜空间投影替代头数裁剪，用解耦共享 RoPE 绕开矩阵结合律障碍，并在运行期按算力/带宽瓶颈动态切换“Prefill 解压”与“Decode 权重吸收”两条执行路径！</strong>把过去四年注意力机制沿着 HBM 带宽墙的演进压成一条工程时间线，可以清晰看到每一步的物理驱动力：</p>',
+    '<ol class="step-timeline">',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">01</span><span class="step-title">MHA 全多头基准：最高表达力，撞死 HBM 带宽墙</span><span class="step-badge">1.00 FLOPs/B · 523.99 GB@128K</span></div>',
+    '    <div class="step-body">128 个 Q/K/V 头完全独立，每 Token 搬运 <code>3.998 MB</code> KV Cache；在 <code>B = 1</code> 解码下 GPU Tensor Core <code>99.6%</code> 的时间都在空等 HBM 数据送达。</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">02</span><span class="step-title">MQA / GQA 共享 KV 头：线性压缩，头数与质量两难</span><span class="step-badge">16.00 FLOPs/B · 32.75 GB@128K</span></div>',
+    '    <div class="step-body">每 8–16 个 Query 头强行绑定同一对 K/V 头，将 HBM 读量压缩 <code>8×–16×</code>，但减少了独立键值对子空间，且 128K 并发下仍需数十 GB KV 缓冲。</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">03</span><span class="step-title">DeepSeek MLA + FlashMLA FP8：潜空间压缩与结合律吸收</span><span class="step-badge">424.59 FLOPs/B · 5.24 GB@128K</span></div>',
+    '    <div class="step-body">全部 128 个头共享 <code>512+64</code> 维压缩潜态，Decode 吸收把有效复用度推至 <code>128×</code>，算术强度一举跨过 H100 BF16 屋顶线拐点（<code>295.4</code>），实现 <code>99.90×</code> 访存压缩且质量反超 MHA。</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">04</span><span class="step-title">DSA 原生稀疏 + 3:1 混合线性：攻克 256K–4M 二次与线性墙</span><span class="step-badge">O(S·k) &amp; O(1) · 3.26 GB@128K</span></div>',
+    '    <div class="step-body">在 MLA 之上叠加 FP8 Lightning Indexer（只精算 <code>2,048</code> 关键 Token），或将 <code>75%</code> 层替换为定长循环状态（GDN / KDA），把百万级上下文推入亚毫秒至两毫秒级 TPOT。</div>',
+    '  </li>',
     '</ol>',
+
+    '<p>以 <strong>DeepSeek-V3（671B 总参 / 37B 激活，<code>L = 61</code> 层，<code>d = 7,168</code>，<code>n_h = 128</code>）</strong> 的精确生产维度为例，单层 MLA 完整包含 <strong>8 个核心投影矩阵</strong>，其输入输出维数与角色分工如下表所示：</p>',
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">矩阵符号</th>',
+    '        <th scope="col">物理角色</th>',
+    '        <th scope="col">DeepSeek-V3 精确形状</th>',
+    '        <th scope="col" class="num">单层参数量</th>',
+    '        <th scope="col">是否进入 KV Cache / 吸收去向</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td><code>W^{DQ}</code></td><td>Query 下投影（省训练激活）</td><td><code>7,168 → 1,536</code> (<code>d_c\'=1536</code>)</td><td class="num">11.01 M</td><td>不缓存；输出 <code>c_t^Q</code> 经 RMSNorm</td></tr>',
+    '      <tr><td><code>W^{UQ}</code></td><td>Query 内容（NoPE）上投影</td><td><code>1,536 → 128 × 128</code> (<code>16,384</code>)</td><td class="num">25.17 M</td><td>Decode 吸收目标：与 <code>(W^{UK})ᵀ</code> 合并</td></tr>',
+    '      <tr><td><code>W^{QR}</code></td><td>Query 解耦 RoPE 投影</td><td><code>1,536 → 128 × 64</code> (<code>8,192</code>)</td><td class="num">12.58 M</td><td>逐头施加 RoPE，输出 <code>q_t^R</code></td></tr>',
+    '      <tr><td><code>W^{DKV}</code></td><td>KV 联合低秩下投影</td><td><code>7,168 → 512</code> (<code>d_c=512</code>)</td><td class="num">3.67 M</td><td><strong>核心 HBM 缓存对象：<code>c_t^{KV} ∈ R^512</code></strong></td></tr>',
+    '      <tr><td><code>W^{UK}</code></td><td>Key 内容（NoPE）上投影</td><td><code>512 → 128 × 128</code> (<code>16,384</code>)</td><td class="num">8.39 M</td><td>Prefill 显式解压；Decode 吸收到 <code>Q</code> 侧</td></tr>',
+    '      <tr><td><code>W^{UV}</code></td><td>Value 内容上投影</td><td><code>512 → 128 × 128</code> (<code>16,384</code>)</td><td class="num">8.39 M</td><td>Prefill 显式解压；Decode 吸收到 <code>W^O</code> 侧</td></tr>',
+    '      <tr><td><code>W^{KR}</code></td><td>跨头共享解耦 RoPE Key 投影</td><td><code>7,168 → 64</code> (<code>d_h^R=64</code>)</td><td class="num">0.46 M</td><td><strong>核心 HBM 缓存对象：<code>k_t^R ∈ R^64</code>（全 128 头共享）</strong></td></tr>',
+    '      <tr><td><code>W^O</code></td><td>多头汇聚输出投影</td><td><code>128 × 128 → 7,168</code></td><td class="num">117.44 M</td><td>Decode 吸收目标：与 <code>W^{UV}</code> 融合</td></tr>',
+    '    </tbody>',
+    '  </table>',
+    '</div>',
+
+    '<p>为什么 MLA 必须把 64 维 RoPE 分支单独“解耦”出来，而不是把 RoPE 直接施加在 <code>W^{UK} c_s^{KV}</code> 上？答案就在矩阵乘法结合律里：假如位置编码矩阵 <code>R_t</code> 和 <code>R_s</code> 直接乘在升维后的 <code>q</code> 和 <code>k</code> 上，点积就会变成 <code>(c_t^Q)ᵀ (W^{UQ})ᵀ R_(s-t) W^{UK} c_s^{KV}</code>。正交旋转矩阵 <code>R_(s-t)</code> 被夹在两个静态权重矩阵中间，且随相对距离 <code>s - t</code> 动态变化，导致 <code>W^{UK}</code> <strong>永远无法静态吸收到 <code>W^{UQ}</code> 里</strong>，推理期每步仍不得不把整个历史 <code>c_s^{KV}</code> 解压成 128 个完整 Key 头！通过将每个头拆分为 <strong>128 维无位置内容段 <code>NoPE</code></strong> 与 <strong>64 维共享 RoPE 位置段</strong>（每头总查询维 <code>128 + 64 = 192</code>），内容段彻底清除了位置矩阵障碍，于是 <code>W^{UK}</code> 和 <code>W^{UV}</code> 都能在 Decode 期无损吸收；而全部 128 个头共享同一个 64 维 <code>k_s^R</code>，使每层每 Token 只需在 HBM 缓存 <code>512 + 64 = 576</code> 个标量——BF16 下为 <code>1,152 B/层 × 61 层 = 70,272 B/tok</code>（压缩 <strong><code>56.89×</code></strong>）！</p>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>MLA 联合潜变量压缩、Decode 结合律权重吸收、FlashMLA FP8 布局与 Prefill 4× 陷阱</span>',
+    '    <span class="formula-tag">MLA ALGEBRA &amp; ROOFLINE · B1</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① HBM 缓存态：   c_s^{KV} = RMSNorm(W^{DKV} h_s) ∈ R^512,   k_s^R = RoPE(W^{KR} h_s) ∈ R^64\n' +
+    '② Prefill 解压： K_i^C = W_i^{UK} c^{KV} (d_h^C=128),  Score_i = (q_i^C (K_i^C)ᵀ + q_i^R (k^R)ᵀ) / √192\n' +
+    '③ Decode 吸收：  q_i^{abs} = (W_i^{UK})ᵀ q_i^C ∈ R^512, Score_i = (q_i^{abs} (c^{KV})ᵀ + q_i^R (k^R)ᵀ) / √192\n' +
+    '④ Output 吸收：  u_i = Attn_i · c^{KV} ∈ R^512,   o = Σ_i (W_i^O W_i^{UV}) u_i   （零展开 128 头 V）\n' +
+    '⑤ FlashMLA FP8： 512×1 B (FP8 c^{KV}) + 64×2 B (BF16 k^R) + 4×4 B (FP32 Scale) = 656 B/层 → 40,016 B/tok' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>Prefill 4.00× 陷阱</dt><dd>吸收使 NoPE 得分 <code>Q^C(K^C)ᵀ</code> 与值聚合 <code>PV</code> 的内积维从 <code>d_h^C=128</code> 膨胀至 <code>d_c=512</code>（精确 <strong><code>4.00×</code></strong> FLOPs；含 <code>d_h^R=64</code> RoPE 后总注意力核心为 <code>1088/320 = 3.40×</code>）</dd></div>',
+    '    <div><dt>Decode AI 跃迁</dt><dd>吸收把 <code>B=1</code> 解码注意力算术强度从 MHA 的 <code>1.00 FLOPs/B</code> 跃升至 BF16 <strong><code>241.78 FLOPs/B</code></strong>、FlashMLA FP8 <strong><code>424.59 FLOPs/B</code></strong>（跨过 H100 BF16 屋顶线拐点 <code>295.4</code>！）</dd></div>',
+    '    <div><dt>656 B/层原因</dt><dd><code>k_s^R</code> 承载高频旋转相位，压成 FP8 会直接拉崩长文 PPL，故保留 BF16（<code>128 B</code>）；512 维 <code>c^{KV}</code> 每 128 维配 1 个 FP32 缩放因子（<code>4×4 = 16 B</code>）</dd></div>',
+    '    <div><dt>动态切换判据</dt><dd>当批次内 Query 总 Token 数 <code>T_q</code> 大（Prefill/Chunked Prefill）走解压路径；当 <code>T_q</code> 小（Decode）走权重吸收类 MQA 路径</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>李博杰五问穿透本质：</strong>Decode 阶段瓶颈是“从 HBM 搬什么”，吸收把 128 头 KV 搬移折叠成 1 份 576 维潜向量，直接把类 MHA 变成了 128× 复用率的类 MQA；但 Prefill 阶段 <code>#Q = #K = S</code>，瓶颈是 <code>O(S²)</code> Tensor Core GEMM，吸收把核心点积维放大 4 倍，属于典型的“算力受限区硬套带宽优化”反模式。</p>',
+    '</div>',
 
     '<figure class="diagram-figure">',
     '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 400" role="img" aria-label="图 B1-1：DeepSeek MLA 联合潜变量压缩、解耦 RoPE 与 Prefill/Decode 路径分化架构图">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 420" role="img" aria-label="图 B1-1：DeepSeek-V3 MLA 完整 8 矩阵维度与 Prefill 解压对比 Decode 权重吸收双路径架构图">',
     '      <defs>',
-    '        <marker id="b1-d1-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b1-f1-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
     '        </marker>',
-    '        <marker id="b1-d1-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b1-f1-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
     '        </marker>',
     '      </defs>',
-    '      <rect x="0" y="0" width="760" height="400" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">DeepSeek MLA：解耦 RoPE 与 Prefill 解压 / Decode 权重吸收</text>',
+    '      <rect x="0" y="0" width="760" height="420" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">DeepSeek-V3 MLA：8 矩阵维度与 Prefill 解压 / Decode 吸收双流分化</text>',
 
-    '      <!-- Input hidden state -->',
-    '      <rect x="20" y="138" width="120" height="84" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.5" />',
-    '      <text x="80" y="168" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">输入 h_t</text>',
-    '      <text x="80" y="190" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">d = 7,168</text>',
-    '      <text x="80" y="210" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">128 头模型</text>',
+    '      <rect x="18" y="140" width="114" height="96" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.5" />',
+    '      <text x="75" y="170" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">隐藏态 h_t</text>',
+    '      <text x="75" y="194" text-anchor="middle" fill="var(--diag-ink)" font-size="13">d = 7,168</text>',
+    '      <text x="75" y="216" text-anchor="middle" fill="var(--diag-ink)" font-size="13">128 头 / 61 层</text>',
 
-    '      <!-- Query compression -->',
-    '      <rect x="176" y="48" width="196" height="68" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
-    '      <text x="274" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Query 低秩潜向量</text>',
-    '      <text x="274" y="100" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">c_t^Q (1536) → q^C + q^R</text>',
+    '      <rect x="164" y="48" width="214" height="72" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="271" y="74" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">Query 低秩链 (W^DQ→UQ/QR)</text>',
+    '      <text x="271" y="98" text-anchor="middle" fill="var(--diag-ink)" font-size="13">c^Q(1536) → q^C(128) + q^R(64)</text>',
 
-    '      <!-- KV Latent HBM Cache -->',
-    '      <rect x="176" y="138" width="196" height="92" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.8" />',
-    '      <text x="274" y="164" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">HBM KV 缓存 (仅存此)</text>',
-    '      <text x="274" y="188" text-anchor="middle" fill="var(--diag-ink)" font-size="14">c_t^KV (512) + k_t^R (64)</text>',
-    '      <text x="274" y="212" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">BF16 1152B · FP8 656B/层</text>',
+    '      <rect x="164" y="140" width="214" height="96" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.8" />',
+    '      <text x="271" y="166" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">HBM 唯一 KV Cache</text>',
+    '      <text x="271" y="190" text-anchor="middle" fill="var(--diag-ink)" font-size="13">c^KV(512) + 共享 k^R(64)</text>',
+    '      <text x="271" y="214" text-anchor="middle" fill="var(--diag-ink)" font-size="13">BF16 1152B · FP8 656B/层</text>',
 
-    '      <!-- Phase Dispatch Control -->',
-    '      <rect x="176" y="256" width="196" height="80" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
-    '      <text x="274" y="284" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">执行阶段调度判别</text>',
-    '      <text x="274" y="306" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">算力受限 → 解压 Prefill</text>',
-    '      <text x="274" y="326" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">带宽受限 → 吸收 Decode</text>',
+    '      <rect x="164" y="256" width="214" height="94" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="271" y="282" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">屋顶线执行路径切换</text>',
+    '      <text x="271" y="306" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Prefill (算力受限) → 解压</text>',
+    '      <text x="271" y="330" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Decode (带宽受限) → 吸收</text>',
 
-    '      <!-- Prefill Path -->',
-    '      <rect x="424" y="48" width="316" height="124" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
-    '      <text x="582" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Prefill 路径：标准解压 MLA</text>',
-    '      <text x="582" y="102" text-anchor="middle" fill="var(--diag-ink)" font-size="14">K^C = W^UK c^KV ,  V = W^UV c^KV</text>',
-    '      <text x="582" y="126" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">128 头 128 维标准 FlashAttention</text>',
-    '      <text x="582" y="150" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">规避吸收路径 512 维 4× 分数 FLOPs</text>',
+    '      <rect x="424" y="48" width="318" height="136" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="583" y="74" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Prefill 路径：标准解压 MLA</text>',
+    '      <text x="583" y="98" text-anchor="middle" fill="var(--diag-ink)" font-size="13">显式展开 K^C=W^UK c^KV, V=W^UV c^KV</text>',
+    '      <text x="583" y="122" text-anchor="middle" fill="var(--diag-ink)" font-size="13">内积维保持 d_h^C=128（加 RoPE 64）</text>',
+    '      <text x="583" y="146" text-anchor="middle" fill="var(--diag-ink)" font-size="13">避免吸收导致 NoPE 4.00× / 总核 3.40×</text>',
+    '      <text x="583" y="168" text-anchor="middle" fill="var(--diag-ink)" font-size="13">32K 全层 FLOPs 省 2.88×（56.2 vs 161.8T）</text>',
 
-    '      <!-- Decode Absorbed Path -->',
-    '      <rect x="424" y="196" width="316" height="140" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.8" />',
-    '      <text x="582" y="224" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Decode 路径：权重吸收（类 MQA）</text>',
-    '      <text x="582" y="250" text-anchor="middle" fill="var(--diag-ink)" font-size="14">q_abs = (W^UK)ᵀ q^C  (512 维)</text>',
-    '      <text x="582" y="274" text-anchor="middle" fill="var(--diag-ink)" font-size="14">Score = q_abs · c^KV + q^R · k^R</text>',
-    '      <text x="582" y="298" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">W^UV 吸收进 W^O，HBM 零 K/V 展开</text>',
-    '      <text x="582" y="322" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">单 Token 读量比 MHA 骤降 56.9–99.9×</text>',
+    '      <rect x="424" y="204" width="318" height="146" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.8" />',
+    '      <text x="583" y="230" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Decode 路径：权重吸收（类 MQA）</text>',
+    '      <text x="583" y="254" text-anchor="middle" fill="var(--diag-ink)" font-size="13">q_abs = (W^UK)ᵀ q^C (512维) 直接乘 c^KV</text>',
+    '      <text x="583" y="278" text-anchor="middle" fill="var(--diag-ink)" font-size="13">W^UV 吸收到输出端 W^O，HBM 零 K/V 展开</text>',
+    '      <text x="583" y="302" text-anchor="middle" fill="var(--diag-ink)" font-size="13">128K KV: 523.99GB → 9.21GB / FP8 5.24GB</text>',
+    '      <text x="583" y="326" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Decode AI: 1.00 → 241.78 → 424.59 FLOPs/B</text>',
 
-    '      <!-- Data Arrows (Solid) -->',
-    '      <path d="M140 162 L158 162 L158 82 L172 82" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d1-arrow-solid)" />',
-    '      <line x1="140" y1="184" x2="172" y2="184" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d1-arrow-solid)" />',
-    '      <line x1="372" y1="82" x2="420" y2="82" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d1-arrow-solid)" />',
-    '      <path d="M372 168 L392 168 L392 116 L420 116" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d1-arrow-solid)" />',
-    '      <path d="M372 198 L392 198 L392 250 L420 250" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d1-arrow-solid)" />',
+    '      <path d="M132 166 L148 166 L148 84 L160 84" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f1-arrow)" />',
+    '      <line x1="132" y1="188" x2="160" y2="188" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f1-arrow)" />',
+    '      <line x1="378" y1="84" x2="420" y2="84" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f1-arrow)" />',
+    '      <path d="M378 172 L396 172 L396 118 L420 118" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f1-arrow)" />',
+    '      <path d="M378 206 L396 206 L396 254 L420 254" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f1-arrow)" />',
+    '      <path d="M378 286 L408 286 L408 152 L420 152" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f1-dash)" />',
+    '      <line x1="378" y1="316" x2="420" y2="316" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f1-dash)" />',
 
-    '      <!-- Control Arrows (Dashed) -->',
-    '      <path d="M372 284 L408 284 L408 146 L420 146" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-d1-arrow-dashed)" />',
-    '      <line x1="372" y1="308" x2="420" y2="308" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-d1-arrow-dashed)" />',
-
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="376" x2="68" y2="376" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d1-arrow-solid)" />',
-    '      <text x="78" y="381" fill="var(--diag-ink)" font-size="14">实线：张量前向与潜变量数据流</text>',
-    '      <line x1="398" y1="376" x2="438" y2="376" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-d1-arrow-dashed)" />',
-    '      <text x="448" y="381" fill="var(--diag-ink-muted)" font-size="14">虚线：Prefill / Decode 算子路由控制</text>',
+    '      <line x1="26" y1="392" x2="66" y2="392" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f1-arrow)" />',
+    '      <text x="76" y="397" fill="var(--diag-ink)" font-size="13">实线：潜变量与激活张量数据流</text>',
+    '      <line x1="388" y1="392" x2="428" y2="392" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f1-dash)" />',
+    '      <text x="438" y="397" fill="var(--diag-ink-muted)" font-size="13">虚线：Prefill/Decode 算子路径调度</text>',
     '    </svg>',
     '  </div>',
-    '  <figcaption class="diagram-caption">图 B1-1：DeepSeek MLA 通过联合潜变量压缩与解耦共享 RoPE 键，使解码期权重吸收把每层 KV 压至 576 维（实线表示数据流，虚线表示控制流）。</figcaption>',
+    '  <figcaption class="diagram-caption">图 B1-1：DeepSeek-V3 MLA 完整维度流转与屋顶线双路径分化——Prefill 显式解压保 128 维核心内积，Decode 结合律吸收压榨 56.89×–99.90× 访存压缩。</figcaption>',
     '</figure>',
 
-    '<h3 id="sparse-attention">4. 可训练原生稀疏注意力：NSA、MoBA 与 DeepSeek-V3.2 DSA</h3>',
-    '<p>MLA 把每 Token 的 KV 体积压缩了两个数量级，但注意力计算量与读取量仍随上下文长度 <code>S</code> 呈 <code>O(S²)</code>（Prefill）与 <code>O(S)</code>（Decode）增长。2023–2024 年流行的推理期事后 KV 驱逐（如 H2O、StreamingLLM）往往在“大海捞针”精确召回上严重掉点，根源在于<strong>训练与推理的稀疏分布不一致</strong>。2025–2026 年的突破在于将稀疏结构直接纳入预训练端到端优化，并与 GPU Tensor Core 的分块访存对齐：</p>',
-    '<ul>',
-    '  <li><strong>NSA（Native Sparse Attention，ACL 2025 Best Paper）</strong>：DeepSeek 与北大提出的原生可训练三分支并行稀疏架构——通过可学习门控融合<strong>① 粗粒度块压缩分支</strong>（捕捉全局语义轮廓）、<strong>② 细粒度 Top-k 块选择分支</strong>（同一 GQA 组内全部 Query 头<strong>共享同一组选中 KV 块</strong>，保证单次片上加载具备足够算术强度以喂饱 Tensor Core），以及<strong>③ 局部滑动窗口分支</strong>（保护近邻局部语法）。在 64K 长度下相对全注意力 FlashAttention 可获得高达 <strong>9×</strong> 解码加速，且端到端长上下文质量反超稠密基线。</li>',
-    '  <li><strong>MoBA（Mixture of Block Attention，Moonshot AI）</strong>：将 MoE 路由器思想迁移到上下文分块上，每个 Query 按块内 Key 均值打分并路由至 Top-k 历史 KV 块，不引入额外参数，支持预训练后期从全注意力无缝渐进切换到稀疏注意力。</li>',
-    '  <li><strong>DeepSeek-V3.2 DSA（DeepSeek Sparse Attention）</strong>：在 MLA 之上叠加一个极轻量的 <strong>FP8 Lightning Indexer（闪电索引器）</strong>，以极低算力代价对历史前缀做细粒度 Token 级相关性打分，仅把 Top-k 最关键的压缩潜向量送入稀疏 MLA 内核，在保持长文本评测基准持平的同时将长上下文 API 推理成本压低 <strong>50% 以上</strong>。</li>',
-    '</ul>',
-
-    '<h3 id="hybrid-linear-attention">5. 线性与混合注意力：Mamba-2、Gated DeltaNet 与 Qwen3-Next 3:1</h3>',
-    '<p>另一条彻底打破 KV 线性增长的路线是用固定大小的循环状态矩阵 <code>S_t ∈ R^(d_k × d_v)</code> 替代不断增长的 KV Cache，使单步解码的显存与访存复杂度降至 <strong><code>O(1)</code></strong>：</p>',
-    '<ul>',
-    '  <li><strong>Mamba-2（SSD 结构化状态空间对偶）与 Nemotron-H</strong>：Mamba-2 证明选择性状态空间模型与分块半可分矩阵乘法对偶，从而能够充分调用 Tensor Core。NVIDIA <strong>Nemotron-H</strong>（2025）率先在工业级大模型上验证了混合路线：将 Mamba-2 + FFN 层与约 <strong>8%</strong> 的全 GQA 注意力层交替堆叠，兼得高吞吐与精确检索能力。</li>',
-    '  <li><strong>Gated DeltaNet（GDN，ICLR 2025）与 KDA</strong>：早期线性注意力只会“往状态矩阵里不断累加”，信息容量迅速饱和导致检索模糊。Gated DeltaNet 结合了<strong>指数遗忘门控 <code>α_t ∈ (0, 1]</code></strong> 与<strong>秩一 Delta 规则精确覆写</strong>（<code>‖k_t‖_2 = 1</code>，写入门控 <code>β_t ∈ (0, 1)</code>）：先衰减旧记忆，再把旧记忆在 <code>k_t</code> 方向上的旧预测与新值 <code>v_t</code> 的残差写回，像一台可微分键值内存一样定点擦除旧值、写入新值！训练期通过分块 <strong>WY 变换</strong> 写成块内并行矩阵乘以充分释放 Tensor Core；<strong>Kimi Delta Attention（KDA）</strong>进一步把标量衰减 <code>α_t</code> 泛化为逐通道对角衰减矩阵 <code>F_t = diag(f_t)</code>，精细控制不同特征维度的遗忘半衰期。</li>',
-    '  <li><strong>Qwen3-Next 3:1 混合架构（80B-A3B）</strong>：以 <strong>3 层 Gated DeltaNet（75%）+ 1 层 Gated Full GQA 注意力（25%）</strong>的 3:1 节拍周期性堆叠，叠加超稀疏 MoE（80B 总参数 / 仅 3B 激活）、Zero-Centered RMSNorm 与 MTP，原生支撑 <strong>256K+</strong> 上下文，将 75% 层数的长上下文 KV 膨胀彻底清零。</li>',
-    '</ul>',
-
-    '<div class="math-block">',
-    '  <div><strong>Gated DeltaNet (GDN) 选择性遗忘与秩一 Delta 覆写递推</strong></div>',
-    '  <div>1) 衰减旧状态：  S̃_(t-1) = α_t · S_(t-1)                    （α_t ∈ (0, 1]；KDA 泛化为对角阵 F_t = diag(f_t)）</div>',
-    '  <div>2) 计算写残差：  e_t     = v_t - S̃_(t-1)ᵀ k_t               （‖k_t‖_2 = 1，读出旧键对应值并求差）</div>',
-    '  <div>3) 定点覆写：    S_t     = S̃_(t-1) + β_t k_t e_tᵀ = α_t (I - β_t k_t k_tᵀ) S_(t-1) + β_t k_t v_tᵀ</div>',
-    '  <div>4) 输出查询：    y_t     = S_tᵀ q_t                         （每步状态大小恒定 O(d_k · d_v)，与上下文长度 S 无关）</div>',
-    '  <div class="math-note">工程意义：经典线性注意力（α_t = 1, 无 -β_t k_t k_tᵀ 项）无法擦除过期键值；GDN 仅增加一次低开销向量外积，就在 O(1) 状态约束下获得了显著更强的关联记忆覆写能力。</div>',
-    '</div>',
-
-    '<details class="optional-deep">',
-    '  <summary>[可选深入] Gated DeltaNet 如何通过分块 WY 表示实现训练期 Tensor Core 并行？</summary>',
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>DeepSeek-V3 单层因果 Prefill 解压 vs 吸收逐项 GFLOPs 精确核算表（S = 4K / 8K / 32K）</summary>',
     '  <div class="optional-deep-body">',
-    '    <p>递推式 <code>S_t = α_t (I - β_t k_t k_tᵀ) S_(t-1) + β_t k_t v_tᵀ</code> 含有广义 Householder 转移阵 <code>(I - β_t k_t k_tᵀ)</code>，若按 Token 逐步串行循环根本吃不满 GPU Tensor Core。GDN 借鉴数值线性代数中的 <strong>WY 分解</strong>，将序列切成每块 <code>C = 64</code> 个 Token：利用块内严格下三角矩阵 <code>T = (I + strictLower(Γ ⊙ diag(β) K Kᵀ))⁻¹</code> 一次性把连续 <code>C</code> 次秩一更新打包成两个稠密块矩阵 <code>W, U ∈ R^(C × d)</code>，使跨块状态推进与块内输出全部转化为高算术强度的 <strong>BF16 Tensor Core GEMM</strong>，推理期则无缝切回 <code>O(1)</code> 逐 Token 循环递推。</p>',
+    '    <p>记序列长度为 <code>S</code>，考察单层 MLA 的全部乘加算力（因果注意力下三角有效对数为 <code>S²/2</code>，单个 <code>(M, K) × (K, N)</code> 矩阵乘计 <code>2 M K N</code> FLOPs）：</p>',
+    '    <ul>',
+    '      <li><strong>共享线性投影（两种路径完全相同，随 <code>S</code> 线性增长）</strong>：<code>W^{DQ}</code>（<code>7168→1536</code>）、<code>W^{UQ}</code>（<code>1536→16384</code>）、<code>W^{QR}</code>（<code>1536→8192</code>）、<code>W^{DKV}</code>（<code>7168→512</code>）、<code>W^{KR}</code>（<code>7168→64</code>）与 <code>W^O</code>（<code>16384→7168</code>）六项合计每 Token <code>340.66 MFLOPs</code>。</li>',
+    '      <li><strong><code>W^{UK} / W^{UV}</code> 投影（Prefill 阶段两者也完全相等！）</strong>：解压路径执行 <code>W^{UK} c^{KV}</code> 与 <code>W^{UV} c^{KV}</code>（每 Token <code>33.55 MFLOPs</code>）；吸收路径执行 <code>(W_i^{UK})ᵀ q_i^C</code> 与 <code>W_i^{UV} u_i</code>，因为 Prefill 阶段 Query 数量与 Key 数量同为 <code>S</code>，两者的投影 FLOPs 完全一致！真正产生优势的是 Decode 阶段（<code>#Q = 1, #K = S</code>），吸收把 <code>O(S)</code> 次上投影压成 <code>O(1)</code>。</li>',
+    '      <li><strong>注意力核心（<code>O(S²)</code>，分水岭所在）</strong>：因果模式下总注意力核心 FLOPs 为 <code>n_h · S² · (d_q_nope + d_rope + d_v)</code>。解压路径括号内为 <code>128 + 64 + 128 = 320</code>；吸收路径把 NoPE 点积维和 Value 聚合维双双从 <code>128</code> 膨胀至 <code>d_c = 512</code>（单项精确 <strong><code>4.00×</code></strong>），括号内飙升至 <code>512 + 64 + 512 = 1,088</code>，总注意力核心精确膨胀 <strong><code>1,088 / 320 = 3.40×</code></strong>！</li>',
+    '    </ul>',
+    '    <div class="data-table-wrap">',
+    '      <table class="data-table">',
+    '        <thead><tr><th scope="col">上下文长度 S</th><th scope="col" class="num">共享投影 (GFLOPs)</th><th scope="col" class="num">W^UK/W^UV (GFLOPs)</th><th scope="col" class="num">核心: 解压 → 吸收</th><th scope="col" class="num">全层总计: 解压 → 吸收</th><th scope="col" class="num">全层退化倍率</th></tr></thead>',
+    '        <tbody>',
+    '          <tr><td><code>4,096</code> (4K)</td><td class="num">1,395.33</td><td class="num">137.44</td><td class="num">687.19 → 2,336.46 (3.40×)</td><td class="num">2,219.96 → 3,869.23</td><td class="num"><strong>1.74×</strong></td></tr>',
+    '          <tr><td><code>8,192</code> (8K)</td><td class="num">2,790.66</td><td class="num">274.88</td><td class="num">2,748.78 → 9,345.85 (3.40×)</td><td class="num">5,814.31 → 12,411.38</td><td class="num"><strong>2.13×</strong></td></tr>',
+    '          <tr><td><code>32,768</code> (32K)</td><td class="num">11,162.62</td><td class="num">1,099.51</td><td class="num">43,980.47 → 149,533.58 (3.40×)</td><td class="num">56,242.60 → 161,795.71</td><td class="num"><strong>2.88×</strong></td></tr>',
+    '        </tbody>',
+    '      </table>',
+    '    </div>',
+    '    <p>可见在 <code>32K</code> 提示词上误开权重吸收，单层就会多白烧超过 <code>105 TFLOPs</code>（61 层合计多烧 <code>6.44 PFLOPs</code>），直接击穿 TTFT SLO！而生产服务在做 Chunked Prefill 混批时（见 <a class="cross-link" href="#a3">↗ A3</a>），也必须按请求类型将 Prefill 块路由给 FlashAttention 解压核、将 Decode 步路由给 FlashMLA 吸收核。</p>',
     '  </div>',
     '</details>',
 
-    '<h3 id="moe-routing">6. 细粒度共享 MoE 与无辅助损失动态偏置路由</h3>',
-    '<p>在 FFN 侧，稀疏混合专家（MoE）解耦了“总参数容量（知识库大小）”与“单 Token 激活算力”。相比 Mixtral 8×7B 的粗粒度 8 选 2，<strong>DeepSeekMoE</strong> 确立了<strong>细粒度路由专家 + 常驻共享专家</strong>的新范式：DeepSeek-V3 采用 <strong>256 个路由专家（Top-8 激活）+ 1 个共享专家</strong>（671B 总参 / 37B 激活），<strong>Kimi K2</strong> 进一步扩展至 <strong>384 个路由专家（Top-8 激活）+ 1 个共享专家</strong>（1.04T 总参 / 32B 激活）。细粒度切分带来指数级专家组合自由度，而共享专家专门吸收跨领域高频通用知识，避免路由专家重复冗余学习。</p>',
-    '<p>然而，MoE 训练长期受困于<strong>负载均衡辅助损失（Auxiliary Loss）的两难</strong>：系数太小会导致路由坍缩（少数专家过载丢 Token 或拖垮集群）；系数太大则会与语言建模交叉熵梯度正面冲突，直接拉差模型困惑度。<strong>DeepSeek-V3 无辅助损失负载均衡（Auxiliary-Loss-Free）</strong>给出了极其优雅的控制论解法：</p>',
+    '<h2 id="b1-longctx-frontiers">三、突破 O(S²) 与 O(S) 双路线：原生稀疏与混合线性注意力</h2>',
+    '<p>MLA 把每 Token 的 KV Cache 体积砍掉了近两个数量级，但它本质上仍是<strong>全连接稠密注意力</strong>——随着 Agent 长轨迹、代码库全仓理解与深度思考链把上下文长度推向 <code>256K–1M</code>，Prefill 的 <code>O(S²)</code> 算力墙与 Decode 的 <code>O(S)</code> 线性扫描依然会重新接管延迟主导权。2025–2026 年的架构突破围绕两条互补路线全面展开：一条保留完整历史 KV、靠<strong>硬件对齐的原生可训练稀疏选择</strong>把每步读取量压到 <code>O(k)</code>；另一条用<strong>定长循环状态矩阵</strong>把大部分层的显存与算力彻底降维到 <code>O(1)</code> 常数级。</p>',
+
+    '<h3 id="sparse-attention">1. 可训练原生稀疏注意力：NSA、MoBA 与 DeepSeek-V3.2 DSA</h3>',
+    '<p>2023–2024 年大量推理期事后 KV 驱逐方法（如 H2O、StreamingLLM、SnapKV）在实验室困惑度上看似无损，一旦上线做复杂多跳推理或“大海捞针”精确召回便频频掉点。根本原因在于两点：第一，<strong>训练—推理分布失配</strong>（全连接训练出的注意力头在推理期被强行砍边）；第二，<strong>非结构化稀疏与 GPU Tensor Core 格格不入</strong>（逐 Token 离散挑点导致 HBM 随机访存且算术强度过低，实际墙钟时间反而比 FlashAttention 更慢）。2025 年的三项标志性架构一次性解决了算法对齐与硬件吞吐两大难题：</p>',
     '<ul>',
-    '  <li><strong>选择与加权彻底解耦</strong>：为每个路由专家维护一个<strong>不参与反向传播</strong>的动态偏置 <code>b_i</code>。选 Top-K 专家时按带偏置得分 <code>g_i\' = s_(i,t) + b_i</code> 排序；但确定入围的 K 个专家后，最终加权融合系数仍只对<strong>原始亲和度 <code>s_(i,t)</code></strong> 做归一化，<code>b_i</code> 绝不污染前向幅值与反向梯度！</li>',
-    '  <li><strong>步末反馈微调</strong>：每个训练步结束后统计各专家实际承载 Token 数，超载专家执行 <code>b_i ← b_i - γ</code>，欠载专家执行 <code>b_i ← b_i + γ</code>（<code>γ</code> 为极小更新步长，如 <code>1e-3</code>，并在预训练末期退火归零）。仅辅以极小的单序列级平衡正则（<code>α ≈ 10⁻⁴</code>）防止单条超长序列内部极端偏斜，在<strong>零 Token 丢弃</strong>下达成近乎完美的负载平衡。</li>',
+    '  <li><strong>NSA（Native Sparse Attention，ACL 2025 Best Paper，<code>arXiv:2502.11089</code>）</strong>：DeepSeek 与北京大学提出将稀疏结构直接纳入预训练端到端反向传播。每个 Query 通过可学习门控并行汇聚三条注意力支路——<strong>① 粗粒度块压缩支路</strong>（将连续块压缩为代表性摘要向量，廉价捕获全局语义轮廓）；<strong>② 细粒度 Top-k 块选择支路</strong>（复用压缩支路打分精准挑出最重要的 <code>k</code> 个原始精细 KV 块）；<strong>③ 局部滑动窗口支路</strong>（兜底近邻句法与局部实体连贯性）。NSA 最具含金量的硬件协同设计是 <strong>GQA 组共享块选择</strong>：同一个 GQA 组内的全部 Query 头必须共享同一批选中的历史 KV 块！为什么？因为如果每个 Query 头各自挑不同的块，每次从 HBM 加载一个 KV 块只能服务 1 个头，算术强度低到无法填满 Tensor Core MMA 指令流水；强制组内共享后，单次 KV 块加载立刻同时喂给整组 16 个 Query 头，实测在 <code>64K</code> 序列下相对全注意力 FlashAttention 取得高达 <strong><code>9×</code> 解码加速</strong>、<strong><code>6×</code> 前向与反向加速</strong>，且长文基准全面反超稠密基线。</li>',
+    '  <li><strong>MoBA（Mixture of Block Attention，Moonshot AI，<code>arXiv:2502.13189</code>）</strong>：将混合专家（MoE）的路由范式直接迁移到长上下文分块管理上——把整段历史 KV 划分为等长连续块，每个 Query 与各块内 Key 的均值向量计算亲和度，路由至 Top-k 历史块（外加当前所在块保证因果局部性）。MoBA 最大的工程优雅性在于<strong>零新增可学习参数</strong>，支持预训练前期全注意力收敛后平滑切换为稀疏训练，甚至在单模型内逐层灵活设定稀疏度。</li>',
+    '  <li><strong>DeepSeek-V3.2 DSA（DeepSeek Sparse Attention，<code>arXiv:2512.02556</code>）</strong>：在 MLA 紧凑潜空间之上进一步叠加极轻量的 <strong>FP8 Hadamard Lightning Indexer（闪电索引器）</strong>。索引器拥有极少头数、采用低成本 ReLU 激活与 FP8 精度（叠加 Hadamard 变换平滑离群值），以几乎可忽略的算力对全部历史 Token 计算细粒度相关性得分，然后严格挑选出 Top-k（生产典型配置 <strong><code>index_topk = 2,048</code></strong>）最关键的压缩潜向量送入稀疏 MLA 内核！通过“轻索引器全扫 + 稀疏 MLA 精算”两级漏斗，DeepSeek-V3.2 在保持长文本与推理基准持平的同时，将超长上下文 API 的推理计算成本直降 <strong><code>50%</code> 以上</strong>，成为 2025 年底 MLA 与原生稀疏融合的里程碑范本。</li>',
+    '</ul>',
+
+    '<h3 id="hybrid-linear-attention">2. 线性与混合注意力前沿：Mamba-2 / Nemotron-H、Gated DeltaNet / Qwen3-Next、Kimi Linear KDA 与 MiniMax-01</h3>',
+    '<p>即便有原生稀疏加速，历史 KV 池的物理容量依然随上下文长度 <code>S</code> 线性膨胀。另一条路线直接重写序列建模的状态方程：把无限增长的 KV 列表折叠进一个<strong>固定大小的循环状态矩阵 <code>S_t ∈ R^(d_k × d_v)</code></strong>，让单步 Decode 的显存与访存彻底变为 <strong><code>O(1)</code> 常数</strong>，Prefill 算力降为 <strong><code>O(S)</code> 线性</strong>。纯线性模型（纯 Mamba、纯 RWKV）曾因状态容量有限在精确字符串复制与超长召回上吃亏；2025–2026 年的工业共识已经清晰收敛到<strong>周期性“线性为主 + 少量全注意力锚点层兜底”的混合架构</strong>：</p>',
+    '<ul>',
+    '  <li><strong>Mamba-2（SSD，<code>arXiv:2405.21060</code>）与 NVIDIA Nemotron-H（<code>arXiv:2504.03624</code>）</strong>：Mamba-2 建立了状态空间模型与结构化半可分矩阵乘法之间的数学对偶（State Space Duality, SSD），首次让状态空间循环以高算术强度跑满 GPU Tensor Core。NVIDIA <strong>Nemotron-H</strong>（8B / 47B / 56B）在工业级训练上大规模验证了混合范式——主体采用 Mamba-2 与 FFN 层，仅穿插约 <strong><code>8%</code></strong> 的全 GQA 注意力层作为全局精确召回锚点，在推理吞吐大幅领先同尺寸 Transformer 的同时追平甚至反超评测精度。</li>',
+    '  <li><strong>Gated DeltaNet（GDN，ICLR 2025，<code>arXiv:2412.06464</code>）与 Qwen3-Next 3:1（80B-A3B）</strong>：早期线性注意力（<code>S_t = S_(t-1) + k_t v_tᵀ</code>）只会往固定尺寸的矩阵里不断做加法，当历史键值超过维度秩后必然发生严重干扰（记忆碰撞）。<strong>Gated DeltaNet</strong> 同时引入<strong>标量指数遗忘门 <code>α_t ∈ (0, 1]</code></strong>（快速清空过时上下文）与<strong>秩一 Delta 规则精确覆写</strong>（对归一化键 <code>‖k_t‖_2 = 1</code>，先从旧状态读出当前预测值 <code>S̃_(t-1)ᵀ k_t</code>，再按写入门控 <code>β_t ∈ (0, 1)</code> 将残差 <code>v_t - S̃_(t-1)ᵀ k_t</code> 定点写回），把线性状态升级为一台可微分的<strong>擦除—覆写型关联内存</strong>！阿里巴巴 <strong>Qwen3-Next</strong>（80B 总参 / 3B 激活，以及后续演进 Qwen3.8-Next <code>arXiv:2608.30320</code>）将 <strong>3 层 Gated DeltaNet（75%）+ 1 层 Gated Full GQA（25%）</strong> 按 <strong><code>3:1</code></strong> 节拍堆叠（<code>L = 48</code> 层：<code>36</code> 层 GDN + <code>12</code> 层 GQA-2 <code>d_h = 256</code>）：经精确核算，每 Token 动态 KV 仅 <strong><code>24,576 B/tok</code>（<code>24.00 KiB/tok</code>）</strong> 外加恒定 <strong><code>37,748,736 B</code>（<code>36.00 MiB/seq</code>）</strong> 的 GDN 循环状态，在 <code>128K</code> 上下文下总状态体积仅 <strong><code>3.26 GB</code>（<code>3.04 GiB</code>）</strong>，将 75% 层数的长文显存膨胀彻底归零！</li>',
+    '  <li><strong>Kimi Linear（<code>3:1 KDA + MLA</code>，<code>arXiv:2510.26692</code>）</strong>：月之暗面在 48B-A3B 架构上迈出了更激进的融合一步——用 <strong>Kimi Delta Attention（KDA）</strong> 把 GDN 的粗粒度标量衰减 <code>α_t</code> 泛化为<strong>逐特征通道对角衰减矩阵 <code>F_t = diag(f_t)</code></strong>（使状态矩阵不同维度拥有各自独立的遗忘半衰期，数学上对应细粒度 DPLR 转移），再将其与 <strong>MLA</strong> 以 <strong><code>3:1</code></strong> 比例混合（3 层 KDA + 1 层无 RoPE 的全局 MLA）。相比纯 MLA，Kimi Linear 直接再削减 <strong><code>75%</code> KV Cache 显存</strong>；在 <strong><code>1M</code></strong> 百万级上下文解码基准中，单步 TPOT 延迟从全注意力的 <strong><code>11.48 ms</code> 骤降至 <code>1.84 ms</code></strong>（按四舍五入值折算为 <strong><code>6.24×</code></strong>，论文未舍入实测报告 <strong><code>6.3×</code></strong> 加速），且长程与短程综合质量全面超越纯全注意力基线！</li>',
+    '  <li><strong>MiniMax-01（<code>7:1 Lightning Attention</code>，<code>arXiv:2501.08313</code>）</strong>：在 456B-A45.9B 超大规模 MoE 模型上采用更极端的 <strong><code>7:1</code> 混合比</strong>——每 7 层硬件分块优化的 <strong>Lightning Attention（线性注意力）</strong> 配 1 层传统 Softmax 全注意力，使模型原生扩展至 <strong><code>4M</code></strong> Token 推理窗口，证明了高比例线性层在 400B+ 参数规模下的可行性。</li>',
     '</ul>',
 
     '<figure class="diagram-figure">',
     '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 396" role="img" aria-label="图 B1-2：Qwen3-Next 3:1 混合线性注意力与 DeepSeek-V3 无辅助损失动态偏置 MoE 架构图">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 412" role="img" aria-label="图 B1-2：2025-2026 长上下文注意力四大范式对照图：Full MLA、DeepSeek-V3.2 DSA、Kimi Linear 3:1 KDA+MLA 与 Gemma 3-4 5:1 SWA">',
     '      <defs>',
-    '        <marker id="b1-d2-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b1-f2-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
     '        </marker>',
-    '        <marker id="b1-d2-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b1-f2-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
     '        </marker>',
     '      </defs>',
-    '      <rect x="0" y="0" width="760" height="396" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">3:1 混合线性注意力（GDN+GQA）与无辅助损失动态偏置 MoE</text>',
+    '      <rect x="0" y="0" width="760" height="412" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">2025–2026 长上下文注意力四大主流路线：显存、算力与召回权衡</text>',
 
-    '      <!-- Left Panel: 3:1 Hybrid -->',
-    '      <rect x="20" y="46" width="336" height="300" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
-    '      <text x="188" y="70" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Qwen3-Next 3:1 混合层堆叠</text>',
+    '      <rect x="20" y="48" width="352" height="156" rx="8" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="196" y="74" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">① 稠密潜空间：DeepSeek-V3 MLA</text>',
+    '      <text x="196" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="13">全层 512+64 低秩潜向量 · 解码权重吸收</text>',
+    '      <text x="196" y="124" text-anchor="middle" fill="var(--diag-ink)" font-size="13">128K KV: 9.21 GB (BF16) / 5.24 GB (FP8)</text>',
+    '      <text x="196" y="148" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Prefill: O(S²) · Decode 读: O(S) 极低常数</text>',
+    '      <text x="196" y="176" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">强项：32K–128K 高并发 API 与前缀缓存</text>',
 
-    '      <rect x="36" y="84" width="304" height="44" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.4" />',
-    '      <text x="188" y="111" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Layer 1: Gated DeltaNet（固定 S_t）</text>',
+    '      <rect x="388" y="48" width="352" height="156" rx="8" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="564" y="74" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">② 原生稀疏：NSA / MoBA / DS-V3.2 DSA</text>',
+    '      <text x="564" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="13">DSA: FP8 Hadamard Lightning Indexer</text>',
+    '      <text x="564" y="124" text-anchor="middle" fill="var(--diag-ink)" font-size="13">细粒度筛选 index_topk = 2,048 进稀疏 MLA</text>',
+    '      <text x="564" y="148" text-anchor="middle" fill="var(--diag-ink)" font-size="13">NSA GQA 组共享块选：喂饱 Tensor Core</text>',
+    '      <text x="564" y="176" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">强项：128K–1M 精确召回，长文成本 -50%+</text>',
 
-    '      <rect x="36" y="142" width="304" height="44" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.4" />',
-    '      <text x="188" y="169" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Layer 2: Gated DeltaNet（α 衰减+Δ 覆写）</text>',
+    '      <rect x="20" y="220" width="352" height="156" rx="8" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="196" y="246" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">③ 混合线性：Qwen3-Next / Kimi Linear</text>',
+    '      <text x="196" y="272" text-anchor="middle" fill="var(--diag-ink)" font-size="13">3:1 节拍：3 层 GDN/KDA + 1 层 Full/MLA</text>',
+    '      <text x="196" y="296" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Qwen3-Next 128K 总态仅 3.26 GB (含 36 MiB)</text>',
+    '      <text x="196" y="320" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Kimi Linear: -75% KV, 1M TPOT 1.84 vs 11.48ms</text>',
+    '      <text x="196" y="348" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">强项：256K–4M 超长 Agent 轨迹与超大 Batch</text>',
 
-    '      <rect x="36" y="200" width="304" height="44" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.4" />',
-    '      <text x="188" y="227" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Layer 3: Gated DeltaNet（O(1) 访存）</text>',
+    '      <rect x="388" y="220" width="352" height="156" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.5" />',
+    '      <text x="564" y="246" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">④ 局部窗+NoPE：Gemma 3–4 / Llama 4</text>',
+    '      <text x="564" y="272" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Gemma 3–4: 5:1 SWA (W=1024) + p-RoPE</text>',
+    '      <text x="564" y="296" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Gemma-3 27B 128K: 66.57 → 11.17 GB (-83.2%)</text>',
+    '      <text x="564" y="320" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Llama 4 iRoPE: 3:1 局部 RoPE + 全局 NoPE</text>',
+    '      <text x="564" y="348" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">强项：极简内核生态、端侧部署与 10M 外推</text>',
 
-    '      <rect x="36" y="264" width="304" height="66" rx="5" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.6" />',
-    '      <text x="188" y="290" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Layer 4: Gated Full GQA（仅 25%）</text>',
-    '      <text x="188" y="314" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">精确长程召回 · KV 缓存直降 4×</text>',
-
-    '      <line x1="188" y1="128" x2="188" y2="140" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-    '      <line x1="188" y1="186" x2="188" y2="198" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-    '      <line x1="188" y1="244" x2="188" y2="262" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-
-    '      <!-- Right Panel: Aux-Loss-Free MoE -->',
-    '      <rect x="376" y="46" width="364" height="300" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
-    '      <text x="558" y="70" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">无辅助损失动态偏置 MoE（256+1）</text>',
-
-    '      <rect x="394" y="84" width="328" height="44" rx="5" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
-    '      <text x="558" y="111" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">原始亲和度 s_(i,t) = Sigmoid(h_t · e_i)</text>',
-
-    '      <rect x="394" y="148" width="154" height="58" rx="5" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
-    '      <text x="471" y="172" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Top-K 路由选择</text>',
-    '      <text x="471" y="194" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">仅按 s_(i,t) + b_i</text>',
-
-    '      <rect x="568" y="148" width="154" height="58" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
-    '      <text x="645" y="172" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">门控权重归一化</text>',
-    '      <text x="645" y="194" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">只用原始 s_(i,t)</text>',
-
-    '      <rect x="394" y="226" width="328" height="44" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
-    '      <text x="558" y="253" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Top-8 路由专家 + 1 共享专家汇聚</text>',
-
-    '      <rect x="394" y="290" width="328" height="42" rx="5" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
-    '      <text x="558" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">步末监控：超载 b_i - γ / 欠载 b_i + γ</text>',
-
-    '      <!-- MoE Solid Arrows -->',
-    '      <line x1="471" y1="128" x2="471" y2="146" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-    '      <line x1="645" y1="128" x2="645" y2="146" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-    '      <line x1="548" y1="177" x2="566" y2="177" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-    '      <line x1="645" y1="206" x2="645" y2="224" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-
-    '      <!-- MoE Dashed Control Feedback -->',
-    '      <line x1="558" y1="270" x2="558" y2="288" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-d2-arrow-dashed)" />',
-    '      <path d="M394 311 L384 311 L384 177 L392 177" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-d2-arrow-dashed)" />',
-
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="374" x2="68" y2="374" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-d2-arrow-solid)" />',
-    '      <text x="78" y="379" fill="var(--diag-ink)" font-size="14">实线：前向特征流与原始门控权重</text>',
-    '      <line x1="406" y1="374" x2="446" y2="374" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-d2-arrow-dashed)" />',
-    '      <text x="456" y="379" fill="var(--diag-ink-muted)" font-size="14">虚线：无梯度偏置控制（b_i ± γ）</text>',
+    '      <line x1="372" y1="126" x2="384" y2="126" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f2-arrow)" />',
+    '      <line x1="196" y1="204" x2="196" y2="216" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#b1-f2-dash)" />',
+    '      <text x="380" y="400" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">演进趋势：单维度压缩（MLA）正与稀疏索引（DSA）及线性状态（KDA/GDN）正交叠加，形成复合架构</text>',
     '    </svg>',
     '  </div>',
-    '  <figcaption class="diagram-caption">图 B1-2：左为 Qwen3-Next 3:1 混合线性注意力层栈，右为 DeepSeek-V3 无辅助损失动态偏置 MoE 控制环（实线表示数据流，虚线表示无梯度控制流）。</figcaption>',
+    '  <figcaption class="diagram-caption">图 B1-2：四大长上下文架构路线的机制与定量对照——从单层潜变量压缩（MLA）演化出稀疏索引叠加（DSA）与混合循环状态（3:1 KDA/GDN）两条超长程路径。</figcaption>',
     '</figure>',
 
-    '<h2 id="b1-quant">二、数量级估算与实测对照：DeepSeek-V3 KV 显存账本</h2>',
-    '<p>严守“十进制 <code>GB = 10⁹ B</code> 与二进制 <code>GiB = 2³⁰ B</code> 并列标注”以及 <strong><code>128K = 128 × 1,024 = 131,072</code> tokens</strong> 的单位纪律，我们来逐项核算 DeepSeek-V3（<code>L = 61, n_h = 128, d_h = 128, d_c = 512, d_h^R = 64</code>）与 Llama-3 70B（<code>L = 80, n_kv = 8, d_h = 128</code>）的精确 KV 体积：</p>',
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>Gated DeltaNet 与 Kimi Linear KDA 的状态递推与分块并行 WY 变换推导</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>在解码期，Gated DeltaNet（GDN）与 Kimi Delta Attention（KDA）维持定长矩阵状态 <code>S_t ∈ R^(d_k × d_v)</code>，每步执行“衰减旧记忆 → 读出旧预测并求写残差 → 秩一覆写 → 线性查询”四步递推：</p>',
+    '    <div class="math-block">',
+    '      <div>① 状态衰减：S̃_(t-1) = F_t · S_(t-1)          （GDN 取标量 F_t = α_t I；KDA 取逐通道对角阵 F_t = diag(f_t)）</div>',
+    '      <div>② 残差覆写：S_t = S̃_(t-1) + β_t k_t (v_t - S̃_(t-1)ᵀ k_t)ᵀ = (I - β_t k_t k_tᵀ) F_t S_(t-1) + β_t k_t v_tᵀ</div>',
+    '      <div>③ 输出读出：y_t = S_tᵀ q_t                   （‖k_t‖_2 = 1 保障 Householder 谱半径 ≤ 1，递推绝不发散）</div>',
+    '      <div class="math-note"><strong>训练期为何也能吃满 Tensor Core？</strong>直接按时间步 <code>t = 1..S</code> 串行循环完全无法利用 GPU 并行度。GDN 与 KDA 将序列切为长度 <code>C = 64</code> 的连续分块，把连续 <code>C</code> 次广义对角加秩一（DPLR）转移 <code>∏ (I - β_j k_j k_jᵀ) F_j</code> 通过数值线性代数经典的 <strong>WY 分解</strong>（求解 <code>C × C</code> 严格下三角线性系统 <code>T = (I + strictLower(Γ ⊙ diag(β) K Kᵀ))⁻¹</code>）打包成两个稠密块矩阵 <code>W, U ∈ R^(C × d)</code>。由此，块内因果输出与跨块状态跳转全部转化为高算术强度的 <strong>BF16 Tensor Core GEMM</strong>，实现“训练并行吃满算力、推理 <code>O(1)</code> 逐 Token 低延迟”的双赢。</div>',
+    '    </div>',
+    '  </div>',
+    '</details>',
 
-    '<div class="math-block">',
-    '  <div><strong>每 Token KV Cache 精确公式（跨 L 层）</strong></div>',
-    '  <div>① MHA / GQA：       KV_tok = 2 · L · n_kv · d_h · b_kv</div>',
-    '  <div>② MLA (BF16)：      KV_tok = L · (d_c + d_h^R) · 2 = 61 × (512 + 64) × 2 = 70,272 B/tok</div>',
-    '  <div>③ FlashMLA (FP8)：  每层 = 512×1 B (FP8 潜向量) + 64×2 B (BF16 RoPE 键) + 4×4 B (FP32 分块缩放) = 656 B/层</div>',
-    '  <div>                    KV_tok = 61 × 656 = 40,016 B/tok  →  @128K (131,072 tok) = 5,244,977,152 B = 5.24 GB (4.88 GiB)</div>',
-    '  <div class="math-note">注意：FlashMLA 生产 FP8 并不是把 BF16 的 1,152 B/层简单除以 2！64 维解耦 RoPE 键对旋转相位极其敏感，必须保留 BF16（128 B），且 512 维潜向量按每 128 维一组配 4 个 FP32 缩放因子（16 B），合计 512 + 128 + 16 = 656 B/层。</div>',
-    '</div>',
+    '<details class="optional-deep deep-spec">',
+    '  <summary>DeepSeek-V3.2 DSA FP8 Hadamard Lightning Indexer 与 FlashMLA 分页内存布局规格</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>在生产引擎（FlashMLA / SGLang / TileLang）中，单靠算法公式还不足以兑现理论加速，底层内存布局必须与 Hopper/Blackwell 的 <code>128 B</code> 缓存行及 <code>TMA</code>（Tensor Memory Accelerator）异步块拷贝严格对齐：</p>',
+    '    <ul>',
+    '      <li><strong>FlashMLA FP8 精确 <code>656 B</code> 物理行打包</strong>：单个 Token 在单层 KV 页内被紧凑排布为连续三段——前 <code>512 B</code> 存放 <code>E4M3</code> 量化后的 <code>c_t^{KV}</code>，紧接着 <code>16 B</code> 存放 4 个按 128 维分块的 <code>FP32</code> 缩放因子（每 128 维对应 1 个 <code>float32</code>），末尾 <code>128 B</code> 存放未量化的 <code>BF16</code> 共享 RoPE 键 <code>k_t^R</code>。页块按 <code>Page Size = 64</code> tokens 对齐后单页恰好为 <code>64 × 656 = 41,984 B</code>，与 PagedAttention 块表和前缀哈希缓存（RadixCache，见 <a class="cross-link" href="#a3">↗ A3</a>）无缝衔接，无需在缓存命中时重做任何在线反量化。</li>',
+    '      <li><strong>DSA Lightning Indexer 两级筛选执行流水</strong>：传统稠密 MLA 在 <code>128K</code> 长度下仍需遍历全部 <code>131,072</code> 个潜向量；DeepSeek-V3.2 的闪电索引器先对 Query 与 Key 施加轻量正交 <strong>Hadamard 旋转</strong>，把极端离群通道能量均匀打散至全体维度，从而在极低比特 FP8 下以 <code>ReLU(q_I · k_Iᵀ)</code> 聚合各索引头得分。因为索引头数量极少且使用廉价 <code>ReLU</code> 替代昂贵 <code>Softmax</code> 指数归约，全序列粗排耗时仅占主 MLA 注意力的个位数百分比；随后通过片上 Top-k 筛选出 <strong><code>index_topk = 2,048</code></strong> 个高分历史索引（占比仅 <code>1.56%</code> @ 128K），将其对应的 <code>656 B</code> 潜向量压缩页异步拉入 SM 共享内存执行稀疏 FlashMLA 精确计算。</li>',
+    '      <li><strong>长上下文 KV 缓存与混合线性状态分页的共存约束</strong>：在 Qwen3-Next 或 Kimi Linear 等 <code>3:1</code> 混合架构中，<code>25%</code> 的全注意力/MLA 层继续使用传统 PagedAttention 页表（每 Token 线性增长，支持按块共享前缀），而 <code>75%</code> 的 GDN/KDA 线性层每条请求仅占用一块定长状态张量（例如 Qwen3-Next 全部 36 层线性状态合计固定 <strong><code>36.00 MiB/seq</code></strong>）。为了不让 Agent 多轮对话丢失前缀复用优势，推理引擎需在 System Prompt 与历史工具轮次边界为线性层维护轻量级 <strong>State Radix Tree</strong>（在关键节点拷贝一份 <code>36 MiB</code> 状态快照），避免每次追加新用户消息时被迫从第 0 个 Token 重跑线性递推。</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
+    '<h2 id="moe-routing">四、细粒度共享 MoE、Dropless Grouped GEMM 与因果顺序 MTP</h2>',
+    '<p>注意力模块决定了上下文长度边界，而占模型参数 <code>65%–90%</code> 的 FFN 模块决定了知识存储密度与单 Token 计算成本。<strong>稀疏混合专家（MoE）</strong>通过条件计算打破了稠密模型“总参数量 = 单 Token 计算量”的铁律：每个 Token 仅激活极少数专家，使总容量迈向万亿级而推理成本留在 30B 级。然而，从早期的 Switch Transformer / Mixtral 8×7B 到 2025–2026 的 DeepSeek-V3（671B-A37B）与 Kimi K2（1.04T-A32B），MoE 经历了<strong>细粒度切分、Dropless 无丢弃算子、无辅助损失动态路由</strong>与<strong>因果顺序多 Token 预测（MTP）</strong>四重范式升级。</p>',
+
+    '<h3 id="b1-moe-grouped">1. 细粒度共享专家、Dropless MegaBlocks Grouped GEMM 与无辅助损失动态偏置路由</h3>',
+    '<p>首先看<strong>专家粒度缩放定律（Fine-Grained MoE Scaling，ICML 2024，<code>arXiv:2402.07871</code>）</strong>：在总参数量与单 Token 激活参数量完全守恒的前提下，把一个大专家切成 <code>G</code> 个细粒度小专家并同步把激活专家数从 <code>k</code> 增至 <code>G · k</code>，组合自由度按组合数 <code>C(G·E, G·k)</code> 呈指数级暴涨，同等算力下模型验证损失单调下降！叠加 1–2 个<strong>常驻共享专家（Shared Experts）</strong>专门承接高频通用语法与常识，路由专家就能彻底解放去专攻长尾领域知识。这就是 DeepSeek-V3 采用 <strong><code>256 路由（Top-8）+ 1 共享</code></strong>、Kimi K2 推进到 <strong><code>384 路由（Top-8）+ 1 共享</code></strong>（每专家宽度仅 <code>2,048</code>，与 3 层稠密宽度 <code>18,432 = 9 × 2,048</code> 严丝合缝）的理论依据。</p>',
+    '<p>然而，当专家数扩大到 256–384 个时，如何把每个微批的数万个 Token 路由并计算到对应专家，立即暴露出三大工程生死线：</p>',
+    '<ol>',
+    '  <li><strong>传统 Token-Choice 固定容量因子（<code>CF</code>）的“丢弃—空转”两难</strong>：早期 MoE 框架为了凑齐规则静态张量 <code>[E, Capacity, d]</code> 做 Batched GEMM，强制规定每个专家最多接纳 <code>Capacity = CF × (T·k / E)</code> 个 Token。以 <code>E = 64, k = 8, T = 8,192</code>（均值 <code>1,024</code> tok/专家）为例精确核算：即便路由完全均匀（<code>max/avg = 1.00×</code>），把 <code>CF</code> 设为 <code>1.25</code> 就会白烧 <strong><code>20.00%</code></strong> 零填充无效算力，<code>CF = 1.50</code> 更是白烧 <strong><code>33.33%</code></strong>！更致命的是真实语料必然存在 Zipf 分布倾斜（如温和倾斜 <code>α_z = 0.6</code>，<code>max/avg = 5.67×</code>）：此时 <code>CF = 1.00</code> 会直接丢弃高达 <strong><code>25.75%</code></strong> 的路由 Token（信息直接残差直通、梯度丢失），即使拉高到 <code>CF = 1.25</code> 依然丢掉 <strong><code>20.11%</code></strong> 且同时浪费 <strong><code>36.09%</code></strong> 算力，拉到 <code>CF = 1.50</code> 仍丢 <strong><code>16.13%</code></strong> 并浪费高达 <strong><code>44.09%</code></strong> 的 Tensor Core 周期！</li>',
+    '  <li><strong>Expert-Choice 的隐藏致命缺陷（自回归因果泄露）</strong>：有人曾提出反转路由方向，让每个专家自己挑选得分最高的 <code>Capacity</code> 个 Token，看似天生 100% 满载零丢弃。但在解码器自回归大模型上，Expert-Choice 存在不可接受的<strong>跨位置因果泄露（Causal Leakage）</strong>：序列中位置 <code>t</code> 的 Token 是否被某个专家选中，取决于同序列中未来位置 <code>t\' &gt; t</code> 的路由得分竞争结果！训练期模型会无意中利用这种“偷看未来”的隐式信道，导致在线逐 Token 自回归 Decode 时（根本看不到未来 Token！）路由分布崩溃、精度暴跌。</li>',
+    '  <li><strong>现代生产终极解：Dropless MegaBlocks Grouped GEMM + DeepSeek-V3 无辅助损失动态偏置</strong>：<br>① <strong>算子层（MegaBlocks，MLSys 2023，<code>arXiv:2211.15841</code>）</strong>：彻底放弃固定 <code>Capacity</code> 静态缓冲！先按目标专家编号对全部路由 Token 做紧凑重排（Token Permutation / Scatter），再调用定制的 <strong>Grouped GEMM（如 DeepGEMM / CUTLASS Grouped GEMM）</strong> 一次性处理各专家不等长变长矩阵块——<strong>Token 丢弃率严格 <code>0.00%</code></strong>，仅在各专家尾部补齐至 128 行 Tile 对齐，算力浪费压低到 <strong><code>&lt; 1%–3%</code></strong>！<br>② <strong>路由控制层（Aux-Loss-Free Dynamic Bias，DeepSeek-V3）</strong>：彻底弃用会与交叉熵梯度正面冲突的全局辅助均衡损失，为每个路由专家维护一个<strong>无梯度的动态偏置标量 <code>b_i</code></strong>。选 Top-K 专家时按 <code>s_(i,t) + b_i</code> 排序；但选出入围专家后，最终加权融合系数<strong>只使用原始亲和度 <code>s_(i,t)</code> 归一化</strong>，<code>b_i</code> 绝不进入前向幅值与反向梯度！每步结束后统计实际负载，超载专家执行 <code>b_i ← b_i - γ</code>、欠载专家执行 <code>b_i ← b_i + γ</code>（<code>γ ≈ 10⁻³</code>，末期退火归零）。在下方 <code>Calc 4</code> 实验室的 60 步标准仿真（<code>E=8, k=2, seed=42</code>，初始倾斜 <code>3.18×</code>）中：无均衡彻底坍缩至 <code>4.00×</code>，传统 Aux-Loss 停滞在 <code>1.57×</code> 且持续污染 LM 梯度，而无辅助损失动态偏置收敛至 <strong><code>1.16×</code></strong> 且 LM 梯度干扰严格为 <strong><code>0.0</code></strong>！</li>',
+    '</ol>',
 
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
     '    <thead>',
     '      <tr>',
-    '        <th scope="col">架构与精度方案</th>',
-    '        <th scope="col">每层 KV 布局</th>',
+    '        <th scope="col">MoE 路由与执行范式（E=64, k=8, T=8,192）</th>',
+    '        <th scope="col">负载分布假设</th>',
+    '        <th scope="col" class="num">Token 丢弃率</th>',
+    '        <th scope="col" class="num">填充空转算力浪费</th>',
+    '        <th scope="col">自回归因果安全性与工程结论</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td>固定 Token-Choice (<code>CF = 1.00</code>)</td><td>完全均匀 (<code>1.00×</code>)</td><td class="num">0.00%</td><td class="num">0.00%</td><td>理想基准；真实语料一倾斜立即大面积丢 Token</td></tr>',
+    '      <tr><td>固定 Token-Choice (<code>CF = 1.25 / 1.50</code>)</td><td>完全均匀 (<code>1.00×</code>)</td><td class="num">0.00%</td><td class="num">20.00% / 33.33%</td><td>哪怕负载完美均匀，仍固定白烧 1/5 至 1/3 算力</td></tr>',
+    '      <tr><td>固定 Token-Choice (<code>CF = 1.00</code>)</td><td>温和 Zipf (<code>α_z=0.6, 5.67×</code>)</td><td class="num"><strong>25.75%</strong></td><td class="num">25.75%</td><td>超四分之一路由激活被丢弃，训练收敛显著受损</td></tr>',
+    '      <tr><td>固定 Token-Choice (<code>CF = 1.25 / 1.50</code>)</td><td>温和 Zipf (<code>α_z=0.6, 5.67×</code>)</td><td class="num">20.11% / 16.13%</td><td class="num"><strong>36.09% / 44.09%</strong></td><td>加高 CF 陷入“既丢 Token 又暴烧空转”的双输死局</td></tr>',
+    '      <tr><td>Expert-Choice (固定专家容量)</td><td>任意分布</td><td class="num">0.00%</td><td class="num">0.00%</td><td><strong>严禁用于自回归 Decoder</strong>：跨位置偷看未来触发因果泄露</td></tr>',
+    '      <tr><td><strong>Dropless MegaBlocks + Aux-Loss-Free</strong></td><td>动态偏置压至 <code>~1.16×</code></td><td class="num"><strong>0.00%</strong></td><td class="num"><strong>&lt; 1%–3%</strong></td><td><strong>2025–2026 生产唯一正解</strong>：变长 Grouped GEMM + 零 LM 梯度干扰</td></tr>',
+    '    </tbody>',
+    '  </table>',
+    '</div>',
+
+    '<h3 id="b1-mtp">2. 多 Token 预测（MTP）：从 Gloeckle 并行头到 DeepSeek-V3 因果顺序 MTP</h3>',
+    '<p>标准语言模型每步只预测下一个 Token <code>t+1</code>，不仅监督信号稀疏，而且迫使模型缺乏“提前规划句子结构与代码骨架”的远见。多 Token 预测（Multi-Token Prediction, MTP）在单次前向中同时监督未来 <code>D</code> 个 Token（<code>t+1, ..., t+D</code>），但两种实现拓扑在表达能力与推理复用上差距悬殊：</p>',
+    '<ul>',
+    '  <li><strong>独立并行预测头（Gloeckle et al., 2024）</strong>：从主干最后一层隐藏状态 <code>h_t^(0)</code> 并行分出 <code>D</code> 个独立输出头，各自直接预测 <code>t+1, t+2, ..., t+D</code>。由于第 <code>k</code> 个头在预测 <code>x_(t+k)</code> 时看不到前面 <code>x_(t+1..t+k-1)</code> 的真实词元条件，各头被迫做条件独立假设，在分支众多的长程生成中预测准确率迅速衰减。</li>',
+    '  <li><strong>因果顺序 MTP 链（DeepSeek-V3 / Qwen3-Next）</strong>：彻底保留完整的自回归因果链条！第 <code>k</code> 阶 MTP 模块将上一阶隐藏状态 <code>h_i^(k-1)</code> 与真实偏移词元嵌入 <code>Emb(x_(i+k))</code> 各自经 RMSNorm 后沿特征维拼接，通过线性投影 <code>M_k ∈ R^(d × 2d)</code> 压回 <code>d</code> 维，再送入单个轻量级 Transformer 块输出 <code>h_i^(k)</code>，最终<strong>与主干完全共享同一个 Embedding 表与 LM Head</strong>！训练期以权重系数 <code>λ_MTP</code>（DeepSeek-V3 前 10T tokens 取 <code>0.3</code>，后 4.8T tokens 退火为 <code>0.1</code>）叠加至主交叉熵损失，密度更高的前瞻梯度直接提升主干表征质量；到了在线推理阶段，这颗几乎零成本附赠的 MTP 模块更可直接变身为<strong>原生零训练草稿头（Self-Speculative Draft Head）</strong>，与主模型共享 KV 语义、无需挂载外部小模型即可在验证阶段实现 <code>1.5×–2.0×</code> 以上的无损投机解码加速（完整投机接受率推导见 <a class="cross-link" href="#a4">↗ A4 投机解码</a>）！</li>',
+    '</ul>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>无辅助损失动态偏置 MoE 路由与 DeepSeek-V3 因果顺序 MTP 联合目标</span>',
+    '    <span class="formula-tag">MOE ROUTING &amp; CAUSAL MTP · B1</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① 动态偏置选人：  I_t = TopK({ s_(i,t) + b_i | i = 1..E }, K)            （b_i 仅参与排序，无梯度）\n' +
+    '② 原始亲和加权：  g_(i,t) = s_(i,t) / Σ_{j ∈ I_t} s_(j,t)                （b_i 严禁污染前向幅值）\n' +
+    '③ 步末闭环反馈：  b_i ← b_i - γ · sign(load_i - avg_load)                （Dropless 零 Token 丢弃）\n' +
+    '④ 因果顺序 MTP：  h\'_i^(k) = M_k [ RMSNorm(h_i^(k-1)) ‖ RMSNorm(Emb(x_(i+k))) ]\n' +
+    '⑤ 联合训练损失：  L_total = L_main + (λ_MTP / D) Σ_{k=1}^D L_CE(LMHead(TRM_k(h\'^(k))), x_(i+k+1))' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>s_(i,t)</dt><dd>Sigmoid 原始路由亲和度（DeepSeek-V3 弃用 Softmax 门控以防多专家间虚假竞争）</dd></div>',
+    '    <div><dt>γ</dt><dd>动态偏置步长（典型 <code>1e-3</code>，预训练最后阶段置 <code>0</code> 锁定路由稳态）</dd></div>',
+    '    <div><dt>M_k, TRM_k</dt><dd>第 <code>k</code> 阶 MTP 拼接投影与单层轻量 Transformer 块；共享主干 Embedding 与 LM Head</dd></div>',
+    '    <div><dt>λ_MTP</dt><dd>MTP 损失加权系数（DeepSeek-V3 设 <code>D = 1</code>，先 <code>0.3</code> 后 <code>0.1</code>），推理期直接充当投机解码草稿头</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>架构闭环直觉：</strong>Aux-Loss-Free 用控制论的积分反馈解耦了“均衡约束”与“梯度纯度”；MegaBlocks Grouped GEMM 消除了硬件规则张量对路由的容量枷锁；因果 MTP 则把一次额外的前向损失同时转化为了训练期稠密梯度与推理期免费投机草稿头。</p>',
+    '</div>',
+
+    '<figure class="diagram-figure">',
+    '  <div class="diagram-scroll">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 404" role="img" aria-label="图 B1-3：无辅助损失动态偏置 MoE 路由、Dropless Token Permutation Grouped GEMM 与因果顺序 MTP 链协同架构图">',
+    '      <defs>',
+    '        <marker id="b1-f3-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
+    '        </marker>',
+    '        <marker id="b1-f3-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
+    '        </marker>',
+    '      </defs>',
+    '      <rect x="0" y="0" width="760" height="404" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">Dropless Grouped-GEMM MoE 动态偏置闭环 与 因果顺序 MTP 链</text>',
+
+    '      <rect x="18" y="48" width="424" height="314" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="230" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">无辅助损失 MoE + Dropless Grouped GEMM</text>',
+
+    '      <rect x="34" y="88" width="392" height="42" rx="5" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
+    '      <text x="230" y="114" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">原始亲和度 s_(i,t) = Sigmoid(h_t · e_i)  [T × 256]</text>',
+
+    '      <rect x="34" y="148" width="186" height="58" rx="5" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="127" y="172" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">Top-8 选人（加偏置）</text>',
+    '      <text x="127" y="194" text-anchor="middle" fill="var(--diag-ink)" font-size="13">argmax_8(s_(i,t) + b_i)</text>',
+
+    '      <rect x="240" y="148" width="186" height="58" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
+    '      <text x="333" y="172" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">门控归一化（纯 s）</text>',
+    '      <text x="333" y="194" text-anchor="middle" fill="var(--diag-ink)" font-size="13">w = s / Σs（不含 b_i）</text>',
+
+    '      <rect x="34" y="224" width="392" height="54" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="230" y="247" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">Token Permutation → MegaBlocks Grouped GEMM</text>',
+    '      <text x="230" y="268" text-anchor="middle" fill="var(--diag-ink)" font-size="13">0.00% 丢弃 · 变长块计算 + 1 共享专家汇聚</text>',
+
+    '      <rect x="34" y="298" width="392" height="46" rx="5" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
+    '      <text x="230" y="326" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">步末无梯度反馈：b_i ← b_i - γ·sign(load - avg)</text>',
+
+    '      <line x1="127" y1="130" x2="127" y2="144" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <line x1="333" y1="130" x2="333" y2="144" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <line x1="220" y1="177" x2="236" y2="177" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <line x1="230" y1="206" x2="230" y2="220" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <line x1="230" y1="278" x2="230" y2="294" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f3-dash)" />',
+    '      <path d="M34 321 L24 321 L24 177 L30 177" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f3-dash)" />',
+
+    '      <rect x="460" y="48" width="282" height="314" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="601" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">DeepSeek-V3 因果顺序 MTP</text>',
+
+    '      <rect x="476" y="88" width="250" height="46" rx="5" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
+    '      <text x="601" y="116" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">主干末层 h_t^(0) → 预测 x_(t+1)</text>',
+
+    '      <rect x="476" y="154" width="250" height="58" rx="5" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="601" y="178" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">拼接 RMSNorm(h^(0)) ‖ Emb(x_(t+1))</text>',
+    '      <text x="601" y="200" text-anchor="middle" fill="var(--diag-ink)" font-size="13">线性投影 M_1 (2d → d)</text>',
+
+    '      <rect x="476" y="232" width="250" height="46" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
+    '      <text x="601" y="260" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">TRM_1 → 共享 LMHead 预测 x_(t+2)</text>',
+
+    '      <rect x="476" y="298" width="250" height="46" rx="5" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
+    '      <text x="601" y="326" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">推理复用：原生零成本投机草稿头</text>',
+
+    '      <line x1="601" y1="134" x2="601" y2="150" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <line x1="601" y1="212" x2="601" y2="228" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <line x1="601" y1="278" x2="601" y2="294" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f3-dash)" />',
+
+    '      <line x1="26" y1="384" x2="66" y2="384" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b1-f3-arrow)" />',
+    '      <text x="76" y="389" fill="var(--diag-ink)" font-size="13">实线：前向特征与原始门控数据流</text>',
+    '      <line x1="396" y1="384" x2="436" y2="384" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b1-f3-dash)" />',
+    '      <text x="446" y="389" fill="var(--diag-ink-muted)" font-size="13">虚线：无梯度偏置控制与推理投机复用</text>',
+    '    </svg>',
+    '  </div>',
+    '  <figcaption class="diagram-caption">图 B1-3：左为无辅助损失动态偏置与 Dropless Grouped GEMM 闭环（零 Token 丢弃且零 LM 梯度污染），右为 DeepSeek-V3 因果顺序 MTP 链及其推理投机解码复用。</figcaption>',
+    '</figure>',
+
+    '<h2 id="b1-quant">五、数量级估算、128K KV 显存总账与交互实验室</h2>',
+    '<p>严格贯彻十进制 <code>GB = 10⁹ B</code> 与二进制 <code>GiB = 2³⁰ B</code> 并列标注以及 <strong><code>128K = 128 × 1,024 = 131,072</code> tokens</strong> 口径，我们将 2024–2026 六种最具代表性的注意力架构放在同一把标尺下完成精确 KV 账本清算（同步对照 <a class="cross-link" href="#overview/kv-comparison">↗ 导读页 KV 对照表</a>）：</p>',
+
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">架构与精度配置</th>',
+    '        <th scope="col">每层每 Token 精确布局</th>',
     '        <th scope="col" class="num">单 Token 精确字节</th>',
-    '        <th scope="col" class="num">128K (131,072) 体积</th>',
+    '        <th scope="col" class="num">128K (131,072) 总显存</th>',
     '        <th scope="col" class="num">相对 MHA 压缩比</th>',
+    '        <th scope="col" class="num">Decode AI (B=1)</th>',
     '      </tr>',
     '    </thead>',
     '    <tbody>',
     '      <tr>',
     '        <td>DeepSeek-V3 · 反事实 MHA (BF16)</td>',
-    '        <td><code>2×128×128×2 = 65,536 B</code></td>',
+    '        <td><code>L=61, 2×128×128×2 = 65,536 B</code></td>',
     '        <td class="num">3,997,696 B</td>',
     '        <td class="num">523.99 GB (488.00 GiB)</td>',
     '        <td class="num">1.00× (基准)</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td>DeepSeek-V3 · 反事实 GQA-16 (BF16)</td>',
-    '        <td><code>2×16×128×2 = 8,192 B</code></td>',
-    '        <td class="num">499,712 B</td>',
-    '        <td class="num">65.50 GB (61.00 GiB)</td>',
-    '        <td class="num">8.00× (7.11× MLA)</td>',
+    '        <td class="num">1.00 FLOPs/B</td>',
     '      </tr>',
     '      <tr>',
     '        <td>DeepSeek-V3 · 反事实 GQA-8 (BF16)</td>',
-    '        <td><code>2×8×128×2 = 4,096 B</code></td>',
+    '        <td><code>L=61, 2×8×128×2 = 4,096 B</code></td>',
     '        <td class="num">249,856 B</td>',
     '        <td class="num">32.75 GB (30.50 GiB)</td>',
-    '        <td class="num">16.00× (3.56× MLA)</td>',
+    '        <td class="num">16.00× (-93.75%)</td>',
+    '        <td class="num">16.00 FLOPs/B</td>',
+    '      </tr>',
+    '      <tr>',
+    '        <td>Gemma-3 27B · 5:1 SWA (BF16)</td>',
+    '        <td><code>10G + 52L(W=1024) × 8,192 B</code></td>',
+    '        <td class="num">均摊 85,248 B</td>',
+    '        <td class="num">11.17 GB (10.41 GiB)</td>',
+    '        <td class="num">5.96× vs 自身全层</td>',
+    '        <td class="num">受限于局部窗</td>',
     '      </tr>',
     '      <tr>',
     '        <td><strong>DeepSeek-V3 · MLA (BF16)</strong></td>',
-    '        <td><code>(512 + 64)×2 = 1,152 B</code></td>',
+    '        <td><code>L=61, (512 + 64)×2 = 1,152 B</code></td>',
     '        <td class="num"><strong>70,272 B</strong></td>',
-    '        <td class="num">9.21 GB (8.58 GiB)</td>',
+    '        <td class="num"><strong>9.21 GB (8.58 GiB)</strong></td>',
     '        <td class="num"><strong>56.89× (-98.24%)</strong></td>',
+    '        <td class="num"><strong>241.78 FLOPs/B</strong></td>',
     '      </tr>',
     '      <tr>',
     '        <td><strong>DeepSeek-V3 · FlashMLA (FP8)</strong></td>',
-    '        <td><code>512 + 128 + 16 = 656 B</code></td>',
+    '        <td><code>L=61, 512+128+16 = 656 B</code></td>',
     '        <td class="num"><strong>40,016 B</strong></td>',
     '        <td class="num"><strong>5.24 GB (4.88 GiB)</strong></td>',
     '        <td class="num"><strong>99.90× (-99.00%)</strong></td>',
+    '        <td class="num"><strong>424.59 FLOPs/B</strong></td>',
     '      </tr>',
     '      <tr>',
-    '        <td>对照：Llama-3 70B · GQA-8 (BF16)</td>',
-    '        <td><code>L=80, 2×8×128×2 = 4,096 B</code></td>',
-    '        <td class="num">327,680 B</td>',
-    '        <td class="num">42.95 GB (40.00 GiB)</td>',
-    '        <td class="num">8.00× (vs 64-head)</td>',
+    '        <td><strong>Qwen3-Next 80B · 3:1 GDN+GQA</strong></td>',
+    '        <td><code>12 GQA-2(256) + 36 GDN 定长态</code></td>',
+    '        <td class="num">24,576 B + 36 MiB</td>',
+    '        <td class="num"><strong>3.26 GB (3.04 GiB)</strong></td>',
+    '        <td class="num"><strong>160.7× vs DS-MHA</strong></td>',
+    '        <td class="num">75% 常数 O(1)</td>',
     '      </tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
-    '<p class="table-note">*注：若按十进制 128,000 tokens 估算 FlashMLA FP8 会得到 5.12 GB；本站所有 128K 上下文算例均统一采用二进制 <code>131,072</code> tokens 口径，与 <a href="#overview/kv-comparison">导读页对照表</a> 及 Calc 1/4 保持完全一致。</p>',
+    '<p class="table-note">*注：Gemma-3 27B 自身全全局基线为 <code>66.57 GB (62.00 GiB)</code>，5:1 SWA 实测压缩 <code>5.96× (-83.22%)</code>（连续 <code>1/6+5/6</code> 公式对应 <code>5.77× / -82.68%</code>）。DeepSeek-V3 FlashMLA FP8 单请求 128K 仅需 <code>5.24 GB</code>，单张 80 GB H100 扣除权重后可并行托管十余条满窗长请求。</p>',
 
-    '<p>在下方交互式实验室中，你可以亲自切换 MHA/GQA/MLA 吸收矩阵维数、拖动 YaRN 扩展倍率观察高频/低频波长斜坡，并实时观察无辅助损失动态偏置 MoE 如何把倾斜负载压回 <code>1.0</code>：</p>',
+    '<p>在下方交互式 <strong>Lab 4（Attention / RoPE-YaRN / MoE 路由实验室）</strong>中，你可以实时切换 MHA/GQA/MLA 与 FlashMLA 维度观察算术强度跃迁，调节 YaRN 扩展倍率验证 <code>21 / 25 / 18</code> 波长分带与 <code>1.3466</code> 温度系数，并亲自对比 Aux-Loss 与 Aux-Loss-Free 动态偏置在 60 步内的负载收敛曲线（也可前往 <a class="cross-link" href="#labs/calc-4">↗ 独立实验室全屏视图</a>）：</p>',
     '<div class="lab-mount" data-lab="calc-4"></div>',
 
-    '<h2 id="b1-code">三、核心机制代码骨架：MLA 解码吸收与无辅助损失 MoE 路由</h2>',
-    '<p>下面不到 30 行的精炼 PyTorch 骨架浓缩了 B1 最核心的两个设计不变式：① 解码期将 <code>W_uk</code> 吸收进 <code>q_nope</code>，直接与 512 维 <code>c_kv</code> 做点积，HBM 零展开；② MoE 动态偏置 <code>bias</code> 仅用于 Top-K 选人，绝不进入门控归一化与梯度计算：</p>',
+    '<h2 id="b1-code">六、生产级 PyTorch 核心代码三联：MLA 双路径、KDA/Dropless MoE 与因果 MTP</h2>',
+    '<p>下面三个可独立通过语法检验的 PyTorch 模块对应本章最核心的架构工程契约：<strong>① MLA Prefill 解压与 Decode 权重吸收双路径切换</strong>（展示同一组参数如何动态切换防止 4× FLOP 退化）；<strong>② Kimi Linear KDA 逐通道对角 Delta 递推 + DeepSeek-V3 无辅助损失路由与 Dropless Grouped GEMM Token 重排</strong>；<strong>③ 因果顺序 MTP 联合损失模块</strong>。</p>',
 
-    '<pre class="code-block"><code data-lang="python">import torch, torch.nn.functional as F\n' +
+    '<div class="code-tabs" data-code-tabs>',
+    '  <div class="code-tablist" role="tablist" aria-label="B1 核心架构生产级 PyTorch 实现切换">',
+    '    <button type="button" role="tab" aria-selected="true">MLA 双路径模块 (python)</button>',
+    '    <button type="button" role="tab" aria-selected="false">KDA + Dropless MoE (python)</button>',
+    '    <button type="button" role="tab" aria-selected="false">因果顺序 MTP 链 (python)</button>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel">',
+    '    <pre class="code-block" data-title="mla_dual_path.py"><code data-lang="python">import math\n' +
+    'import torch\n' +
+    'import torch.nn as nn\n' +
+    'import torch.nn.functional as F\n' +
     '\n' +
-    'def mla_decode_absorbed(q_nope, q_rope, c_kv, k_rope, W_uk, W_uv, W_o):\n' +
-    '    # q_nope:[B,H,128], c_kv:[B,S,512], k_rope:[B,S,64], W_uk:[H,128,512]\n' +
-    '    q_abs = torch.einsum("bhd,hdc-&gt;bhc", q_nope, W_uk)      # 吸收 W_uk 到 Query\n' +
-    '    score_c = torch.einsum("bhc,bsc-&gt;bhs", q_abs, c_kv)     # 512 维潜空间内积\n' +
-    '    score_r = torch.einsum("bhr,bsr-&gt;bhs", q_rope, k_rope)  # 共享 64 维 RoPE 键\n' +
-    '    attn = F.softmax((score_c + score_r) / (192 ** 0.5), dim=-1)\n' +
-    '    o_latent = torch.einsum("bhs,bsc-&gt;bhc", attn, c_kv)     # [B,H,512] 不展开 V\n' +
-    '    o_head = torch.einsum("bhc,hcd-&gt;bhd", o_latent, W_uv)   # 生产中与 W_o 融合\n' +
-    '    return o_head.reshape(q_nope.size(0), -1) @ W_o.T\n' +
+    'class DeepSeekMLA(nn.Module):\n' +
+    '    """DeepSeek-V3 风格 MLA：Prefill 显式解压 vs Decode 结合律权重吸收。"""\n' +
     '\n' +
-    '@torch.no_grad()\n' +
-    'def update_moe_bias(bias, expert_counts, gamma=1e-3):\n' +
-    '    # 步末无梯度控制：超载降偏置，欠载升偏置（绝不污染 LM 梯度）\n' +
-    '    avg = expert_counts.float().mean()\n' +
-    '    bias -= gamma * torch.sign(expert_counts - avg)\n' +
+    '    def __init__(self, d_model=7168, n_heads=128, d_c=512, d_cq=1536, d_hc=128, d_hr=64):\n' +
+    '        super().__init__()\n' +
+    '        self.n_heads, self.d_c, self.d_hc, self.d_hr = n_heads, d_c, d_hc, d_hr\n' +
+    '        self.scale = 1.0 / math.sqrt(d_hc + d_hr)  # 1 / sqrt(192)\n' +
+    '        self.w_dq = nn.Linear(d_model, d_cq, bias=False)\n' +
+    '        self.q_norm = nn.RMSNorm(d_cq)\n' +
+    '        self.w_uq = nn.Linear(d_cq, n_heads * d_hc, bias=False)\n' +
+    '        self.w_qr = nn.Linear(d_cq, n_heads * d_hr, bias=False)\n' +
+    '        self.w_dkv = nn.Linear(d_model, d_c, bias=False)\n' +
+    '        self.kv_norm = nn.RMSNorm(d_c)\n' +
+    '        self.w_kr = nn.Linear(d_model, d_hr, bias=False)\n' +
+    '        self.w_uk = nn.Linear(d_c, n_heads * d_hc, bias=False)\n' +
+    '        self.w_uv = nn.Linear(d_c, n_heads * d_hc, bias=False)\n' +
+    '        self.w_o = nn.Linear(n_heads * d_hc, d_model, bias=False)\n' +
     '\n' +
-    'def aux_loss_free_route(logits, bias, top_k=8):\n' +
-    '    s = torch.sigmoid(logits)                               # 原始亲和度 [T, E]\n' +
-    '    _, idx = torch.topk(s + bias, k=top_k, dim=-1)          # 仅选 Top-K 用 s+b\n' +
-    '    w = s.gather(-1, idx)                                   # 门控权重用原始 s\n' +
-    '    return idx, w / (w.sum(dim=-1, keepdim=True) + 1e-9)    # 归一化融合系数</code></pre>',
+    '    def _project_q(self, h):\n' +
+    '        B, T, _ = h.shape\n' +
+    '        c_q = self.q_norm(self.w_dq(h))\n' +
+    '        q_c = self.w_uq(c_q).view(B, T, self.n_heads, self.d_hc)\n' +
+    '        q_r = self.w_qr(c_q).view(B, T, self.n_heads, self.d_hr)\n' +
+    '        return q_c, q_r\n' +
+    '\n' +
+    '    def compress_kv(self, h):\n' +
+    '        # HBM KV Cache 唯一持久化态：c_kv [B, S, 512] 与共享 k_r [B, S, 64]\n' +
+    '        return self.kv_norm(self.w_dkv(h)), self.w_kr(h)\n' +
+    '\n' +
+    '    def forward_prefill_decompressed(self, h, rope_fn):\n' +
+    '        """算力受限 Prefill：显式解压 K^C/V，保持 d_h^C=128 规避 4x 吸收 FLOP 膨胀。"""\n' +
+    '        B, S, _ = h.shape\n' +
+    '        q_c, q_r = self._project_q(h)\n' +
+    '        c_kv, k_r = self.compress_kv(h)\n' +
+    '        q_r, k_r = rope_fn(q_r), rope_fn(k_r.unsqueeze(2)).expand(-1, -1, self.n_heads, -1)\n' +
+    '        k_c = self.w_uk(c_kv).view(B, S, self.n_heads, self.d_hc)\n' +
+    '        v_c = self.w_uv(c_kv).view(B, S, self.n_heads, self.d_hc)\n' +
+    '        q = torch.cat([q_c, q_r], dim=-1).transpose(1, 2)  # [B, H, S, 192]\n' +
+    '        k = torch.cat([k_c, k_r], dim=-1).transpose(1, 2)\n' +
+    '        v = v_c.transpose(1, 2)\n' +
+    '        out = F.scaled_dot_product_attention(q, k, v, is_causal=True, scale=self.scale)\n' +
+    '        return self.w_o(out.transpose(1, 2).reshape(B, S, -1)), (c_kv, k_r[:, :, 0, :])\n' +
+    '\n' +
+    '    def forward_decode_absorbed(self, h_step, cache_c_kv, cache_k_r, rope_fn):\n' +
+    '        """带宽受限 Decode：将 W_uk 吸收到 Query、W_uv 吸收到输出端，HBM 零展开。"""\n' +
+    '        B, _, _ = h_step.shape\n' +
+    '        q_c, q_r = self._project_q(h_step)                 # [B, 1, H, 128/64]\n' +
+    '        q_r = rope_fn(q_r).squeeze(1)                      # [B, H, 64]\n' +
+    '        w_uk = self.w_uk.weight.view(self.n_heads, self.d_hc, self.d_c)\n' +
+    '        w_uv = self.w_uv.weight.view(self.n_heads, self.d_hc, self.d_c)\n' +
+    '        q_abs = torch.einsum("bhd,hdc-&gt;bhc", q_c.squeeze(1), w_uk)\n' +
+    '        score_c = torch.einsum("bhc,bsc-&gt;bhs", q_abs, cache_c_kv)\n' +
+    '        score_r = torch.einsum("bhr,bsr-&gt;bhs", q_r, cache_k_r)\n' +
+    '        attn = F.softmax((score_c + score_r) * self.scale, dim=-1)\n' +
+    '        u_latent = torch.einsum("bhs,bsc-&gt;bhc", attn, cache_c_kv)\n' +
+    '        o_head = torch.einsum("bhc,hdc-&gt;bhd", u_latent, w_uv)\n' +
+    '        return self.w_o(o_head.reshape(B, 1, -1))</code></pre>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel" hidden>',
+    '    <pre class="code-block" data-title="kda_and_dropless_moe.py"><code data-lang="python">import torch\n' +
+    'import torch.nn as nn\n' +
+    'import torch.nn.functional as F\n' +
+    '\n' +
+    'def kda_decode_step(state, q_t, k_t, v_t, log_decay_f, beta_t):\n' +
+    '    """Kimi Linear KDA 单步 O(1) 递推：逐通道对角衰减 F_t + 秩一 Delta 覆写。\n' +
+    '    state: [B, H, d_k, d_v]; q_t, k_t, log_decay_f: [B, H, d_k]; v_t: [B, H, d_v].\n' +
+    '    """\n' +
+    '    k_unit = F.normalize(k_t, p=2.0, dim=-1, eps=1e-6)           # ||k_t||_2 = 1 保稳态\n' +
+    '    f_diag = torch.exp(log_decay_f.clamp(max=0.0)).unsqueeze(-1) # F_t = diag(f_t) in (0,1]\n' +
+    '    decayed = state * f_diag                                     # 逐通道精细遗忘旧记忆\n' +
+    '    old_val = torch.einsum("bhkv,bhk-&gt;bhv", decayed, k_unit)\n' +
+    '    delta_err = v_t - old_val                                    # 计算键值覆写残差\n' +
+    '    write_term = torch.einsum("bhk,bhv-&gt;bhkv", beta_t * k_unit, delta_err)\n' +
+    '    new_state = decayed + write_term                             # O(d_k * d_v) 常数状态\n' +
+    '    y_t = torch.einsum("bhkv,bhk-&gt;bhv", new_state, q_t)\n' +
+    '    return y_t, new_state\n' +
+    '\n' +
+    'class AuxLossFreeDroplessRouter(nn.Module):\n' +
+    '    """DeepSeek-V3 无辅助损失动态偏置路由 + MegaBlocks Dropless 重排索引构造。"""\n' +
+    '\n' +
+    '    def __init__(self, d_model=7168, num_experts=256, top_k=8, bias_gamma=1e-3):\n' +
+    '        super().__init__()\n' +
+    '        self.num_experts = num_experts\n' +
+    '        self.top_k = top_k\n' +
+    '        self.bias_gamma = bias_gamma\n' +
+    '        self.gate = nn.Linear(d_model, num_experts, bias=False)\n' +
+    '        self.register_buffer("expert_bias", torch.zeros(num_experts))\n' +
+    '\n' +
+    '    def forward(self, x_flat):\n' +
+    '        # x_flat: [T, d] -&gt; 返回紧凑重排索引、每专家 token 数与无偏置归一化门控\n' +
+    '        raw_affinity = torch.sigmoid(self.gate(x_flat))          # [T, E]\n' +
+    '        biased_scores = raw_affinity + self.expert_bias.unsqueeze(0)\n' +
+    '        _, topk_idx = torch.topk(biased_scores, k=self.top_k, dim=-1)\n' +
+    '        # 关键不变式：门控融合权重只使用原始 raw_affinity，绝不混入 expert_bias\n' +
+    '        topk_weights = raw_affinity.gather(-1, topk_idx)\n' +
+    '        topk_weights = topk_weights / (topk_weights.sum(dim=-1, keepdim=True) + 1e-9)\n' +
+    '\n' +
+    '        # MegaBlocks Dropless 重排：按专家 ID 排序，0.00% Token 丢弃\n' +
+    '        flat_experts = topk_idx.reshape(-1)                      # [T * K]\n' +
+    '        perm = torch.argsort(flat_experts, stable=True)\n' +
+    '        token_ids = perm // self.top_k                           # 原 Token 行索引\n' +
+    '        expert_counts = torch.bincount(flat_experts, minlength=self.num_experts)\n' +
+    '        return token_ids, perm, expert_counts, topk_weights.reshape(-1)[perm]\n' +
+    '\n' +
+    '    @torch.no_grad()\n' +
+    '    def step_bias_update(self, expert_counts, gamma_override=None):\n' +
+    '        """步末无梯度积分反馈：超载减偏置，欠载加偏置（末期可设 gamma=0 冻结）。"""\n' +
+    '        gamma = self.bias_gamma if gamma_override is None else gamma_override\n' +
+    '        if gamma &lt;= 0.0:\n' +
+    '            return\n' +
+    '        avg_load = expert_counts.float().mean()\n' +
+    '        load_sign = torch.sign(expert_counts.float() - avg_load)\n' +
+    '        self.expert_bias.sub_(gamma * load_sign)</code></pre>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel" hidden>',
+    '    <pre class="code-block" data-title="causal_sequential_mtp.py"><code data-lang="python">import torch\n' +
+    'import torch.nn as nn\n' +
+    'import torch.nn.functional as F\n' +
+    '\n' +
+    'class CausalMTPModule(nn.Module):\n' +
+    '    """DeepSeek-V3 因果顺序 MTP 模块：与主干共享 Embedding 与 LM Head。"""\n' +
+    '\n' +
+    '    def __init__(self, d_model: int, trm_block: nn.Module):\n' +
+    '        super().__init__()\n' +
+    '        self.norm_h = nn.RMSNorm(d_model)\n' +
+    '        self.norm_e = nn.RMSNorm(d_model)\n' +
+    '        self.proj = nn.Linear(2 * d_model, d_model, bias=False)\n' +
+    '        self.trm_block = trm_block\n' +
+    '\n' +
+    '    def forward(self, prev_hidden: torch.Tensor, shifted_emb: torch.Tensor) -&gt; torch.Tensor:\n' +
+    '        fused = torch.cat([self.norm_h(prev_hidden), self.norm_e(shifted_emb)], dim=-1)\n' +
+    '        return self.trm_block(self.proj(fused))\n' +
+    '\n' +
+    'def compute_causal_mtp_loss(\n' +
+    '    h_main: torch.Tensor,\n' +
+    '    input_ids: torch.Tensor,\n' +
+    '    embed_layer: nn.Embedding,\n' +
+    '    lm_head: nn.Linear,\n' +
+    '    mtp_modules: nn.ModuleList,\n' +
+    '    lambda_mtp: float = 0.3,\n' +
+    ') -&gt; tuple[torch.Tensor, dict[str, float]]:\n' +
+    '    """计算主干交叉熵 + D 阶因果顺序 MTP 联合损失。\n' +
+    '    h_main: [B, S, d]; input_ids: [B, S + 1]（已含末端目标词元）。\n' +
+    '    """\n' +
+    '    main_logits = lm_head(h_main)                                # 预测 x_(t+1)\n' +
+    '    main_targets = input_ids[:, 1 : h_main.size(1) + 1]\n' +
+    '    loss_main = F.cross_entropy(main_logits.reshape(-1, main_logits.size(-1)),\n' +
+    '                                main_targets.reshape(-1))\n' +
+    '    depth = len(mtp_modules)\n' +
+    '    if depth == 0 or lambda_mtp &lt;= 0.0:\n' +
+    '        return loss_main, {"loss_main": float(loss_main.item()), "loss_mtp": 0.0}\n' +
+    '\n' +
+    '    h_curr = h_main\n' +
+    '    loss_mtp_acc = h_main.new_tensor(0.0)\n' +
+    '    for k, mod in enumerate(mtp_modules, start=1):\n' +
+    '        valid_len = h_curr.size(1) - 1\n' +
+    '        if valid_len &lt;= 0:\n' +
+    '            break\n' +
+    '        # 第 k 阶输入：上阶隐态 h^(k-1)_(0..T-1) + 真实偏移词元 Emb(x_(k..k+T-1))\n' +
+    '        cond_tokens = input_ids[:, k : k + valid_len]\n' +
+    '        next_targets = input_ids[:, k + 1 : k + 1 + valid_len]\n' +
+    '        h_next = mod(h_curr[:, :valid_len, :], embed_layer(cond_tokens))\n' +
+    '        logits_k = lm_head(h_next)\n' +
+    '        loss_k = F.cross_entropy(logits_k.reshape(-1, logits_k.size(-1)),\n' +
+    '                                 next_targets.reshape(-1))\n' +
+    '        loss_mtp_acc = loss_mtp_acc + loss_k\n' +
+    '        h_curr = h_next\n' +
+    '    loss_mtp = loss_mtp_acc / depth\n' +
+    '    total = loss_main + lambda_mtp * loss_mtp\n' +
+    '    return total, {"loss_main": float(loss_main.item()), "loss_mtp": float(loss_mtp.item())}</code></pre>',
+    '  </div>',
+    '</div>',
 
-    '<h2 id="b1-evolution">四、演进脉络与工程权衡：GQA、MLA、稀疏与 3:1 混合如何选型？</h2>',
-    '<p>2025–2026 的模型架构并不存在单一“银弹”，不同路线本质是在<strong>单 Token KV 显存、Prefill 二次算力、大海捞针精确召回、算子工程复杂度</strong>四者之间取舍：</p>',
+    '<p><strong>从参考 PyTorch 代码到生产内核的最后三公里</strong>：上述三个模块清晰呈现了精确代数不变式，而在万卡训练与高并发在线服务（如 SGLang / vLLM / FlashMLA）中还需完成三项底层融合——① <strong>MLA 吸收权重离线预折叠</strong>：Decode 路径中的 <code>q_abs</code> 在推理部署前可把 <code>W^{UK}</code> 直接预乘到 <code>W^{UQ}</code> 中、把 <code>W^{UV}</code> 与 <code>W^O</code> 折叠融合，再把吸收后的 <code>512+64</code> 维内积交由 Hopper/Blackwell 专用 <strong>FlashMLA</strong> 分页汇编核执行，免去 Python 层中间张量落地；② <strong>KDA / GDN 分块 WY 的 Triton 核融合</strong>：训练期把 <code>C = 64</code> 块内 <code>T = (I + strictLower(…))⁻¹</code> 求逆与状态推进全融合进单次 SRAM 扫描内核（如 <code>flash-linear-attention</code>），使 <code>75%</code> 线性层的训练 MFU 逼近甚至超过 FlashAttention-3；③ <strong>因果 MTP 零拷贝草稿验证</strong>：推理期把主干最后隐藏态 <code>h_t^(0)</code> 与采样出的词元无缝喂给 <code>CausalMTPModule</code> 生成 <code>k</code> 步草稿词元，再复用主干 PagedAttention KV 页一次性并行校验，几乎零额外显存即可换回 <code>1.5×–2.0×</code> 端到端解码吞吐提升。</p>',
+
+    '<h2 id="b1-evolution">七、架构选型矩阵、值班排障 Runbook 与高频陷阱</h2>',
+    '<p>没有一种架构在所有约束下通吃——架构选型本质上是在<strong>显存预算、上下文跨度、长程精确召回要求、推理内核成熟度与前缀缓存（Prefix Cache）复用</strong>五维空间里寻找帕累托最优：</p>',
 
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
@@ -370,74 +757,67 @@
     '        <th scope="col">架构路线</th>',
     '        <th scope="col">KV / 状态复杂度</th>',
     '        <th scope="col">Prefill 复杂度</th>',
-    '        <th scope="col">精确长程召回</th>',
-    '        <th scope="col">内核与推理生态</th>',
-    '        <th scope="col">最佳适用场景</th>',
+    '        <th scope="col">前缀缓存友好度</th>',
+    '        <th scope="col">核心内核依赖</th>',
+    '        <th scope="col">最佳生产落点</th>',
     '      </tr>',
     '    </thead>',
     '    <tbody>',
-    '      <tr>',
-    '        <td><strong>GQA (8:1 / 16:1)</strong></td>',
-    '        <td><code>O(S)</code> · 中等 (250–328 KB/tok)</td>',
-    '        <td><code>O(S²)</code></td>',
-    '        <td>高（全连接）</td>',
-    '        <td>最成熟（FA-3/4 原生）</td>',
-    '        <td>中小参数稠密模型、≤64K 通用场景</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>DeepSeek MLA (FP8)</strong></td>',
-    '        <td><code>O(S)</code> · 极小 (40.0 KB/tok)</td>',
-    '        <td><code>O(S²)</code></td>',
-    '        <td>极高（128 头等效）</td>',
-    '        <td>成熟（FlashMLA / TileLang）</td>',
-    '        <td>高并发长上下文 API（32K–128K）、前缀缓存密集</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>原生稀疏 (NSA / MoBA / DSA)</strong></td>',
-    '        <td><code>O(S)</code> 存储 / <code>O(k)</code> 读取</td>',
-    '        <td>亚二次 <code>O(S·k)</code></td>',
-    '        <td>高（端到端训练对齐）</td>',
-    '        <td>需专用稀疏块/索引器内核</td>',
-    '        <td>超长文档分析（128K–1M）、降 Prefill 与 Decode 双成本</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>3:1 混合 (GDN + GQA)</strong></td>',
-    '        <td>75% <code>O(1)</code> + 25% <code>O(S)</code></td>',
-    '        <td>75% <code>O(S)</code> + 25% <code>O(S²)</code></td>',
-    '        <td>高（25% 全层兜底）</td>',
-    '        <td>需分块 WY 递推 + 状态分页</td>',
-    '        <td>超长 Agent 轨迹（256K+）、极低显存大 Batch 服务</td>',
-    '      </tr>',
+    '      <tr><td><strong>GQA (8:1) + YaRN</strong></td><td><code>O(S)</code> · 中 (250–328 KB/tok)</td><td><code>O(S²)</code></td><td>极高（逐页复用）</td><td>FA-3/4 原生零改</td><td>≤64K 通用稠密基座与端侧生态</td></tr>',
+    '      <tr><td><strong>DeepSeek MLA (FP8)</strong></td><td><code>O(S)</code> · 极低 (40.0 KB/tok)</td><td><code>O(S²)</code></td><td>极高（压缩态直接缓存）</td><td>FlashMLA / DeepGEMM</td><td>32K–128K 高并发 API 与 Agent 前缀命中</td></tr>',
+    '      <tr><td><strong>原生稀疏 (NSA / DSA)</strong></td><td><code>O(S)</code> 存 / <code>O(k)</code> 读</td><td>亚二次 <code>O(S·k)</code></td><td>高（索引态可缓存）</td><td>Lightning Indexer + 稀疏 MLA</td><td>128K–1M 长文档/代码库精确召回降本</td></tr>',
+    '      <tr><td><strong>混合线性 (3:1 GDN / KDA)</strong></td><td>75% <code>O(1)</code> + 25% <code>O(S)</code></td><td>75% <code>O(S)</code> + 25% <code>O(S²)</code></td><td>中（需显式状态快照）</td><td>分块 WY + 状态分页</td><td>256K–4M 超长 Agent 轨迹与超大并发 Batch</td></tr>',
+    '      <tr><td><strong>5:1 SWA + iRoPE/p-RoPE</strong></td><td>83% <code>O(W)</code> + 17% <code>O(S)</code></td><td>83% <code>O(S·W)</code> + 17% <code>O(S²)</code></td><td>高（全局层分页+局部环）</td><td>滑动窗口 FlashAttention</td><td>端侧多模态与 1M–10M 极限上下文窗口</td></tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
 
-    '<h2 id="b1-pitfalls">五、谬误与陷阱（Fallacies &amp; Pitfalls）</h2>',
+    '<h3 id="b1-runbook">1. 架构线上退化与故障排障 Runbook</h3>',
+    '<div class="runbook-box">',
+    '  <p class="runbook-title">ON-CALL RUNBOOK · 现代架构推理与预训练异常分诊矩阵</p>',
+    '  <div class="data-table-wrap">',
+    '    <table class="data-table runbook-table">',
+    '      <thead>',
+    '        <tr><th scope="col">线上异常指纹</th><th scope="col">首步诊断指标与命令</th><th scope="col">根因定位与止血方案</th></tr>',
+    '      </thead>',
+    '      <tbody>',
+    '        <tr><td><strong>MLA 长提示词 TTFT 暴涨 2–3×</strong></td><td>Profiling 检查 Prefill 核是否走吸收矩阵乘（内维 <code>512</code> vs <code>128</code>）</td><td>Prefill 阶段误开 Decode 权重吸收触发 <code>4.00×</code> NoPE / <code>3.40×</code> 总核 FLOP 膨胀；立即在引擎中按 <code>T_q</code> 阈值拆分为 Prefill 解压核 + Decode 吸收核</td></tr>',
+    '        <tr><td><strong>MoE 训练吞吐抖动或部分卡 OOM</strong></td><td>拉取各层 <code>max_tokens_per_expert / avg</code> 与动态偏置 <code>b_i</code> 分布</td><td>热点专家拥塞或仍在用固定 <code>CF</code> 导致静默丢 Token / 缓冲溢出；切换 MegaBlocks Dropless Grouped GEMM 并检查 Aux-Loss-Free <code>γ</code> 步长是否过小或过早归零</td></tr>',
+    '        <tr><td><strong>混合线性模型多轮前缀缓存失效</strong></td><td>监控 SGLang / vLLM RadixCache 命中率与 GDN/KDA 循环状态重算耗时</td><td>线性层循环态 <code>S_t</code> 具有强路径依赖，无法像 KV Cache 那样任意截断拼接；需在系统提示词与轮次边界显式固化状态快照（State Checkpointing）</td></tr>',
+    '        <tr><td><strong>YaRN 扩窗至 128K 后困惑度劣化</strong></td><td>对比短文与 64K–128K NIAH 召回，核对 <code>attention_scale</code> 与 <code>mscale</code></td><td>推理框架遗漏温度修正 <code>sqrt(1/t) = 0.1 ln(s) + 1</code>（<code>s=32</code> 应乘 <code>1.3466</code>，Logit 放大 <code>1.8133×</code>）；补齐温度缩放并校验 <code>α=1, β=32</code> 分带边界</td></tr>',
+    '        <tr><td><strong>MoE 离线评估优秀但在线推理崩盘</strong></td><td>对比 Batch=32 离线推理与 Batch=1 逐 Token 自回归输出分布差异</td><td>误用 Expert-Choice 路由导致训练期跨位置因果泄露，在线单步 Decode 无法看到未来 Token；彻底切换为 Dropless Token-Choice 路由重训</td></tr>',
+    '      </tbody>',
+    '    </table>',
+    '  </div>',
+    '</div>',
+
+    '<h2 id="b1-pitfalls">八、谬误与陷阱（Fallacies &amp; Pitfalls）</h2>',
     '<div class="pitfall-box">',
-    '  <p class="callout-title">架构设计与 KV 估算中最容易踩中的 4 个陷阱</p>',
+    '  <p class="callout-title">架构设计与 KV 精算中最容易踩中的 5 个认知陷阱</p>',
     '  <ul>',
-    '    <li><strong>谬误 1：“MLA 开启 FP8 KV 后，显存就是 BF16 的一半（1,152 / 2 = 576 B/层）。”</strong><br>真相与实测：如果把 64 维解耦 RoPE 键也强行压成 FP8，长上下文旋转相位误差会直接拉崩困惑度。DeepSeek 生产 <strong>FlashMLA FP8</strong> 仅将 512 维潜变量压成 FP8（<code>512 B</code>），64 维 RoPE 键保留 BF16（<code>128 B</code>），再加 4 个 FP32 缩放因子（<code>16 B</code>），实测精确开销是 <strong><code>656 B/层</code></strong>（<code>40,016 B/tok</code>），比天真减半高出 <code>13.9%</code>。</li>',
-    '    <li><strong>谬误 2：“既然 MLA 权重吸收省带宽，那 Prefill 和 Decode 都用吸收模式最简单。”</strong><br>真相与实测：权重吸收把注意力打分内维从 <code>d_h^C = 128</code> 变成了 <code>d_c = 512</code>。在带宽受限的 Decode 阶段（算术强度极低），多出 4× FLOPs 完全被 HBM 等待时间掩盖；但在算力受限的长 Prefill 阶段，吸收模式会把注意力算力成本直接放大 <strong>4×</strong>，导致 TTFT 剧烈劣化。生产引擎必须区分 Prefill 解压与 Decode 吸收两条代码路径。</li>',
-    '    <li><strong>谬误 3：“把无辅助损失 MoE 的偏置 b_i 直接加到门控权重里也无妨，反正很小。”</strong><br>真相与实测：一旦 <code>b_i</code> 进入前向加权系数，专家输出幅值就会被负载波动人为放大或缩小，等价于向隐藏表示注入非平稳噪声。DeepSeek-V3 明确要求 <code>s_(i,t) + b_i</code> <strong>只做 Top-K 索引选择</strong>，真正参与加权求和的依然是纯原始 <code>s_(i,t)</code> 的归一化权重。</li>',
-    '    <li><strong>谬误 4：“纯线性注意力（100% GDN/Mamba-2）的困惑度已经追平 Transformer，可以彻底淘汰全注意力。”</strong><br>真相与实测：固定大小状态矩阵 <code>S_t ∈ R^(d_k × d_v)</code> 存在香农信息容量上界。一旦任务要求在 100K 上下文中精确拷贝任意多跳键值对（Associative Recall / Phonebook Lookup），纯线性模型的准确率会断崖下跌。这正是 Nemotron-H 保留 ~8% 全注意力层、Qwen3-Next 坚持 3:1（25% 全 GQA）混合比例的物理根因。</li>',
+    '    <li><strong>谬误 1：“MLA 开启 FP8 KV 缓存后，字节数就是 BF16 的一半（1,152 / 2 = 576 B/层）。”</strong><br>精确反驳：64 维解耦 RoPE 键 <code>k_s^R</code> 承载高频相位旋转信息，强压成 FP8 会立刻拉崩长文召回。DeepSeek 生产 <strong>FlashMLA FP8</strong> 仅量化 512 维潜变量（<code>512 B</code>），<code>k_s^R</code> 保留 BF16（<code>128 B</code>），再加 4 个按 128 维分块的 FP32 缩放因子（<code>16 B</code>），精确体积是 <strong><code>656 B/层</code>（<code>40,016 B/tok</code>，128K 为 <code>5.24 GB</code>）</strong>，比天真减半高出 <code>13.9%</code>。</li>',
+    '    <li><strong>谬误 2：“既然权重吸收能把 Decode 显存读量砍掉 56.9×，那 Prefill 和训练期全开吸收肯定更快。”</strong><br>精确反驳：Decode 阶段 Query 数为 <code>1</code>、处于极端带宽受限区（AI <code>1.00 → 424.59 FLOPs/B</code>）；Prefill 阶段处于算力受限区，吸收会把 NoPE <code>Q^C(K^C)ᵀ</code> 与 <code>PV</code> 的内积维从 <code>128</code> 膨胀 <strong><code>4.00×</code></strong> 至 <code>512</code>（含 RoPE 总核心 <strong><code>3.40×</code></strong>），在 <code>32K</code> 下单层总算力从 <code>56.24 T</code> 暴涨至 <code>161.80 TFLOPs</code>（慢 <strong><code>2.88×</code></strong>）。</li>',
+    '    <li><strong>谬误 3：“MoE 开大固定 Capacity Factor（如 CF = 1.5）就能彻底避免 Token 丢弃且成本不高。”</strong><br>精确反驳：在 <code>E = 64, k = 8</code> 且存在温和 Zipf 倾斜（<code>α_z = 0.6</code>）时，即使拉高到 <code>CF = 1.50</code> 依然会静默丢弃 <strong><code>16.13%</code></strong> 的热点专家 Token，同时白白浪费 <strong><code>44.09%</code></strong> 的 Tensor Core 填充算力！只有 MegaBlocks Dropless Grouped GEMM 才能做到 <code>0.00%</code> 丢弃且浪费 <code>&lt; 1%–3%</code>。</li>',
+    '    <li><strong>谬误 4：“无辅助损失 MoE 里的动态偏置 <code>b_i</code> 加进门控分数里一起归一化也没关系。”</strong><br>精确反驳：一旦把 <code>b_i</code> 混进门控加权 <code>g_(i,t)</code>，欠载专家会被人为塞入极大正偏置，导致本来不相关的专家输出被错误放大，等价于破坏语言模型表征精度。<code>b_i</code> 必须严格锁死在 Top-K 离散选人步骤内，融合加权只能用原始亲和度 <code>s_(i,t)</code>。</li>',
+    '    <li><strong>谬误 5：“纯线性注意力（100% Mamba-2 或 GDN）已经完全可以取代全部 Softmax 注意力层。”</strong><br>精确反驳：定长状态矩阵 <code>S_t ∈ R^(d_k × d_v)</code> 受信息论容量上界限制，在精确多键检索、超长字符串原样复制与上下文学习任务上存在不可逾越的硬缺口。Qwen3-Next（<code>3:1</code>）、Kimi Linear（<code>3:1</code>）、MiniMax-01（<code>7:1</code>）与 Nemotron-H（约 <code>8%</code> 全层）共同证明：保留 <code>8%–25%</code> 的全注意力/MLA 层作为全局检索锚点，才是兼得 <code>O(1)</code> 速度与无损精度的工业正解。</li>',
     '  </ul>',
     '</div>',
 
-    '<h2 id="b1-wrapup">六、本章速查、小结、思考题与参考文献</h2>',
+    '<h2 id="b1-wrapup">九、本章速查、小结、思考题与参考文献</h2>',
     '<div class="cheatsheet-box">',
-    '  <h3 id="b1-cheatsheet">1. 本章核心参数与公式速查表</h3>',
+    '  <h3 id="b1-cheatsheet">1. 现代大模型架构核心公式与维度速查表</h3>',
     '  <div class="data-table-wrap">',
     '    <table class="cheatsheet-table">',
     '      <thead>',
-    '        <tr><th scope="col">机制</th><th scope="col">核心公式 / 关键配置</th><th scope="col">解决的物理约束</th></tr>',
+    '        <tr><th scope="col">核心模块</th><th scope="col">关键方程 / 维度规格</th><th scope="col">黄金数值与工程要点</th></tr>',
     '      </thead>',
     '      <tbody>',
-    '        <tr><td><strong>Zero-Centered RMSNorm</strong></td><td><code>(x / RMS(x)) ⊙ (1 + g)</code>，<code>g</code> 零初始化</td><td>防止 Weight Decay 与深层 Norm 权重漂移</td></tr>',
-    '        <tr><td><strong>SwiGLU 维度守恒</strong></td><td><code>3 d · d_ff = 8 d² ⇒ d_ff = (8/3) d</code></td><td>引入非线性门控同时保持与 4d FFN 参数齐平</td></tr>',
-    '        <tr><td><strong>YaRN 温度缩放</strong></td><td><code>sqrt(1/t) = 0.1 ln(s) + 1</code> + 分频斜坡 <code>γ(r_i)</code></td><td>保留高频局部精度同时平滑外推低频长距</td></tr>',
-    '        <tr><td><strong>DeepSeek MLA</strong></td><td><code>d_c=512, d_h^R=64</code>；FP8 <code>656 B/层 = 40,016 B/tok</code></td><td>Decode HBM 带宽墙与高并发 KV 容量墙</td></tr>',
-    '        <tr><td><strong>Gated DeltaNet</strong></td><td><code>S_t = α_t(I - β_t k_t k_tᵀ)S_(t-1) + β_t k_t v_tᵀ</code></td><td><code>O(1)</code> 恒定状态 + 选择性记忆覆写</td></tr>',
-    '        <tr><td><strong>无辅助损失 MoE</strong></td><td><code>TopK(s + b)</code> 选人，<code>Norm(s)</code> 加权，<code>b ← b ∓ γ</code></td><td>零 Token 丢弃负载均衡且不污染 LM 梯度</td></tr>',
+    '        <tr><td><strong>块微创新</strong></td><td><code>(1+g)</code> Zero-Centered RMSNorm · <code>d_ff=(8/3)d</code> · <code>v^(l)+v^(1)</code></td><td>Llama-2 7B <code>11,008</code>；DS-V3 <code>18,432 = 9×2,048</code>；ResFormer 省 <code>16.11%</code> 参数</td></tr>',
+    '        <tr><td><strong>位置编码</strong></td><td>YaRN <code>γ(r_i)</code> + <code>√(1/t)=0.1ln(s)+1</code> · 5:1 SWA · iRoPE</td><td><code>d_h=128</code> 分带 <code>21/25/18</code>；<code>s=32</code> 温度 <code>1.3466</code>；Gemma-3 27B 128K <code>-83.22%</code></td></tr>',
+    '        <tr><td><strong>DeepSeek MLA</strong></td><td><code>d_c=512, d_h^R=64, d_c\'=1536, d_h^C=128</code></td><td>BF16 <code>70,272 B/tok</code> (<code>9.21 GB</code>)；FP8 <code>656 B/层</code> (<code>5.24 GB</code>)；Prefill 吸收慢 <code>3.40×/4.00×</code></td></tr>',
+    '        <tr><td><strong>原生稀疏</strong></td><td>NSA 三分支+GQA 组共享 · MoBA · DSA <code>index_topk=2048</code></td><td>FP8 Hadamard Lightning Indexer 将长文推理成本再压 <code>50%+</code></td></tr>',
+    '        <tr><td><strong>混合线性</strong></td><td>GDN / KDA <code>(I-βkkᵀ)F_t S + βkvᵀ</code> + 分块 WY</td><td>Qwen3-Next 128K <code>3.26 GB</code>；Kimi Linear <code>-75%</code> KV、1M TPOT <code>1.84 ms (6.3×)</code></td></tr>',
+    '        <tr><td><strong>MoE + MTP</strong></td><td>Aux-Loss-Free <code>b_i ± γ</code> · MegaBlocks · 因果顺序 MTP</td><td><code>0.00%</code> 丢弃、<code>0.0</code> LM 梯度干扰；MTP 推理直接复用为原生投机草稿头</td></tr>',
     '      </tbody>',
     '    </table>',
     '  </div>',
@@ -446,475 +826,877 @@
     '<div class="chapter-summary">',
     '  <h3 id="b1-summary">2. 本章小结</h3>',
     '  <ul>',
-    '    <li>现代 Transformer 块（Zero-Centered RMSNorm、SwiGLU、QK-Norm、ABF+YaRN）为十万亿 Token 级稳定训练与 256K+ 长上下文外推打下了数值基石。</li>',
-    '    <li>DeepSeek MLA 借助低秩潜变量压缩、解耦共享 RoPE 与解码期权重吸收，把 128K 上下文 KV 压至 <code>5.24 GB</code>（FlashMLA FP8），在不牺牲表达力的前提下打穿了 Decode 访存墙。</li>',
-    '    <li>面对更极端的超长上下文与高并发 Agent 负载，原生可训练稀疏（NSA/MoBA/DSA）与 3:1 混合线性注意力（Gated DeltaNet + Full GQA）提供了亚二次与常量 <code>O(1)</code> 状态新解。</li>',
-    '    <li>细粒度 + 共享专家 MoE 配合无辅助损失动态偏置路由，把万亿级参数容量转化为每 Token 仅 3B–37B 的低激活算力开销，但同时也将跨卡 All-to-All 通信难题交给了下一章 <a href="#b2">B2 5D 分布式并行</a>。</li>',
+    '    <li>现代架构的每一次演进都能直接回溯到物理瓶颈：Zero-Centered RMSNorm、QK-Norm、ResFormer 与 Soft-Capping 守住深层稳态；YaRN、iRoPE 与 5:1 SWA/p-RoPE 突破位置外推与窗口容量墙。</li>',
+    '    <li>DeepSeek MLA 通过低秩联合潜空间与解耦共享 RoPE 打破 MHA/GQA 表达力折衷，但必须按屋顶线分区在 Prefill 显式解压（规避 <code>4.00×</code> NoPE FLOP 陷阱）而在 Decode 开启权重吸收（压榨 <code>56.89×–99.90×</code> HBM 访存压缩）。</li>',
+    '    <li>面向 <code>256K–1M+</code> 超长上下文，原生可训练稀疏（NSA / MoBA / DeepSeek-V3.2 DSA）与 3:1/7:1 混合线性（Qwen3-Next GDN / Kimi Linear KDA / MiniMax-01）正与 MLA 正交叠加。</li>',
+    '    <li>细粒度共享 MoE、MegaBlocks Dropless Grouped GEMM、无辅助损失动态偏置与因果顺序 MTP 共同构成了万亿级稀疏基座的标准骨架；下一章 <a class="cross-link" href="#b2">↗ B2 5D 分布式并行与显存精确建模</a> 将揭示如何把这套架构塞进万卡集群高效训练。</li>',
     '  </ul>',
     '</div>',
 
     '<h3 id="b1-questions">3. 思考题</h3>',
     '<div class="thought-questions">',
     '  <ol>',
-    '    <li>',
-    '      <p><span class="badge-diff">★☆☆</span> <strong>如果把 DeepSeek-V3 的 MLA 潜变量维度从 <code>d_c = 512</code> 提高到 <code>1024</code>（保持 <code>d_h^R = 64</code>、<code>L = 61</code>、FlashMLA FP8 每 128 维 1 个 FP32 scale），单 Token KV 字节数和 128K 上下文 KV 体积分别会变成多少？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>每层 FP8 潜变量占 <code>1024 B</code>，64 维 BF16 RoPE 键占 <code>128 B</code>，<code>1024 / 128 = 8</code> 个 FP32 缩放因子占 <code>32 B</code>，合计 <code>1,184 B/层</code>。跨 61 层为 <code>61 × 1,184 = 72,224 B/tok</code>；在 <code>128K = 131,072</code> tokens 下体积为 <code>72,224 × 131,072 ≈ 9.47 GB</code>（<code>8.82 GiB</code>），恰好略高于原 BF16 MLA（<code>9.21 GB</code>），说明潜变量维度与量化收益必须联合权衡。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★☆</span> 假如某团队把 DeepSeek-V3 的解耦 RoPE 维度 <code>d_h^R</code> 从 <code>64</code> 翻倍至 <code>128</code>，但保持 <code>d_c = 512</code> 和 <code>L = 61</code> 不变，单 Token 的 BF16 MLA 与 FlashMLA FP8 KV 字节数分别会变成多少？在 <code>128K (131,072)</code> 上下文下总体积各增加多少 GB？',
+    '      <details><summary>展开参考解答</summary><p>BF16 每层变为 <code>(512 + 128) × 2 = 1,280 B</code>，跨 61 层为 <code>78,080 B/tok</code>，128K 总体积为 <code>10.23 GB (9.53 GiB)</code>，比原 <code>9.21 GB</code> 增加 <code>1.02 GB (+11.1%)</code>。FlashMLA FP8 中 <code>k^R</code> 仍须保留 BF16（<code>128 × 2 = 256 B</code>），故每层变为 <code>512 + 256 + 16 = 784 B</code>，跨 61 层为 <code>47,824 B/tok</code>，128K 总体积增至 <code>6.27 GB (5.84 GiB)</code>，增加 <code>1.02 GB (+19.5%)</code>。这直观说明了为何生产模型把共享 RoPE 键严格压缩在 <code>64</code> 维。</p></details>',
     '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★☆</span> <strong>为什么 NSA 的细粒度 Top-k 块选择分支要求“同一 GQA 组内的所有 Query 头共享选中的 KV 块”，而不是每个 Query 头独立选自己的 Top-k 块？请从 GPU 数据搬移与 Tensor Core 算术强度角度回答。</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>解码时从 HBM 加载一个 KV 块后，若同一 GQA 组的 <code>g</code> 个 Query 头共享该块，就能在片上 SRAM 内连续做 <code>g</code> 次矩阵乘复用，算术强度放大 <code>g×</code> 从而接近 Tensor Core 效率；若每个 Query 头各自挑选不同块，片上复用度退化为 1，HBM 随机读取量瞬间扩大近 <code>g×</code>，稀疏率再高也换不来真实加速。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★★</span> 已知某 128 头 MLA 模型 <code>d_h^C = 128, d_h^V = 128, d_h^R = 64, d_c = 512</code>。为什么在 <code>S = 32,768</code> 的 Prefill 阶段，开启权重吸收会导致总注意力核心算力膨胀精确 <code>3.40×</code>，而在 <code>B = 1</code> 的 Decode 阶段却几乎只算一次 <code>512</code> 维向量内积就换来 <code>56.89×</code> HBM 访存下降？',
+    '      <details><summary>展开参考解答</summary><p>Prefill 阶段 Query 与 Key 长度同为 <code>S</code>，核心点积与值加权 FLOPs 正比于 <code>S² · (d_q_nope + d_rope + d_v)</code>；吸收将 <code>d_q_nope</code> 和 <code>d_v</code> 双双从 <code>128</code> 拉升到 <code>512</code>，使该和从 <code>320</code> 暴涨至 <code>1,088</code>（精确 <code>3.40×</code>，NoPE 单项 <code>4.00×</code>），此时 GPU 处于 Compute-Bound，耗时直接同比例恶化。相反，Decode 阶段每步只算 <code>1</code> 个 Query，瓶颈 100% 在读取历史 KV 的 HBM 带宽上；吸收避免了解压 128 头 <code>K, V</code>（<code>65,536 B/层</code>），仅从 HBM 读 <code>1,152 B/层</code> 的共享潜向量，且 128 个 Query 头在 SRAM 里复用同一份 <code>c^{KV}</code>，算术强度从 <code>1.00</code> 飙升至 <code>241.78 FLOPs/B</code>（FP8 下达 <code>424.59</code>），因此端到端速度暴涨。</p></details>',
     '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★★</span> <strong>在 Qwen3-Next 3:1 混合架构中，如果将多轮 Agent 会话接入 SGLang RadixAttention 前缀缓存，线性层（Gated DeltaNet）的循环状态 <code>S_t</code> 与全注意力层的 KV Cache 在前缀复用和分支回滚（Copy-on-Write）上有什么本质差异？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>全注意力 KV Cache 是按 Token 线性追加的（<code>Append-Only</code>），任意前缀截断只需丢弃尾部物理块即可零成本回滚；而 GDN 的状态矩阵 <code>S_t</code> 是对历史所有 Token 的原地覆盖压缩（<code>In-Place Update</code>），不能直接“减掉”最后一个 Token 还原 <code>S_(t-1)</code>！因此混合架构要实现高效前缀复用，必须在 Radix 树节点（如轮次边界或固定 Checkpoint 步长）显式快照保存循环状态 <code>S_t</code>。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★☆</span> 在 Gated DeltaNet / Kimi Linear KDA 的递推公式 <code>S_t = (I - β_t k_t k_tᵀ) F_t S_(t-1) + β_t k_t v_tᵀ</code> 中，为什么工程上必须对键向量施加 L2 归一化 <code>‖k_t‖_2 = 1</code> 并约束 <code>β_t ∈ (0, 1)</code>？如果去掉 L2 归一化，长序列递推会发生什么数值灾难？',
+    '      <details><summary>展开参考解答</summary><p>广义 Householder 矩阵 <code>H_t = I - β_t k_t k_tᵀ</code> 的特征值分别为 <code>1</code>（与 <code>k_t</code> 正交的 <code>d-1</code> 个方向）和 <code>1 - β_t ‖k_t‖_2²</code>（沿 <code>k_t</code> 方向）。当 <code>‖k_t‖_2 = 1</code> 且 <code>β_t ∈ (0, 2)</code>（实践取 <code>(0, 1)</code> 或 <code>(0, 2)</code>）时，该特征值严格落在 <code>(-1, 1)</code> 内，叠加 <code>F_t ≤ I</code> 可确保状态转移谱范数 <code>≤ 1</code>，任意长度序列递推绝不爆炸。一旦去掉 L2 归一化，只要个别 Token 出现离群 <code>‖k_t‖_2 &gt; √(2/β_t)</code>，特征值绝对值就会突破 <code>1</code>，在数千步递归乘积后迅速指数溢出至 <code>NaN/Inf</code>。</p></details>',
+    '    </li>',
+    '    <li><span class="badge-diff">★★☆</span> 为什么 NSA 强制同一个 GQA 组内的所有 Query 头共享同一批 Top-k 历史 KV 块，而不是允许每个头自由挑选各自最相关的块？请从 GPU 访存粒度与 Tensor Core 算术强度定量解释。',
+    '      <details><summary>展开参考解答</summary><p>GPU Tensor Core（如 Hopper WGMMA）单条矩阵乘指令要求 M 维（Query 头或 Token 维）至少凑齐 <code>16–64</code> 行才能吃满乘加阵列；同时 HBM 每次突发读取一个 KV 块（如 64 Token × 128 维）具有固定访存代价。若组内 16 个 Query 头各自选中完全不同的 KV 块，HBM 总读量立刻放大 16 倍且每个块仅服务 1 行 Query，算术强度暴跌 16 倍彻底退化为带宽空转；强制 GQA 组内共享选中块后，一次 HBM 加载同时喂饱整组 16 个头，把算术强度抬回 Tensor Core 高效区。</p></details>',
     '    </li>',
     '  </ol>',
     '</div>',
 
     '<h3 id="b1-refs">4. 参考文献</h3>',
     '<ol class="ref-list">',
-    '  <li><strong>方法论参考（李博杰）</strong>：《深入理解 AI Infra：量化分析与系统设计》（Apache-2.0，2026），<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a>（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
-    '  <li><strong>RoPE &amp; YaRN</strong>: Jianlin Su et al. <em>RoFormer</em> (<a href="https://arxiv.org/abs/2104.09864" target="_blank" rel="noopener noreferrer">arXiv:2104.09864</a>); Bowen Peng et al. <em>YaRN</em> (ICLR 2024, <a href="https://arxiv.org/abs/2309.00071" target="_blank" rel="noopener noreferrer">arXiv:2309.00071</a>).</li>',
-    '  <li><strong>DeepSeek-V2 / V3 &amp; FlashMLA</strong>: DeepSeek-V2 (<a href="https://arxiv.org/abs/2405.04434" target="_blank" rel="noopener noreferrer">arXiv:2405.04434</a>), DeepSeek-V3 (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>), FlashMLA (<a href="https://github.com/deepseek-ai/FlashMLA" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/FlashMLA</a>).</li>',
-    '  <li><strong>原生稀疏注意力</strong>: Jingyang Yuan et al. <em>NSA</em> (ACL 2025 Best Paper, <a href="https://arxiv.org/abs/2502.11089" target="_blank" rel="noopener noreferrer">arXiv:2502.11089</a>); Enzhe Lu et al. <em>MoBA</em> (<a href="https://arxiv.org/abs/2502.13189" target="_blank" rel="noopener noreferrer">arXiv:2502.13189</a>); DeepSeek-V3.2 <em>DSA</em> (<a href="https://arxiv.org/abs/2512.02556" target="_blank" rel="noopener noreferrer">arXiv:2512.02556</a>).</li>',
-    '  <li><strong>线性与混合注意力</strong>: Tri Dao &amp; Albert Gu <em>Mamba-2</em> (<a href="https://arxiv.org/abs/2405.21060" target="_blank" rel="noopener noreferrer">arXiv:2405.21060</a>); NVIDIA <em>Nemotron-H</em> (<a href="https://arxiv.org/abs/2504.03624" target="_blank" rel="noopener noreferrer">arXiv:2504.03624</a>); Songlin Yang et al. <em>Gated DeltaNet</em> (ICLR 2025, <a href="https://arxiv.org/abs/2412.06464" target="_blank" rel="noopener noreferrer">arXiv:2412.06464</a>); Qwen Team <em>Qwen3-Next 80B-A3B</em> (2025-09, <a href="https://qwen.ai/blog?id=qwen3-next" target="_blank" rel="noopener noreferrer">Qwen3-Next Blog</a>) 与后续架构演进论文 <em>On the Design of Qwen3.8-Next Architecture</em> (2026-08, <a href="https://arxiv.org/abs/2608.30320" target="_blank" rel="noopener noreferrer">arXiv:2608.30320</a>).</li>',
+    '  <li><span class="ref-venue">Apache-2.0 · 2026</span><strong>李博杰 (Bojie Li)</strong>：《深入理解 AI Infra：量化分析与系统设计》（数据搬移五问与硬件—架构协同方法论），<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a> · <a href="https://bojieli.github.io/ai-infra-book/" target="_blank" rel="noopener noreferrer">在线版</a>（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
+    '  <li><span class="ref-venue">arXiv 2021 / ICLR 2024 / 2025</span><strong>RoPE, YaRN &amp; RoPE-to-NoPE</strong>: Jianlin Su et al. <em>RoFormer</em> (<a href="https://arxiv.org/abs/2104.09864" target="_blank" rel="noopener noreferrer">arXiv:2104.09864</a>); Bowen Peng et al. <em>YaRN</em> (<a href="https://arxiv.org/abs/2309.00071" target="_blank" rel="noopener noreferrer">arXiv:2309.00071</a>); <em>RoPE-to-NoPE</em> (<a href="https://arxiv.org/abs/2501.18795" target="_blank" rel="noopener noreferrer">arXiv:2501.18795</a>).</li>',
+    '  <li><span class="ref-venue">ACL 2025</span><strong>Value Residual Learning (ResFormer)</strong>: Zhanchao Zhou et al. <em>Value Residual Learning For Alleviating Attention Concentration In Transformers</em>. <a href="https://arxiv.org/abs/2410.17897" target="_blank" rel="noopener noreferrer">arXiv:2410.17897</a></li>',
+    '  <li><span class="ref-venue">Google 2025–2026</span><strong>Gemma 3 &amp; Gemma 4</strong>: 5:1 Local SWA, QK-Norm, Soft-Capping &amp; p-RoPE — Gemma 3 (<a href="https://arxiv.org/abs/2503.19786" target="_blank" rel="noopener noreferrer">arXiv:2503.19786</a>) · Gemma 4 (<a href="https://arxiv.org/abs/2607.02770" target="_blank" rel="noopener noreferrer">arXiv:2607.02770</a>).</li>',
+    '  <li><span class="ref-venue">Meta Apr 2025</span><strong>Llama 4 (iRoPE &amp; MoE)</strong>: Meta AI. <em>The Llama 4 herd: Interleaved RoPE/NoPE for 10M Context</em>. <a href="https://ai.meta.com/blog/llama-4-multimodal-intelligence/" target="_blank" rel="noopener noreferrer">ai.meta.com/blog/llama-4-multimodal-intelligence</a></li>',
+    '  <li><span class="ref-venue">DeepSeek 2024</span><strong>DeepSeek-V2 (MLA &amp; DeepSeekMoE)</strong>: DeepSeek-AI. <em>DeepSeek-V2: A Strong, Economical, and Efficient Mixture-of-Experts Language Model</em>. <a href="https://arxiv.org/abs/2405.04434" target="_blank" rel="noopener noreferrer">arXiv:2405.04434</a></li>',
+    '  <li><span class="ref-venue">DeepSeek 2024–2025</span><strong>DeepSeek-V3 &amp; FlashMLA</strong>: DeepSeek-AI. <em>DeepSeek-V3 Technical Report</em> (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>) · <em>FlashMLA Kernel</em> (<a href="https://github.com/deepseek-ai/FlashMLA" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/FlashMLA</a>).</li>',
+    '  <li><span class="ref-venue">DeepSeek Dec 2025</span><strong>DeepSeek-V3.2 (DSA)</strong>: DeepSeek-AI. <em>DeepSeek Sparse Attention with FP8 Hadamard Lightning Indexer</em>. <a href="https://arxiv.org/abs/2512.02556" target="_blank" rel="noopener noreferrer">arXiv:2512.02556</a></li>',
+    '  <li><span class="ref-venue">ACL 2025 Best Paper</span><strong>NSA &amp; MoBA</strong>: Jingyang Yuan et al. <em>Native Sparse Attention</em> (<a href="https://arxiv.org/abs/2502.11089" target="_blank" rel="noopener noreferrer">arXiv:2502.11089</a>); Enzhe Lu et al. <em>MoBA: Mixture of Block Attention</em> (<a href="https://arxiv.org/abs/2502.13189" target="_blank" rel="noopener noreferrer">arXiv:2502.13189</a>).</li>',
+    '  <li><span class="ref-venue">2024–2025</span><strong>Mamba-2 (SSD) &amp; NVIDIA Nemotron-H</strong>: Tri Dao &amp; Albert Gu (<a href="https://arxiv.org/abs/2405.21060" target="_blank" rel="noopener noreferrer">arXiv:2405.21060</a>); NVIDIA <em>Nemotron-H Hybrid Mamba-Transformer</em> (<a href="https://arxiv.org/abs/2504.03624" target="_blank" rel="noopener noreferrer">arXiv:2504.03624</a>).</li>',
+    '  <li><span class="ref-venue">ICLR 2025 / 2025–2026</span><strong>Gated DeltaNet &amp; Qwen3-Next / Qwen3.8-Next</strong>: Songlin Yang et al. (<a href="https://arxiv.org/abs/2412.06464" target="_blank" rel="noopener noreferrer">arXiv:2412.06464</a>); Qwen Team (<a href="https://qwen.ai/blog?id=qwen3-next" target="_blank" rel="noopener noreferrer">qwen.ai/blog?id=qwen3-next</a> · <a href="https://arxiv.org/abs/2608.30320" target="_blank" rel="noopener noreferrer">arXiv:2608.30320</a>).</li>',
+    '  <li><span class="ref-venue">MLSys 2023 / 2024–2025</span><strong>Kimi Linear (KDA), MiniMax-01, MegaBlocks &amp; MoE Scaling</strong>: Kimi Linear (<a href="https://arxiv.org/abs/2510.26692" target="_blank" rel="noopener noreferrer">arXiv:2510.26692</a>); MiniMax-01 (<a href="https://arxiv.org/abs/2501.08313" target="_blank" rel="noopener noreferrer">arXiv:2501.08313</a>); MegaBlocks (<a href="https://arxiv.org/abs/2211.15841" target="_blank" rel="noopener noreferrer">arXiv:2211.15841</a>); Fine-Grained MoE Scaling (<a href="https://arxiv.org/abs/2402.07871" target="_blank" rel="noopener noreferrer">arXiv:2402.07871</a>).</li>',
     '</ol>'
   ].join('\n');
 
   /* ------------------------------------------------------------------------
-     Chapter B2: 预训练数据工程、缩放定律与 5D 分布式并行
+     Chapter B2: 5D 分布式并行、激活重算与集群显存精确建模
      ------------------------------------------------------------------------ */
   var b2Html = [
     '<div class="reading-guide">',
-    '  <p class="reading-guide-title">阅读指引 · 适用读者、前置知识与学习路线</p>',
-    '  <p><strong>适用读者</strong>：训练 / 算法工程师、AI Infra / 系统工程师。建议具备反向传播计算图、集合通信原语（AllReduce / AllGather / ReduceScatter / All-to-All）以及 NVLink 与 InfiniBand 带宽差异基础（可对照 <a href="#a1">A1 硬件与互联</a>）。</p>',
+    '  <p class="reading-guide-title">阅读指引 · 本章定位、前置知识与物理拓扑主线</p>',
+    '  <p><strong>适用读者</strong>：大模型架构 / 预训练工程师、AI Infra / 分布式训练系统工程师。建议先掌握 <a class="cross-link" href="#a1">↗ A1 硬件屋顶线</a>、<a class="cross-link" href="#a5">↗ A5 集合通信与集群网络</a> 与 <a class="cross-link" href="#b1">↗ B1 现代架构矩阵维度</a>。</p>',
     '  <ul>',
-    '    <li><strong>核心主线</strong>：先算清预训练总算力预算与数据配比，再按“每卡静态显存 ≤ HBM 上限 + 通信带宽层级匹配 + 流水线气泡最小化”三大约束推导出 5D 分布式并行拓扑。</li>',
-    '    <li><strong>重点公式校验</strong>：留意本章对 <code>16Ψ</code> 字节账本、ZeRO 元素量（<code>2Ψ/3Ψ</code>）与字节量（<code>4Ψ/6Ψ</code>）区分，以及 DeepSeek-V3 DualPipe 气泡公式中 <code>B = B_input + W = 2</code> 的严格记号约定。</li>',
+    '    <li><strong>核心视角</strong>：以李博杰《深入理解 AI Infra》的“数据搬移五问”和物理带宽层级为钢尺——机内 NVLink（<code>900–1,800 GB/s</code> 双向）与跨机 InfiniBand（每卡 <code>50–100 GB/s</code> 单向）之间横亘着一个数量级的物理断层，5D 并行的全部设计归根结底就是把高频大字节通信锁在机内、把低频流水通信放到跨机。</li>',
+    '    <li><strong>与 B5 的边界分工</strong>：本章聚焦 <strong>5D 并行拓扑、精确显存账本与激活重算物理</strong>；关于 Chinchilla 过训练缩放定律、万亿级去重过滤与 WSD 退火数据管线的深度拆解已独立成篇，详见 <a class="cross-link" href="#b5">↗ B5 预训练缩放定律与数据工程</a>（本章末尾保留 <a href="#b2/data-pipeline"><code>#data-pipeline</code></a> 系统衔接节说明批大小与序列长度边界）。</li>',
     '  </ul>',
     '</div>',
 
     '<div class="problem-opener">',
-    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇工程问题</p>',
-    '  <p>你要在 <code>2,048</code> 张 H800 GPU（每机 8 卡，机内 NVLink 双向带宽 <code>400 GB/s</code>——不足 H100 <code>900 GB/s</code> 的一半，跨机 IB 带宽约 <code>50 GB/s/卡</code>）上，把一个 <code>671B</code> 总参 / <code>37B</code> 激活参数的 MoE 模型训练 <code>14.8T</code> tokens（总算力 <code>C ≈ 6 × 37B × 14.8T ≈ 3.29 × 10²⁴ FLOPs</code>）。</p>',
-    '  <p>如果照搬稠密模型经典的“<code>TP = 8</code> + 经典 1F1B 流水线 + 无约束 256 专家全集群 All-to-All”模板，仅 1F1B 气泡就会吃掉近 <code>18%</code> 的时间，再加上 <code>TP = 8</code> 每层 4 次高频集合通信与跨数十个节点的专家随机 Dispatch 拥塞，集群 MFU 会直接跌破 25%。为什么 DeepSeek-V3 敢于彻底放弃张量并行（<strong><code>TP = 1</code></strong>），改用 <strong><code>PP = 16, EP = 64（跨 8 节点）, ZeRO-1 DP</code> + DualPipe（气泡压至 <code>5.9%</code>）+ <code>M = 4</code> 节点限制路由</strong>，仅耗 <code>2.664M</code> H800 GPU-hours（含长上下文扩展与后训练全流程共 <code>2.788M</code> GPU-hours）就完成了整次预训练？</p>',
+    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇双重集群谜题</p>',
+    '  <p><strong>谜题一（静态显存仅 <code>5.24 GB</code>，为何一开训就秒爆 80 GB H100？）</strong>：你在 <code>W = 1,024</code> 张 80 GB H100 上启动 <strong>Llama-3 70B</strong>（<code>Ψ = 70.55B</code>）预训练，配置了经典的 3D 并行 <code>TP = 8, PP = 8 (1F1B), DP = 16 (ZeRO-1)</code>、序列长 <code>s = 8,192</code>、微批 <code>b = 1</code>。按 <code>16Ψ</code> 静态账本一算，每张卡的权重 + 梯度 + 优化器状态总共才区区 <strong><code>5.24 GB</code>（<code>4.88 GiB</code>）</strong>，仿佛还有 74 GB 富裕空间——可任务刚跑到第一个前向微批，Stage 0 便瞬间抛出 <code>CUDA Out of Memory</code>！用 Korthikanti 精确公式逐张量清点后才会倒吸一口冷气：在 <code>1F1B</code> 调度下，Stage 0 必须同时挂起 <code>PP = 8</code> 个在飞微批的 <code>10</code> 层完整激活，无重算时峰值激活显存高达惊人的 <strong><code>237.57 GB</code>（<code>221.25 GiB</code>）</strong>，是 80 GB 显存的 <strong><code>2.97×</code></strong>，且其中高达 <strong><code>90.40%</code></strong> 全被注意力分数与 Softmax 吞噬！</p>',
+    '  <p><strong>谜题二（为何 DeepSeek-V3 在 2,048 张 H800 上果断砍掉 TP？）</strong>：传统千亿稠密训练奉 <code>TP = 8</code> 为铁律，但 DeepSeek-V3（671B MoE）在 2,048 张 H800 上反而采用了极具颠覆性的 <strong><code>TP = 1, PP = 16, EP = 64, DP = 128</code> + DualPipe 双向流水线</strong>。为什么砍掉 TP 不仅没有爆显存，反而通过节点限制路由（<code>M = 4</code>）与双向 F&amp;B 调度把昂贵的跨机 EP All-to-All 通信几乎完全藏进了计算背后？本章将用精确到字节的显存与通信方程把 5D 并行的全部底牌一次摊开。</p>',
     '</div>',
 
-    '<h2 id="scaling-laws">一、缩放定律与现代预训练数据工程</h2>',
-    '<p>在把集群拉满之前，预训练的第一道决策题是“算力怎么花、数据怎么喂”。这一决定在 2022–2026 年间发生了根本转向。</p>',
+    '<h2 id="parallelism-5d">一、静态状态显存与 Korthikanti 激活重算精确建模</h2>',
+    '<p>分布式训练排兵布阵的第一条铁律是<strong>先算清显存账本，再决定切分维度</strong>。单卡 HBM 中驻留的张量严格分为两大阵营：与批量大小和序列长度无关的<strong>静态状态显存（模型权重、梯度、优化器状态）</strong>，以及随微批大小 <code>b</code>、序列长度 <code>s</code> 与流水线在飞微批数线性乃至二次膨胀的<strong>动态激活显存（Forward Activations）</strong>。大量团队在估算新集群配额时只算静态 <code>16Ψ</code> 而忽略动态激活与碎片余量，最终导致上线反复 OOM 或盲目打开全重算白烧三分之一算力。</p>',
 
-    '<h3 id="chinchilla-overtrain">1. Chinchilla 计算最优 vs 推理最优过训练</h3>',
-    '<p>单次密集 Transformer 训练的前向 + 反向浮点运算量约 <code>C ≈ 6 N_active D</code>（前向 <code>2 N_active</code>、反向 <code>4 N_active</code>；<strong>对于 MoE 模型，必须严格代入激活参数量 <code>N_active</code> 而非总参数量 <code>N_total</code></strong>！）。2022 年 DeepMind 的 <strong>Chinchilla 缩放定律</strong>证明：在固定训练算力 <code>C</code> 下，令训练损失最低的最优配比约为 <strong><code>D ≈ 20 N</code></strong>（每 1 个参数配 20 个训练 Token）。</p>',
-    '<p>然而，Chinchilla 只最小化了“一次性的训练 FLOPs”，完全忽略了上线后的<strong>全生命周期推理成本</strong>。一个上线后每天服务数百亿次请求的小激活参数模型，推理总算力很快就会超过预训练本身。因此 2024–2026 工业界全面转向<strong>推理最优过训练（Inference-Optimal Over-Training）</strong>——把 Token/参数比推高到 <strong>100–2,000+ tok/param</strong>：</p>',
-    '<ul>',
-    '  <li><strong>Llama-3 8B</strong>：在 <code>15T</code> tokens 上训练（<code>~1,875 tok/param</code>，接近 Chinchilla 的 94×），用小模型尺寸换取极低推理延迟。</li>',
-    '  <li><strong>DeepSeek-V3（671B-A37B）</strong>：<code>37B</code> 激活参数吃下 <code>14.8T</code> tokens（<code>400 tok/active-param</code>），总计 <code>3.29 × 10²⁴</code> FLOPs，全流程仅需 <code>2.788M</code> H800 GPU-hours（其中预训练 <code>2.664M</code>、长上下文扩展 <code>0.119M</code>、后训练 <code>0.005M</code>）。</li>',
-    '  <li><strong>Kimi K2（1.04T-A32B）与 Qwen3</strong>：分别训练了 <code>15.5T</code> tokens（<code>484 tok/active-param</code>）与最高 <code>36T</code> tokens，配合高压缩架构持续抬升单位推理成本下的智能上限。</li>',
-    '</ul>',
+    '<h3 id="b2-static-memory">1. 混合精度静态显存精确账本：AdamW 16Ψ vs Muon 12Ψ</h3>',
+    '<p>在现代 BF16 混合精度预训练中（为何不能直接用纯 BF16 更新权重，详见 <a class="cross-link" href="#b3">↗ B3 BF16 舍入死区</a>），每个可训练参数需要同时维护四类张量：前向/反向参与 GEMM 的 <strong>BF16 权重（<code>2 B</code>）</strong>、反向归约生成的 <strong>BF16 梯度（<code>2 B</code>）</strong>、供优化器精细累加的 <strong>FP32 主权重（<code>4 B</code>）</strong>，以及优化器自身的状态张量——<strong>AdamW</strong> 需保存一阶动量 <code>m_t</code>（<code>4 B</code>）与二阶方差 <code>v_t</code>（<code>4 B</code>），合计优化器 + 主权重占 <code>12 B</code>、全状态精确为 <strong><code>16Ψ</code> 字节</strong>；而下一代正交动量优化器 <strong>Muon</strong>（见 <a class="cross-link" href="#b3">↗ B3</a>）对 2D 线性权重彻底抛弃二阶矩 <code>v_t</code>，仅保留单份 FP32 动量缓冲 <code>B_t</code>（<code>4 B</code>），使 2D 参数全状态降至 <strong><code>12Ψ</code> 字节</strong>（优化器 + 主权重占 <code>8 B</code>）！</p>',
+    '<p>以 <strong>Llama-3 70B</strong>（精确参数量 <code>Ψ = 70,553,706,496 ≈ 70.55B</code>）为基准标尺：纯 AdamW（<code>16Ψ</code>）全集群静态总显存为 <strong><code>1,128.86 GB</code>（<code>1,051.33 GiB</code>）</strong>；理想纯 Muon（<code>12Ψ</code>）为 <strong><code>846.64 GB</code>（<code>788.50 GiB</code>，省 <code>25.00%</code>）</strong>；而工程真实落地中，约 <code>2.10B</code> 的词嵌入、LM Head 与 1D RMSNorm 权重仍需保留 AdamW（<code>16 B</code>），其余 <code>68.45B</code> 的 2D 权重走 Muon（<code>12 B</code>），全集群精确静态显存为 <strong><code>855.06 GB</code>（<code>796.33 GiB</code>，实省 <code>24.25%</code>）</strong>。</p>',
+    '<p>当我们将模型切分到 <code>W = 1,024</code> 张 GPU（<code>TP = 8, PP = 8, DP = 16, CP = 1</code>，每张卡仅负责 <code>1 / (TP × PP) = 1/64</code> 的模型切片，即 <code>1.102B</code> 参数）时，不同 ZeRO 切分级别与优化器组合下的精确单卡静态账本如下表所示（注：若缩小集群至 <code>W = 128</code> 即 <code>TP = 8, PP = 8, DP = 2</code>，ZeRO-1 + AdamW 单卡静态显存为 <code>2.20 + 2.20 + 13.23/2 = 11.02 GB</code>）：</p>',
 
-    '<h3 id="data-pipeline">2. 现代数据管线、合成改写、WSD 退火与长上下文扩展</h3>',
-    '<p>当训练规模迈过 15T–36T tokens，互联网高质量公开文本早已见底，数据工程从“清洗脚本”升级为决定模型上限的核心算法环节：</p>',
-    '<ol>',
-    '  <li><strong>多级去重（Dedup）</strong>：先做 URL 与精确哈希去重，再经 <strong>MinHash-LSH</strong> 模糊去重与向量语义去重（Semantic Dedup），清除模板化 SEO 垃圾并大幅降低模型背诵复读风险。</li>',
-    '  <li><strong>模型驱动质量过滤</strong>：以 <strong>FineWeb-Edu</strong>（基于教育价值分类器打分）和 <strong>DCLM</strong>（FastText 质量分类器筛选）为代表，用轻量打分模型从万亿级 Common Crawl 中淘出高信息密度语料，同算力下可等价带来数倍数据效率增益。</li>',
-    '  <li><strong>领域配比与 LLM 合成改写（Synthetic Rephrasing）</strong>：面对高价值教科书、数学与代码语料的天然稀缺，前沿团队广泛用强模型对原始权威语料做多视角改写、推导补全与问答化重构——例如 <strong>Nemotron-H</strong> 注入了 <code>1.9T</code> 合成改写 tokens，<strong>Kimi K2</strong> 通过大规模知识与数学重述（Rephrasing）显著提升了单位 Token 知识吸收率，避免了简单多轮 Epoch 重复带来的过拟合。</li>',
-    '  <li><strong>WSD（Warmup-Stable-Decay）学习率调度与 Mid-training 退火</strong>：传统 Cosine 调度必须提前锁死总步数 <code>T</code>，中途无法优雅延续。WSD 将训练拆为“预热 → 长期恒定高位学习率（Stable）→ 末期快速衰减退火（Decay）”，让团队可以从同一个 Stable Checkpoint 分叉出多条 <strong>Mid-training / Annealing</strong> 试验线，在退火期集中拉高数学、代码、推理与高质量长文本占比，以极低成本验证配方。</li>',
-    '  <li><strong>分阶段长上下文扩展</strong>：主预训练保持 <code>4K</code>（或 <code>8K</code>）短序列以维持极高计算密度，随后在最后数百亿至数千亿 Token 中结合 <a href="#b1/rope-yarn">B1 的 ABF + YaRN</a> 阶梯式拉长至 <code>4K → 32K → 128K / 256K</code>，避免全程为 <code>O(S²)</code> 注意力买单。</li>',
-    '</ol>',
-
-    '<h2 id="parallelism-5d">二、5D 分布式并行：显存账本、通信拓扑与流水线演化</h2>',
-    '<p>当模型规模超过单卡 HBM，我们需要把计算与状态切分到由 <code>W</code> 张 GPU 组成的集群中。5D 并行包含 <strong>DP（数据）、TP+SP（张量+序列）、PP（流水线）、CP（上下文）与 EP（专家）</strong>，但请务必先立住一个关键拓扑等式：</p>',
-    '<div class="math-block">',
-    '  <div><strong>全局 GPU 网格与 EP 复用约束</strong></div>',
-    '  <div>W = N_dp × N_tp × N_pp × N_cp</div>',
-    '  <div>EP 并非独立乘数！专家并行在 DP × TP 网格内部切分 MoE 权重，要求 N_ep 整除 (N_dp × N_tp)</div>',
-    '  <div class="math-note">设计第一公理（数据搬移“经过哪里”）：机内 NVLink 带宽（400–1,800 GB/s 双向）比跨机 InfiniBand（单向 50–100 GB/s/口，双向 100–200 GB/s/口）同口径高出 4–18×（相对 NDR 100 GB/s 双向）。凡是每层多次触发、难以完全掩盖的高频通信（TP+SP、Ulysses CP、高密 EP），必须严格锁在 NVLink 域内；跨机 IB 只应承载点对点流水线（PP）、可计算重叠的 Ring CP、步末分片同步（DP/ZeRO）或节点限制后的稀疏 EP。</div>',
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">切分策略与优化器（TP=8, PP=8, DP=16）</th>',
+    '        <th scope="col" class="num">BF16 权重</th>',
+    '        <th scope="col" class="num">BF16 梯度</th>',
+    '        <th scope="col" class="num">FP32 主权重+状态</th>',
+    '        <th scope="col" class="num">单卡静态总计</th>',
+    '        <th scope="col" class="num">每步 DP 跨机通信</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td><strong>ZeRO-0 (DDP) + AdamW</strong></td><td class="num">2.20 GB</td><td class="num">2.20 GB</td><td class="num">13.23 GB</td><td class="num"><strong>17.64 GB</strong> (16.43 GiB)</td><td class="num">4.13 GB (<code>4Ψ</code> B eq.)</td></tr>',
+    '      <tr><td><strong>ZeRO-1 + AdamW</strong></td><td class="num">2.20 GB</td><td class="num">2.20 GB</td><td class="num">0.83 GB</td><td class="num"><strong>5.24 GB</strong> (4.88 GiB)</td><td class="num">4.13 GB (<code>4Ψ</code> B eq.)</td></tr>',
+    '      <tr><td><strong>ZeRO-1 + Muon</strong></td><td class="num">2.20 GB</td><td class="num">2.20 GB</td><td class="num">0.55 GB</td><td class="num"><strong>4.96 GB</strong> (4.62 GiB)</td><td class="num">4.13 GB (<code>4Ψ</code> B eq.)</td></tr>',
+    '      <tr><td><strong>ZeRO-2 + AdamW</strong></td><td class="num">2.20 GB</td><td class="num">0.14 GB</td><td class="num">0.83 GB</td><td class="num"><strong>3.17 GB</strong> (2.95 GiB)</td><td class="num">4.13 GB (<code>4Ψ</code> B eq.)</td></tr>',
+    '      <tr><td><strong>ZeRO-3 / FSDP2 + AdamW</strong></td><td class="num">0.14 GB</td><td class="num">0.14 GB</td><td class="num">0.83 GB</td><td class="num"><strong>1.10 GB</strong> (1.03 GiB)</td><td class="num"><strong>6.20 GB</strong> (<code>6Ψ</code> B, 1.5×)</td></tr>',
+    '    </tbody>',
+    '  </table>',
     '</div>',
 
-    '<figure class="diagram-figure">',
-    '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 400" role="img" aria-label="图 B2-1：5D 分布式并行物理拓扑映射图（机内 NVLink 域 vs 跨机 InfiniBand 域）">',
-    '      <defs>',
-    '        <marker id="b2-d1-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
-    '        </marker>',
-    '        <marker id="b2-d1-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
-    '        </marker>',
-    '      </defs>',
-    '      <rect x="0" y="0" width="760" height="400" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">5D 并行物理互联映射：机内 NVLink 域 vs 跨机 InfiniBand 域</text>',
+    '<p>当模型从稠密 70B 切换为 <strong>细粒度 MoE（如 DeepSeek-V3 <code>671B</code> 总参）</strong> 时，静态显存切分不能简单把全参数除以 <code>TP × PP</code>，必须把总参数拆为<strong>非路由共享参数 <code>Ψ_shared</code></strong>（Attention / Embedding / LM Head / 稠密层 / 共享专家，沿 <code>TP × PP</code> 切分并在 <code>DP</code> 间做 ZeRO 切分）与<strong>路由专家参数 <code>Ψ_routed</code></strong>（沿 <code>PP × EP</code> 切分并在 <code>expertDp = (DP × TP) / EP</code> 间做优化器切分）。以 DeepSeek-V3 在 <code>W = 2,048</code> 张 H800（<code>TP = 1, PP = 16, EP = 64, DP = 128, expertDp = 2</code>）开启 <strong>DualPipe（<code>2×</code> 权重驻留）</strong> 为例：每个 Stage 托管全模 <code>1/16</code> 的共享权重与 <code>1/(16 × 64) = 1/1,024</code> 的路由专家权重，乘以 DualPipe 的双端权重倍率并叠加 ZeRO-1 优化器分片（共享态除以 <code>128</code>、专家态除以 <code>expertDp = 2</code>）后，单卡静态状态总计恰好收敛在极其健康的 <strong><code>21.25 GB/GPU</code></strong>（与下方 <code>Calc 2</code> 引擎逐字节对齐），为 80 GB H800 留出了超过 50 GB 的激活与通信缓冲空间！</p>',
+    '<p><strong>为何万卡集群宁可加大 <code>DP</code> 做 ZeRO-1/2 切分，也极少在预训练启用 ZeRO-Offload（CPU 优化器卸载）？</strong> 还是算一笔 PCIe 带宽账就彻底明白：在 Llama-3 70B（<code>TP=8, PP=8</code>）单卡未做 DP 切分时，FP32 主权重 + AdamW 状态合计 <code>13.23 GB</code>，BF16 梯度 <code>2.20 GB</code>；如果把优化器卸到主机内存跑 CPU Adam，每步不仅要经 PCIe Gen5（<code>50 GB/s</code> 有效单向）把 <code>2.20 GB</code> 梯度搬给 CPU、算完再把 <code>2.20 GB</code> 新权重搬回 GPU（双向通信外加 CPU 端 <code>~100–250 ms</code> 标量更新），远慢于跨机 <code>DP = 16</code> 切分后每卡仅 <code>0.83 GB</code> 常驻 HBM 并在 GPU 上 <code>&lt; 2 ms</code> 完成的融合 <code>FusedAdamW</code>！CPU 优化器卸载因此仅适用于单机/小集群显存极端受限的微调场景。</p>',
 
-    '      <!-- Node 0 -->',
-    '      <rect x="20" y="46" width="328" height="200" rx="8" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
-    '      <text x="184" y="70" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Node 0（8× GPU · 机内 NVLink）</text>',
-    '      <text x="184" y="90" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">400–1,800 GB/s 双向带宽/卡</text>',
+    '<h3 id="b2-korthikanti">2. Korthikanti 逐层激活公式、选择性重算与 PCIe CPU Offload 带宽账</h3>',
+    '<p>为什么单卡静态显存仅 <code>5.24 GB</code> 依然会秒爆 80 GB H100？答案在于<strong>前向激活张量的生命周期</strong>：反向传播计算 <code>dW = Xᵀ dY</code> 时，每个线性层、非线性门控和 Softmax 都必须持有对应的前向输入张量。Korthikanti 等人（MLSys 2023，<code>arXiv:2205.05198</code>）首次给出了标准 Transformer 层在开启与关闭 Sequence Parallelism（SP）时的精确激活字节公式：</p>',
 
-    '      <rect x="36" y="104" width="140" height="58" rx="5" fill="var(--diag-bg)" stroke="var(--diag-green-stroke)" stroke-width="1.3" />',
-    '      <text x="106" y="128" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">TP + SP 切分</text>',
-    '      <text x="106" y="150" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">每层 4× AG/RS</text>',
-
-    '      <rect x="192" y="104" width="140" height="58" rx="5" fill="var(--diag-bg)" stroke="var(--diag-green-stroke)" stroke-width="1.3" />',
-    '      <text x="262" y="128" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Ulysses CP</text>',
-    '      <text x="262" y="150" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">A2A (N_cp ≤ n_kv)</text>',
-
-    '      <rect x="30" y="176" width="308" height="54" rx="5" fill="var(--diag-bg)" stroke="var(--diag-green-stroke)" stroke-width="1.3" />',
-    '      <text x="184" y="199" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">机内 EP 专家汇聚 + Stage k 计算</text>',
-    '      <text x="184" y="220" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">NVLink 吞吐吸收高频细粒度张量流量</text>',
-
-    '      <!-- Node 1 -->',
-    '      <rect x="412" y="46" width="328" height="200" rx="8" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.6" />',
-    '      <text x="576" y="70" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Node 1（8× GPU · 机内 NVLink）</text>',
-    '      <text x="576" y="90" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">相邻流水段 / 远端 EP 节点</text>',
-
-    '      <rect x="428" y="104" width="140" height="58" rx="5" fill="var(--diag-bg)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
-    '      <text x="498" y="128" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Stage k+1</text>',
-    '      <text x="498" y="150" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">DualPipe 双向流</text>',
-
-    '      <rect x="584" y="104" width="140" height="58" rx="5" fill="var(--diag-bg)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
-    '      <text x="654" y="128" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Ring CP 节点</text>',
-    '      <text x="654" y="150" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">KV 环传重叠 FA</text>',
-
-    '      <rect x="422" y="176" width="308" height="54" rx="5" fill="var(--diag-bg)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
-    '      <text x="576" y="199" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">跨机 EP 专家路由（节点限制 M = 4）</text>',
-    '      <text x="576" y="220" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">DeepSeek-V3: TP=1, PP=16, EP=64, ZeRO-1</text>',
-
-    '      <!-- Inter-node arrows -->',
-    '      <line x1="348" y1="132" x2="408" y2="132" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-d1-arrow-solid)" />',
-    '      <line x1="412" y1="162" x2="352" y2="162" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-d1-arrow-solid)" />',
-
-    '      <!-- Inter-Node IB Fabric -->',
-    '      <rect x="20" y="276" width="720" height="72" rx="8" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
-    '      <text x="380" y="302" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">跨机 InfiniBand NDR / XDR（单向 50–100 / 双向 100–200 GB/s/口 · 慢 NVLink 4–18×）</text>',
-    '      <text x="380" y="328" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">PP 点对点激活  |  Ring CP KV 环传  |  DP / ZeRO / FSDP2 梯度同步  |  FP8 节点限制 EP (M≤4)</text>',
-
-    '      <!-- Links to IB -->',
-    '      <line x1="184" y1="246" x2="184" y2="272" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-d1-arrow-solid)" />',
-    '      <line x1="576" y1="246" x2="576" y2="272" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-d1-arrow-solid)" />',
-    '      <line x1="250" y1="276" x2="250" y2="250" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b2-d1-arrow-dashed)" />',
-    '      <line x1="510" y1="276" x2="510" y2="250" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b2-d1-arrow-dashed)" />',
-
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="376" x2="68" y2="376" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-d1-arrow-solid)" />',
-    '      <text x="78" y="381" fill="var(--diag-ink)" font-size="14">实线：激活 / 梯度 / KV / 专家张量流量</text>',
-    '      <line x1="418" y1="376" x2="458" y2="376" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b2-d1-arrow-dashed)" />',
-    '      <text x="468" y="381" fill="var(--diag-ink-muted)" font-size="14">虚线：DeviceMesh 调度与同步控制</text>',
-    '    </svg>',
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>Korthikanti 精确激活显存方程（SP vs 无 SP）与选择性注意力重算算力开销</span>',
+    '    <span class="formula-tag">ACTIVATION MEMORY · B2</span>',
     '  </div>',
-    '  <figcaption class="diagram-caption">图 B2-1：5D 分布式并行按硬件带宽层级分层映射（实线表示数据通信，虚线表示集群调度与同步控制）。</figcaption>',
-    '</figure>',
-
-    '<h3 id="zero-fsdp2">1. DP / ZeRO-1/2/3 与 PyTorch FSDP2（DTensor）</h3>',
-    '<p>采用标准 <strong>AdamW 混合精度训练</strong>（假设梯度按 BF16 存储，若存 FP32 梯度则为 <code>18Ψ</code>），一个含 <code>Ψ</code> 参数的模型静态显存精确等于 <strong><code>16Ψ</code> 字节</strong>：<code>2Ψ</code>（BF16 权重）+ <code>2Ψ</code>（BF16 梯度）+ <code>4Ψ</code>（FP32 Master 权重）+ <code>4Ψ</code>（FP32 一阶矩 <code>m</code>）+ <code>4Ψ</code>（FP32 二阶矩 <code>v</code>）。ZeRO 与 FSDP 通过跨 <code>N_d</code> 个数据并行副本分片冗余状态逐级压低显存：</p>',
-    '<ul>',
-    '  <li><strong>ZeRO-1</strong>：仅切分 <code>12Ψ</code> 的 FP32 优化器状态，每卡显存 <code>4Ψ + 12Ψ / N_d</code>。</li>',
-    '  <li><strong>ZeRO-2</strong>：切分梯度与优化器状态，每卡显存 <code>2Ψ + 14Ψ / N_d</code>。</li>',
-    '  <li><strong>ZeRO-3 / FSDP2</strong>：连同参数一并切分，每卡仅存 <code>16Ψ / N_d</code>；前向与反向按层即时 AllGather 参数、算完即释放。</li>',
-    '  <li><strong>通信量口径（严防元素与字节混淆！）</strong>：文献常简写 DP/ZeRO-1/2 每步通信量为 <strong><code>2Ψ</code></strong>、ZeRO-3/FSDP2 为 <strong><code>3Ψ</code></strong>（反向多一次参数 AllGather），这里计的是 <strong>BF16 参数元素个数</strong>（每元素 2 字节）。换算为 Ring 拓扑下单卡实际发送/接收的<strong>精确字节量</strong>分别是 <strong><code>4 · ((N_d - 1)/N_d) · Ψ</code> 字节</strong>与 <strong><code>6 · ((N_d - 1)/N_d) · Ψ</code> 字节</strong>。</li>',
-    '  <li><strong>PyTorch FSDP2（<code>fully_shard</code> + <code>DTensor</code>）</strong>：彻底废弃 FSDP1 把整层参数硬拼成一维 <code>FlatParameter</code> 的脆弱设计，改为<strong>逐参数沿 dim-0 做 <code>DTensor</code> 切分</strong>。这一变革消除了 FSDP1 因 <code>record_stream</code> 延迟释放造成的显存虚高，天然支持无额外拷贝的 <code>TP + FSDP2 + CP</code> 多维 <code>DeviceMesh</code> 组合，并让分布式 Checkpoint 保存与任意拓扑重加载变得干净确定。</li>',
-    '</ul>',
-
-    '<h3 id="tp-sp">2. TP + Sequence Parallelism（SP）的机内带宽硬约束</h3>',
-    '<p>Megatron-LM 张量并行将 Attention 的 QKV/O 与 FFN 的 Up/Gate/Down 线性层按列/行切分到 <code>N_tp</code> 张卡上，每层前向与反向各产生 2 次同步通信；叠加 <strong>Sequence Parallelism（SP）</strong>后，RMSNorm 与 Dropout 区域的激活按序列维 <code>S</code> 切分（同步将 AllReduce 拆为等通信量的 AllGather + ReduceScatter），使激活显存也按 <code>1 / N_tp</code> 下降。每层前向 + 反向总字节通信量为：</p>',
-    '<div class="math-block">',
-    '  <div>V_tp = 8 · ((N_tp - 1) / N_tp) · B_m · (S / N_cp) · h · b   [字节 / 层 / 微批次]</div>',
-    '  <div class="math-note">由于 TP 通信位于每一层的串行关键路径上（除部分 GEMM 重叠外极难跨层掩盖），一旦 <code>N_tp</code> 跨出单机 NVLink 域（8 卡，或 GB200 NVL72 的 72 卡域），IB 带宽会立刻把 MFU 打成腰斩。</div>',
+    '  <div class="formula-expr">' +
+    '① 开启 SP（单层）：   M_act/layer = s_loc · b · h · ( 34 / t  +  5 · a · s_loc / (h · t) )   [Bytes]\n' +
+    '② 关闭 SP（单层）：   M_act/layer = s_loc · b · h · ( 10 + 24 / t  +  5 · a · s_loc / (h · t) )\n' +
+    '③ 1F1B Stage 0 峰值： M_peak      = (L / PP) × PP × M_act/layer = L × M_act/layer\n' +
+    '④ 选择性注意力重算：  ΔFLOPs      = (4 b s² h) / [3 · (24 b s h² + 4 b s² h)] = 1 / 21 = +4.76%  (@ s = h)' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>s_loc, b, h, a</dt><dd>本地序列长 <code>s / CP</code>、微批大小、隐藏维、注意力 Q 头数（Llama-3 70B: <code>8192, 1, 8192, 64</code>）</dd></div>',
+    '    <div><dt>34/t vs 10+24/t</dt><dd>关闭 SP 时 LayerNorm/Dropout 的 <code>10 sbh</code> 激活在每张 TP 卡上完整冗余复制；开启 SP 后全部除以 <code>t = TP</code></dd></div>',
+    '    <div><dt>5·a·s_loc/(h·t)</dt><dd>注意力核心激活项（Score <code>2</code> + Softmax <code>2</code> + Dropout mask <code>1</code> = <code>5</code> B）；当 <code>s = 8192, a = 64, t = 8</code> 时该项高达 <strong><code>40.00</code></strong>！</dd></div>',
+    '    <div><dt>1F1B Stage 0</dt><dd>最早启动前向、最晚完成反向，同时在飞 <code>PP</code> 个微批，承受 <code>(L/PP)×PP = L</code> 整模等效层激活</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>黄金压缩杠杆：</strong>在 <code>s = 8,192</code> 下，注意力激活系数 <code>40.00</code> 占去总激活 <code>44.25</code> 的 <strong><code>90.40%</code></strong>，但其计算量却只占整层前反向 FLOPs 的区区 <strong><code>4.76%</code></strong>（Llama-3 70B 含 GQA-8 与 <code>3.5h</code> SwiGLU 精确为 <code>4.52%</code>）！只丢弃并重算注意力核心（<code>selective_attn</code>），就能用不到 5% 的算力税把峰值激活狂砍 <strong><code>10.4×</code></strong>（<code>237.57 → 22.82 GB</code>），彻底甩开“全重算浪费 <code>+33.33%</code> 算力（<code>6ND → 8ND</code>）”的粗暴旧时代。</p>',
     '</div>',
 
-    '<h3 id="dualpipe">3. 流水线并行（PP）：从 1F1B、ZB1P 到 DualPipe 与 DualPipeV</h3>',
-    '<p>当模型跨节点按层切分为 <code>PP</code> 个阶段（固定流水线设备数 <code>d = PP</code>），每个微批次（Microbatch）在流水线首尾的预热（Warmup）和排空（Cooldown）阶段必然产生空闲气泡（Bubble）。设微批数为 <code>M</code>，单微批前向耗时 <code>F</code>，<strong>完整反向耗时 <code>B = B_input + W</code></strong>（严格遵循 DeepSeek-V3 Table 2 记号：<code>B</code> 包含对激活求导 <code>B_input</code> 与对权重求导 <code>W</code>，标准比例 <code>F = 1, B = 2, W = 1</code>），一次前反向重叠块耗时 <code>F&amp;B = 3</code>：</p>',
-    '<ul>',
-    '  <li><strong>1F1B</strong>：相比 GPipe 需缓存全部 <code>M</code> 个微批激活，1F1B 稳态期一前向一反向交替，把峰值激活压至 <code>PP</code>，但气泡时间仍高达 <code>(PP - 1)(F + B)</code>。</li>',
-    '  <li><strong>Interleaved 1F1B（交错虚拟段 <code>v</code>）</strong>：每张卡负责 <code>v</code> 个不连续虚拟段，气泡缩小 <code>v×</code> 至 <code>((PP - 1)/v)(F + B)</code>，代价是点对点通信量增至 <code>v×</code> 且按 Megatron-LM v2（Narayanan et al., SC21）推导，峰值激活增为 <strong><code>PP(1 + (PP - 1)/(PP · v)) = PP + (PP - 1)/v</code></strong>（约 <code>PP(1 + 1/v)</code>，随 <code>v</code> 增大反而向 <code>PP</code> 收敛；<code>PP = 8, v = 2</code> 时为 <code>1.4375·PP = 11.5</code>）。</li>',
-    '  <li><strong>ZB1P（ZeroBubble）</strong>：洞察到权重梯度 <code>W</code> 不阻塞上一级的反向传递，把反向 <code>B</code> 拆成 <code>B_input</code> 和 <code>W</code>，把 <code>W</code> 挪进尾部气泡槽中填满，气泡时间骤降至 <code>(PP - 1)(F + B - 2W)</code>。</li>',
-    '  <li><strong>DualPipe（DeepSeek-V3）与 DualPipeV（Cut-in-half）</strong>：MoE 训练的真正杀手不是纯流水气泡，而是跨机 EP All-to-All 通信。DualPipe 从流水线<strong>两端同时注入双向微批流</strong>，在稳态期把“一路的前向计算”与“另一路的反向通信（含 EP All-to-All）”精准重叠为一个 <code>F&amp;B</code> 块，不仅将跨机 All-to-All 几乎完全掩盖，还把气泡压低到 <strong><code>(d/2 - 1)(F&amp;B + B - 3W)</code></strong>（<code>d = PP = 8</code> 时为 <code>6.0</code> / <code>5.9%</code>，峰值激活 <code>d + 1 = 9</code>，<code>1×</code> P2P 通信）！由于双向流要求每卡持有对称两端阶段权重，DualPipe 带来 <code>2×</code> 参数显存开销——在 DeepSeek-V3 的大 EP 切分下可忽略；而面向稠密模型或中小 EP 场景，Sea AI Lab（“Cut-in-half”）提出、DeepSeek 随后开源的 V 型折叠 <strong>DualPipeV</strong> 在<strong>固定设备数 <code>d = PP</code></strong> 下把每段层数减半为 <code>2d</code> 个半段并折叠成 V 字形，将每卡参数副本降回 <strong><code>1×</code></strong>、峰值激活微降至 <strong><code>d + 1/2</code>（<code>8.5</code>）</strong>，代价是气泡时间略升为 <strong><code>((d - 1)/2)(F&amp;B + B - 3W)</code>（<code>7.0</code> / <code>6.8%</code>）</strong>且段间 P2P 通信翻倍至 <strong><code>2×</code></strong>（注：若改为固定阶段数 <code>PP</code> 而将设备数砍半至 <code>PP/2</code>，虽维持 <code>6.0</code> 气泡与 <code>PP + 1</code> 激活，但每卡权重仍为 <code>2×</code>，并未降低单卡参数显存）。</li>',
-    '</ul>',
+    '<p>把 <strong>Llama-3 70B</strong>（<code>L = 80, h = 8,192, a = 64, s = 8,192, b = 1, TP = 8, PP = 8 (1F1B), CP = 1</code>，基准单元 <code>s_loc · b · h = 67,108,864</code>，Stage 0 乘子为 <code>80</code>）代入全部重算档位，并用 PCIe Gen5 单向带宽（理论 <code>64 GB/s</code>，真实 DMA 有效吞吐约 <strong><code>50 GB/s</code></strong>）对比 H100 单层前向计算时间（每卡单层因果前向 <code>1.890 TFLOPs</code>，在 <code>50%</code> MFU 即 <code>494.8 TFLOPS</code> 下耗时精确为 <strong><code>3.82 ms</code></strong>），即可看穿 <strong>CPU Offload（激活卸载）</strong> 何时有效、何时彻底卡死流水线：</p>',
 
-    '<figure class="diagram-figure">',
-    '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 404" role="img" aria-label="图 B2-2：1F1B、ZB1P 与 DualPipe 流水线调度演进与气泡压缩对比图">',
-    '      <defs>',
-    '        <marker id="b2-d2-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
-    '        </marker>',
-    '      </defs>',
-    '      <rect x="0" y="0" width="760" height="404" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">流水线调度气泡演进（d=PP=8, M=32, F=1, B=B_in+W=2, W=1）</text>',
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">激活重算模式</th>',
+    '        <th scope="col">SP 开关</th>',
+    '        <th scope="col" class="num">系数 (×sbh)</th>',
+    '        <th scope="col" class="num">单层激活体积</th>',
+    '        <th scope="col" class="num">Stage 0 峰值显存</th>',
+    '        <th scope="col" class="num">重算 FLOP 税</th>',
+    '        <th scope="col" class="num">PCIe Gen5 Offload (@50GB/s)</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td><strong><code>none</code> (无重算)</strong></td><td>开</td><td class="num">44.25</td><td class="num">2,969.57 MB (2,832 MiB)</td><td class="num"><strong>237.57 GB</strong> (221.25 GiB)</td><td class="num">0.00%</td><td class="num">59.39 ms (<strong>15.5×</strong> 严重阻塞)</td></tr>',
+    '      <tr><td><code>none</code> (无重算)</td><td>关</td><td class="num">53.00</td><td class="num">3,556.77 MB (3,392 MiB)</td><td class="num"><strong>284.54 GB</strong> (265.00 GiB)</td><td class="num">0.00%</td><td class="num">71.14 ms (18.6× 严重阻塞)</td></tr>',
+    '      <tr><td><strong><code>selective_attn</code> (最优)</strong></td><td><strong>开</strong></td><td class="num"><strong>4.25</strong></td><td class="num"><strong>285.21 MB</strong> (272 MiB)</td><td class="num"><strong>22.82 GB</strong> (21.25 GiB)</td><td class="num"><strong>+4.76%</strong>*</td><td class="num">5.70 ms (1.49× 仍卡 PCIe)</td></tr>',
+    '      <tr><td><code>selective_attn</code> (无 SP 陷阱)</td><td>关</td><td class="num">13.00</td><td class="num">872.42 MB (832 MiB)</td><td class="num"><strong>69.79 GB</strong> (65.00 GiB)</td><td class="num">+4.76%*</td><td class="num">17.45 ms (3.06× 激活暴涨)</td></tr>',
+    '      <tr><td><strong><code>selective_attn_swiglu</code></strong></td><td>开</td><td class="num">2.50</td><td class="num">167.77 MB (160 MiB)</td><td class="num"><strong>13.42 GB</strong> (12.50 GiB)</td><td class="num">~+11%</td><td class="num"><strong>3.36 ms &lt; 3.82 ms</strong> (完美掩盖!)</td></tr>',
+    '      <tr><td><code>full</code> (逐层全重算)</td><td>开</td><td class="num">0.25</td><td class="num">16.78 MB (16 MiB)</td><td class="num"><strong>1.34 GB</strong> (1.25 GiB)</td><td class="num"><strong>+33.33%</strong></td><td class="num">0.34 ms (显存极省但白烧 1/3 算力)</td></tr>',
+    '    </tbody>',
+    '  </table>',
+    '</div>',
+    '<p class="table-note">*注：<code>+4.76%</code> 对应 Korthikanti 标准 4h-FFN（<code>24 bsh² + 4 bs²h</code>）；Llama-3 70B 含 GQA-8 与 <code>3.5h</code> SwiGLU（<code>25.5 bsh² + 4 bs²h</code>）精确为 <code>+4.52%</code>。另见“无 SP 陷阱”：忘记开启 SP 会让 <code>selective_attn</code> 的 Stage 0 峰值瞬间暴涨 <strong><code>3.06×</code></strong>（从 <code>22.82 GB</code> 飙升至 <code>69.79 GB</code>，白白多吃 <strong><code>46.97 GB</code></strong> 显存！）。同时，仅在叠加 <code>selective_attn_swiglu</code> 把单层待卸载体压到 <code>167.77 MB</code>（<code>3.36 ms &lt; 3.82 ms</code>）或换用 Grace-Hopper NVLink-C2C（<code>450 GB/s</code>）时，CPU Offload 才能实现零停顿计算通信掩盖。</p>',
 
-    '      <!-- Band 1: 1F1B -->',
-    '      <rect x="20" y="46" width="720" height="90" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.3" />',
-    '      <text x="34" y="70" fill="var(--diag-ink)" font-size="14" font-weight="700">1F1B：气泡 21.0（17.9%）· 1× 参数 · 峰值激活 d=8</text>',
-    '      <rect x="34" y="84" width="94" height="38" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.2" />',
-    '      <text x="81" y="108" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">预热 F</text>',
-    '      <rect x="132" y="84" width="106" height="38" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.2" />',
-    '      <text x="185" y="108" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">启动气泡</text>',
-    '      <rect x="242" y="84" width="320" height="38" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.2" />',
-    '      <text x="402" y="108" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">稳态交替执行：F · B · F · B ···</text>',
-    '      <rect x="566" y="84" width="158" height="38" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.2" />',
-    '      <text x="645" y="108" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">尾部排空气泡</text>',
+    '<p>在把理论显存公式映射到真实物理 GPU 时，还必须同时核算两项极易踩坑的系统工程余量：<strong>① HBM 实际可用安全水位（Memory Headroom）</strong>：标称 <code>80.0 GB (74.51 GiB)</code> 的 H100 并不能把张量塞满到 <code>79 GB</code>——CUDA 运行时上下文与 cuBLAS/cuDNN GEMM 临时工作区（Workspace）常驻占用 <code>1.5–2.5 GB</code>，多组 NCCL 集合通信（DP/TP/PP/CP/EP）的 Ring/Tree 通信缓冲合计占用 <code>2.0–4.0 GB</code>，叠加 PyTorch 缓存分配器在长短生命周期张量交错时的 <code>5%–8%</code> 地址碎片，真正留给“静态状态 + 动态激活”的安全上限仅为 <strong><code>68–72 GB</code></strong>（生产必备环境变量 <code>PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True</code>，用虚拟内存页映射消除大块碎片 OOM）。<strong>② CPU Offload 的微批不变性陷阱</strong>：有工程师直觉认为“把微批 <code>b</code> 从 <code>1</code> 增大到 <code>4</code> 能摊薄 PCIe 卸载开销”——这是一个经典误判！当 <code>b</code> 放大 <code>4×</code> 时，单层前向 FLOPs（<code>3.82 ms → 15.28 ms</code>）与待卸载的 <code>selective_attn</code> 激活体积（<code>285.21 MB → 1,140.85 MB</code>）严格同比例放大 <code>4×</code>，PCIe 有效耗时也同步拉长到 <code>22.82 ms</code>，依然 <strong><code>1.49×</code> 卡死在 PCIe Gen5 总线上</strong>！改变“算力 vs 卸载带宽”比值的唯一途径只有两条：向上减少单层待卸载体（切到 <code>selective_attn_swiglu</code> 把比值压到 <code>3.36 / 3.82 = 0.88</code>），或向下升级主机互连物理带宽（如 Grace-Hopper / GB200 的 <code>450 GB/s</code> NVLink-C2C，将 <code>285.21 MB</code> 卸载时间从 <code>5.70 ms</code> 压缩至仅 <code>0.63 ms</code>）。</p>',
 
-    '      <!-- Band 2: ZB1P -->',
-    '      <rect x="20" y="148" width="720" height="90" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.3" />',
-    '      <text x="34" y="172" fill="var(--diag-ink)" font-size="14" font-weight="700">ZB1P (ZeroBubble)：气泡 7.0（6.8%）· 拆出 W 填补尾槽</text>',
-    '      <rect x="34" y="186" width="94" height="38" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.2" />',
-    '      <text x="81" y="210" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">预热 F</text>',
-    '      <rect x="132" y="186" width="54" height="38" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.2" />',
-    '      <text x="159" y="210" text-anchor="middle" fill="var(--diag-ink)" font-size="14">气泡</text>',
-    '      <rect x="190" y="186" width="330" height="38" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.2" />',
-    '      <text x="355" y="210" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">稳态拆解：F · B_in · W（依赖解耦）</text>',
-    '      <rect x="524" y="186" width="142" height="38" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.4" />',
-    '      <text x="595" y="210" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">W 填满尾槽</text>',
-    '      <rect x="670" y="186" width="54" height="38" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.2" />',
-    '      <text x="697" y="210" text-anchor="middle" fill="var(--diag-ink)" font-size="14">微泡</text>',
-    '      <path d="M470 186 C510 166, 545 166, 580 184" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b2-d2-arrow-dashed)" />',
-
-    '      <!-- Band 3: DualPipe -->',
-    '      <rect x="20" y="250" width="720" height="102" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
-    '      <text x="34" y="274" fill="var(--diag-ink)" font-size="14" font-weight="700">DualPipe：6.0（5.9%，2×参数）· DualPipeV 同设备：7.0（6.8%，1×参数）</text>',
-    '      <rect x="34" y="290" width="96" height="46" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
-    '      <text x="82" y="318" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">双向预热 →</text>',
-    '      <rect x="134" y="290" width="492" height="46" rx="4" fill="var(--diag-bg)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
-    '      <text x="380" y="310" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">核心稳态：F&amp;B 双向重叠块（计算 ∥ EP All-to-All 通信）</text>',
-    '      <text x="380" y="330" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">流 0 前向 + 流 1 反向同时在片内互补；DualPipeV V 形折叠砍半参数副本</text>',
-    '      <rect x="630" y="290" width="94" height="46" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.3" />',
-    '      <text x="677" y="318" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">极短收尾</text>',
-
-    '      <!-- Legend -->',
-    '      <rect x="28" y="368" width="16" height="16" rx="3" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" />',
-    '      <text x="50" y="382" fill="var(--diag-ink)" font-size="14">前向 F</text>',
-    '      <rect x="118" y="368" width="16" height="16" rx="3" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" />',
-    '      <text x="140" y="382" fill="var(--diag-ink)" font-size="14">反向 B / B_in</text>',
-    '      <rect x="256" y="368" width="16" height="16" rx="3" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" />',
-    '      <text x="278" y="382" fill="var(--diag-ink)" font-size="14">权重反向 W / 重叠区</text>',
-    '      <rect x="444" y="368" width="16" height="16" rx="3" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" />',
-    '      <text x="466" y="382" fill="var(--diag-ink)" font-size="14">空闲气泡</text>',
-    '      <line x1="550" y1="376" x2="588" y2="376" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b2-d2-arrow-dashed)" />',
-    '      <text x="598" y="382" fill="var(--diag-ink-muted)" font-size="14">调度移槽</text>',
-    '    </svg>',
-    '  </div>',
-    '  <figcaption class="diagram-caption">图 B2-2：在固定设备数 d=PP=8, M=32 下，从 1F1B（17.9%）到 ZB1P / DualPipeV（6.8%）再到 DualPipe（5.9%）的气泡压缩与 EP 通信重叠演化。</figcaption>',
-    '</figure>',
-
-    '<details class="optional-deep">',
-    '  <summary>[可选深入] 为什么 DualPipe 气泡是 (d/2 - 1)(F&amp;B + B - 3W)，而同设备数 DualPipeV 是 ((d - 1)/2)(F&amp;B + B - 3W)？</summary>',
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>Korthikanti 34 字节系数与 5as/h 注意力项逐张量精确清点（BF16=2B, Mask=1B）</summary>',
     '  <div class="optional-deep-body">',
-    '    <p>记一次完整反向 <code>B = B_input + W = 2</code>（其中 <code>F = 1, B_input = 1, W = 1</code>，固定流水线设备数 <code>d = PP</code>）。传统单向流水线必须跨越 <code>d - 1</code> 级才能把首个反向信号传回 Stage 0；<strong>DualPipe</strong> 将 <code>d</code> 个物理设备视作对称双向通道，端到端半程跳数减半为 <code>d/2 - 1</code>。在预热与收尾边界上，每个 <code>F&amp;B</code> 块（耗时 <code>3</code>）配合单向 <code>B</code>（耗时 <code>2</code>），再通过延迟调度把 <code>3W</code> 填入原本的空闲缝隙，于是单跳净气泡缩减为 <code>F&amp;B + B - 3W = 3 + 2 - 3 = 2</code>；当 <code>d = 8</code> 时总气泡仅为 <code>(8/2 - 1) × 2 = 6.0</code>（<code>5.9%</code>），但每卡须保存 <code>2×</code> 参数。</p>',
-    '    <p><strong>DualPipeV（Sea AI Lab “Cut-in-half”）</strong>为把每卡参数降回 <code>1×</code>，在固定设备数 <code>d = 8</code> 下将每个阶段层数切半，折叠成 <code>2d = 16</code> 个半大小虚拟阶段的 V 形调度（每半段耗时为 <code>F/2, B/2, W/2</code>）：半程跳数变为 <code>d - 1 = 7</code> 个半段，因此总气泡时间等于 <code>(d - 1) × (F&amp;B + B - 3W)/2 = ((d - 1)/2)(F&amp;B + B - 3W) = 3.5 × 2 = 7.0</code>（<code>6.8%</code>），峰值激活为 <code>(2d + 1)</code> 个半段即 <code>d + 1/2 = 8.5</code>，同时因每卡切分为两个半段，段间 P2P 激活通信量变为 <code>2×</code>。</p>',
+    '    <p>把一个标准 Transformer 块拆开，清点反向传播必须留存的每一个前向中间张量（单位均归约为 <code>s · b · h</code> 字节倍数）：</p>',
+    '    <ul>',
+    '      <li><strong>Self-Attention 非二次项（非 TP <code>3 sbh</code> + TP 切分 <code>8 sbh / t</code>）</strong>：QKV 线性投影共享输入（<code>2 sbh</code>，开 SP 后降为 <code>2/t</code>）与注意力残差 Dropout 掩码（<code>1 sbh</code>，SP 降为 <code>1/t</code>）合计 <code>3 sbh</code>；经列切分后的 <code>Q, K</code> 输入（<code>2/t + 2/t = 4/t</code>）、<code>V</code> 输入（<code>2/t</code>）以及输出线性层 <code>W_O</code> 输入（<code>2/t</code>）合计 <strong><code>8 sbh / t</code></strong>。</li>',
+    '      <li><strong>MLP / FFN 支路（非 TP <code>3 sbh</code> + TP 切分 <code>16 sbh / t</code>）</strong>：第一线性层 <code>W_1 (h→4h)</code> 共享输入（<code>2 sbh</code>，SP 降为 <code>2/t</code>）与残差 Dropout 掩码（<code>1 sbh</code>，SP 降为 <code>1/t</code>）合计 <code>3 sbh</code>；进入 GeLU 非线性层的 <code>4h</code> 宽度张量（<code>8/t</code>）与第二线性层 <code>W_2 (4h→h)</code> 输入（<code>8/t</code>）合计 <strong><code>16 sbh / t</code></strong>。</li>',
+    '      <li><strong>双归一化层（非 TP <code>4 sbh</code>）与精确汇总</strong>：Attention 入口与 MLP 入口的两次 LayerNorm/RMSNorm 各保留 BF16 输入 <code>2 sbh</code>，合计 <code>4 sbh</code>。汇总全部非二次项：在纯 TP（关闭 SP）下，冗余复制项精确为 <code>3 + 3 + 4 = 10 sbh</code>，原生 TP 切分项精确为 <code>8/t + 16/t = 24 sbh / t</code>，即 <strong><code>(10 + 24/t) sbh</code></strong>；开启 SP 后，全部 <code>10 sbh</code> 沿序列维切分 <code>t</code> 份，精确化简为 <strong><code>34 sbh / t</code></strong>！</li>',
+    '      <li><strong>注意力核心 <code>O(s²)</code> 项（<code>5 a s² b / t</code>）</strong>：Attention Score 矩阵 <code>Q Kᵀ</code>（BF16 占 <code>2 a s² b / t</code>）+ Softmax 概率输出 <code>P</code>（BF16 占 <code>2 a s² b / t</code>）+ Attention Dropout 布尔掩码（INT8 占 <code>1 a s² b / t</code>）= <strong><code>5 a s² b / t = sbh · (5 a s / (h t))</code></strong>。当开启 FlashAttention-2/3/4 或 <code>selective_attn</code> 时，整个 <code>5 a s² b / t</code> 项从未落地到 HBM，而是于反向传播在片上 SRAM 内以微不足道的 <code>+4.76%</code> FLOPs 即时重算！</li>',
+    '    </ul>',
     '  </div>',
     '</details>',
 
-    '<h3 id="context-parallel">4. 上下文并行（CP）：Ring Attention、DeepSpeed-Ulysses 与 Hybrid USP</h3>',
-    '<p>在 128K–1M 长上下文训练中，单卡显存甚至装不下一条序列的激活，必须沿序列长度 <code>S</code> 切分到 <code>N_cp</code> 张卡上，主流方案有三种：</p>',
+    '<h2 id="b2-dp-tp">二、DP / ZeRO / FSDP2 与 TP+SP 通信精确等价证明</h2>',
+    '<p>把单卡显存压进安全线后，下一步的核心工程命题是：如何在 <code>1,024–16,384</code> 张卡上切分权重、序列与计算，同时不让集合通信拖垮 MFU？先厘清最基础、也最容易产生“因子 2 笔误”的两个并行维度：<strong>跨机数据并行（DP / ZeRO / FSDP2）</strong>与<strong>机内张量+序列并行（TP + SP）</strong>。</p>',
+
+    '<h3 id="zero-fsdp2">1. DP / ZeRO-1/2/3 / HSDP 与 PyTorch FSDP2（DTensor）</h3>',
+    '<p>经典 <strong>DDP（ZeRO-0）</strong> 在每张 DP 卡上完整复制全部 <code>16Ψ</code> 状态，反向结束后对 BF16 梯度执行一次 Ring AllReduce。以精确单位口径记（切忌混淆“BF16 元素数”与“字节数”！）：Ring AllReduce 拆分为一次 ReduceScatter（搬运 <code>((N_d-1)/N_d)Ψ</code> 元素）+ 一次 AllGather（再搬运 <code>((N_d-1)/N_d)Ψ</code> 元素），合计每卡每步收发 <strong><code>2((N_d-1)/N_d)Ψ</code> 个 BF16 元素 = <code>4((N_d-1)/N_d)Ψ</code> 字节</strong>。在 Llama-3 70B（<code>TP=8, PP=8, DP=16</code>，每卡分片参数 <code>Ψ_loc = 1.102B</code>）下，单步精确为 <strong><code>4.13 GB</code></strong>。</p>',
+    '<p><strong>ZeRO（Rajbhandari et al., SC 2020）</strong> 逐步消除冗余副本，却在通信量上划出了一条关键分界线：</p>',
     '<ul>',
-    '  <li><strong>Ring Attention</strong>：各卡持有本地 <code>Q</code> 分片，把 <code>K, V</code> 分块沿逻辑环传递 <code>N_cp - 1</code> 跳，同时在片内与 FlashAttention 计算重叠。为解决因果掩码（下三角）造成的负载不均（尾卡算力是首卡数倍），必须采用 <strong>Zigzag / Striped 交错切分</strong>（例如第 0 张卡拿首尾两段 <code>[0, 2N_cp - 1]</code>）。优点是不受注意力头数限制，适合跨机 IB。</li>',
-    '  <li><strong>DeepSpeed-Ulysses</strong>：用 4 次 <strong>All-to-All</strong> 在注意力前把“序列切分”转置为“头切分”（每卡算完整序列下的部分头），算完再转置回序列切分。总通信量（<strong>前向 MHA</strong>，含 <code>Q/K/V</code> 三路转置与输出 <code>O</code> 回传）恒定为 <code>4((N_cp - 1)/N_cp) B_m (S/N_cp) h b</code>，无多跳串联延迟，极契合机内 NVLink——但有一条<strong>硬约束：<code>N_cp ≤ n_kv</code></strong>！一旦超过 KV 头数，KV 头将被迫复制导致显存与通信失控。</li>',
-    '  <li><strong>Hybrid USP（Unified Sequence Parallelism）</strong>：将 <code>N_cp</code> 拆为二维网格——<strong>机内走 Ulysses（受 <code>n_kv</code> 约束，吃满 NVLink All-to-All），跨机走 Ring Attention（重叠掩盖 IB 延迟）</strong>，兼得低延迟与无限长度扩展能力。</li>',
+    '  <li><strong>ZeRO-1（切分优化器状态）与 ZeRO-2（切分优化器 + 梯度）</strong>：反向阶段改用 ReduceScatter 让每张 DP 卡只聚合自己管辖的那 <code>1/N_d</code> 份梯度，更新本地优化器切片后再通过 AllGather 广播更新后的 BF16 权重——总通信量与 DDP <strong>严格完全相等</strong>，同为 <strong><code>2Ψ</code> BF16 元素 = <code>4Ψ</code> 字节（<code>4.13 GB/step</code>）</strong>，却砍掉了 <code>75%–87.5%</code> 静态显存！这也是工业界万卡 3D 并行最常用 ZeRO-1 的原因。</li>',
+    '  <li><strong>ZeRO-3 / FSDP（全切分权重 + 梯度 + 优化器）</strong>：每层前向计算前必须临时 AllGather 完整 BF16 权重（<code>+1Ψ</code> 元素）并在算完后释放；反向计算前必须<strong>再次 AllGather 权重（<code>+1Ψ</code> 元素）</strong>，梯度算出后 ReduceScatter 归约（<code>+1Ψ</code> 元素）——总通信量升至 <strong><code>3((N_d-1)/N_d)Ψ</code> 个 BF16 元素 = <code>6((N_d-1)/N_d)Ψ</code> 字节（精确 <code>1.5×</code> DDP，Llama-3 70B 下为 <code>6.20 GB/step</code>）</strong>。在数百节点跨机规模下，通常结合 <strong>HSDP（Hybrid Sharded Data Parallel）</strong>：机内（或单 Pod 内）做 ZeRO-3 切分、跨 Pod 做 ZeRO-0/1 梯度 AllReduce，将 <code>1.5×</code> 权重预取通信锁在高速域内。</li>',
     '</ul>',
 
-    '<h3 id="expert-parallel">5. 专家并行（EP）与节点限制路由（DeepSeek-V3 <code>TP = 1</code> 范式）</h3>',
-    '<p>EP 将 <code>E</code> 个路由专家均分到 <code>N_ep</code> 张卡，每个 MoE 层需要 2 次 <strong>All-to-All</strong>（Dispatch 派发 Token、Combine 回收结果，DeepSeek-V3 Dispatch 阶段采用 FP8 <code>b_dispatch = 1</code> 直接减半通信字节）。在 64 卡跨 8 节点部署 256 个专家时，如果允许任意 Token 随意路由到全部 8 个节点，跨机 IB 流量将瞬间挤爆。DeepSeek-V3 利用 H800 机内<strong>单向实测有效 NVLink 带宽（约 <code>160 GB/s</code></strong>，对应标称双向 <code>400 GB/s</code> / 单向 <code>200 GB/s</code>）相对跨机单向 IB 带宽（<code>50 GB/s</code>）约 <strong><code>3.2×</code></strong> 的带宽比，强制施加<strong>节点限制路由（Node-Limited Routing，每 Token 最多路由到 <code>M = 4</code> 个节点）</strong>：每个 Token 先经 IB 跨机一次到达目标节点，再由高速 NVLink 在节点内广播给命中专家，使 IB 与 NVLink 同步饱和！正因 DualPipe + 节点限制 EP 已经把通信完全掩盖，DeepSeek-V3 在 <code>2,048</code> 张 H800 上实现了 <strong><code>PP = 16, EP = 64 (8 节点), ZeRO-1 DP, TP = 1</code></strong>（零张量并行开销）。</p>',
+    '<div class="compare-grid">',
+    '  <div class="compare-col" data-tone="danger">',
+    '    <p class="compare-col-title">✕ 上一代 PyTorch FSDP1（FlatParameter 拼接模型）</p>',
+    '    <ul>',
+    '      <li>将整层所有异构权重（Norm、2D Linear、Bias）强行展平拼接成一根巨大 1D <code>FlatParameter</code> 缓冲再做切分。</li>',
+    '      <li><strong>致命痛点</strong>：① 极易引发 CUDA Allocator 显存碎片与 <code>record_stream</code> 延迟释放毛刺；② 难以与 <code>TP</code>、<code>CP</code> 正交叠加（手写钩子冲突）；③ 无法按参数粒度差异化应用 FP8 量化或 <strong>Muon 2D / AdamW 1D 混合优化器</strong>；④ 保存 Checkpoint 需昂贵的全局聚合重排。</li>',
+    '    </ul>',
+    '  </div>',
+    '  <div class="compare-col" data-tone="ok">',
+    '    <p class="compare-col-title">✓ 现代 PyTorch FSDP2（fully_shard + 逐参数 DTensor）</p>',
+    '    <ul>',
+    '      <li>彻底废除 <code>FlatParameter</code>，将每个模型权重独立表示为第 0 维切分的 <strong><code>DTensor(Shard(0))</code></strong>（详见官方文档）。</li>',
+    '      <li><strong>工程红利</strong>：① 原生零碎片、显存行为完全确定；② 无缝组合多维 <code>DeviceMesh("dp", "cp", "tp")</code>，轻松实现 <code>FSDP2 + TP + SP + CP</code> 组合并行；③ 天然支持按张量类型挂载 <code>Float8Tensor</code> 与 <code>torch.optim.Muon</code>；④ 配合 PyTorch DCP / ByteCheckpoint 直接按 <code>DTensor</code> 元数据异步无聚合存盘。</li>',
+    '    </ul>',
+    '  </div>',
+    '</div>',
 
-    '<h2 id="b2-quant">三、数量级估算与实测对照：PP 气泡与 5D 显存账本</h2>',
-    '<p>下面用统一黄金算例（<strong>固定流水线设备数 <code>d = PP = 8</code></strong>，<code>M = 32, F = 1, B = B_input + W = 2, W = 1, F&amp;B = 3</code>，有效计算时间 <code>M(F + B) = 32 × 3 = 96</code>）对比五种流水线调度策略的精确气泡比例、参数副本、峰值激活与 P2P 通信：</p>',
+    '<p>在通信隐藏与扩展性层面，PyTorch FSDP2 与底层 NCCL 集合通信（参见 Zhiyi Hu 等人 <code>arXiv:2507.04786</code> 与十万卡通信综述 <code>arXiv:2510.20171</code>）的协同细节决定了万卡规模下的有效带宽利用率：首先，FSDP2 虽然相比 ZeRO-1/2 多出 <code>1.5×</code> 权重拉取通信（<code>6Ψ</code> B vs <code>4Ψ</code> B），但通过<strong>前向双缓冲异步预取（<code>set_modules_to_forward_prefetch</code>）</strong>与<strong>反向异步 <code>ReduceScatter</code> 重叠</strong>——在 GPU 正在计算第 <code>l</code> 层 Tensor Core GEMM 时，后台独立通信流提前执行第 <code>l+1</code> 层权重的 <code>AllGather</code>——只要单层计算时间大于该层权重的跨机 <code>AllGather</code> 时间（即足够大的每卡批大小 <code>b·s</code>），这 <code>+2Ψ</code> B 额外通信几乎可以 100% 隐身在计算背后！其次，当 <code>DP</code> 规模推上数千节点时，单纯依赖跨机全范围 FSDP2（纯 ZeRO-3）会让小包 <code>AllGather</code> 延迟迅速放大并受限于跨机树形带宽；此时切换为 <strong>2D HSDP（机内 8 卡或单机柜 72 卡 NVLink 域做 <code>Shard</code>，跨机 InfiniBand 域做 <code>Replicate</code> 梯度归约）</strong>，既吃到了 NVSwitch NVLS 多播硬件加速（机内聚合带宽近乎线速），又把跨机通信彻底降回了每步末尾一次大块异步梯度 <code>AllReduce</code>。最后，在梯度累积（<code>M</code> 个微批才更新一次参数）场景下，务必对前 <code>M - 1</code> 个微批调用 <code>model.set_requires_gradient_sync(False)</code> 关闭跨卡梯度归约，仅在本地累加未切分梯度，等到最后一个微批才触发单次 <code>ReduceScatter</code>；若单卡显存尚有余量，甚至可将 FSDP2 设为 <code>reshard_after_forward=False</code>（退化为 ZeRO-2 行为，前向后不释放权重，彻底省去反向传播的第二次 <code>AllGather</code>），把每步网络流量直接削减三分之一！</p>',
 
-    '<div class="math-block">',
-    '  <div><strong>流水线气泡比例公式（固定设备数 d = PP = 8，完整反向 B = B_input + W = 2）</strong></div>',
-    '  <div>Bubble % = T_bubble / (M · (F + B) + T_bubble) × 100%，其中 M · (F + B) = 32 × 3 = 96.0</div>',
-    '  <div>1F1B：      T_bub = (8 - 1)(1 + 2)       = 21.0  →  21.0 / 117.0 = 17.9%</div>',
-    '  <div>ZB1P：      T_bub = (8 - 1)(1 + 2 - 2)   =  7.0  →   7.0 / 103.0 =  6.8%</div>',
-    '  <div>DualPipeV： T_bub = ((8 - 1)/2)(3 + 2 - 3) =  7.0  →   7.0 / 103.0 =  6.8%（1× 参数，2× P2P）</div>',
-    '  <div>DualPipe：  T_bub = (8/2 - 1)(3 + 2 - 3) =  6.0  →   6.0 / 102.0 =  5.9%（2× 参数，1× P2P）</div>',
-    '  <div class="math-note">记号警示：此处 <code>B</code> 必须代表包含 <code>B_input + W</code> 的完整反向耗时（<code>2</code>），而非仅激活反向 <code>B_input</code>（<code>1</code>），否则 ZB1P 公式 <code>F + B - 2W</code> 会误算出 0。</div>',
+    '<details class="optional-deep deep-spec">',
+    '  <summary>PyTorch FSDP2 DTensor 布局语义（Shard / Replicate / Partial）与嵌套 TP 零重排规则</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>PyTorch 2.x 分布式体系之所以能够以声明式代码组合 <code>(dp, cp, tp)</code> 多维并行，全赖 <strong><code>DTensor</code>（Distributed Tensor）</strong> 的三种正交分片放置原语（Placement）：<strong><code>Shard(dim)</code></strong> 表示沿指定逻辑维均匀切分、<strong><code>Replicate()</code></strong> 表示在子网格各卡完全复制、<strong><code>Partial(reduce_op)</code></strong> 表示各卡持有待归约的部分和（如 <code>RowwiseParallel</code> 刚算完矩阵乘尚未归约的状态）。在 <code>FSDP2 + TP + SP</code> 联合装配时必须严格遵守三条底层契约：</p>',
+    '    <ul>',
+    '      <li><strong>正交切分轴防步幅拷贝</strong>：<code>fully_shard</code> 默认沿模型参数第 <code>0</code> 维施加 <code>Shard(0)</code>，而 <code>ColwiseParallel</code> 同样切分输出维度（<code>weight.shape[0]</code>），<code>RowwiseParallel</code> 切分输入维度（<code>weight.shape[1]</code>）。在二维 <code>DeviceMesh("dp", "tp")</code> 上，同一权重先被 TP 切分、再被 FSDP2 沿第 0 维做二次嵌套切分，要求每层权重外维必须被 <code>TP × DP_shard</code> 整除（或在无法整除时退化为显式 padding），否则会触发隐式内存重排导致性能退化。</li>',
+    '      <li><strong>消除 <code>Partial → Replicate</code> 多余 <code>AllReduce</code></strong>：如果忘记在 <code>RowwiseParallel</code> 上显式传入 <code>output_layouts=Shard(1)</code>（序列维），<code>DTensor</code> 会先触发一次 <code>AllReduce</code> 把 <code>Partial</code> 转为 <code>Replicate</code>，再在下一层的 <code>SequenceParallel</code> 入口重新切分序列——直接平白浪费一半通信带宽！声明 <code>output_layouts=Shard(1)</code> 后，<code>DTensor</code> 调度器会自动将 <code>Partial → Shard(1)</code> 精确编译为单次 <code>ReduceScatter</code>，守住 TP+SP 零增字节不变式。</li>',
+    '      <li><strong>混合精度 <code>reduce_dtype=torch.float32</code> 与梯度累加语义</strong>：虽然前向与反向 GEMM 在 BF16/FP8 中执行，跨数千张 DP 卡的梯度 <code>ReduceScatter</code> 若在 BF16 中直接归约，极易因指数对齐舍入导致小梯度系统性消失（见 <a class="cross-link" href="#b3">↗ B3</a>）。FSDP2 的 <code>MixedPrecisionPolicy(param_dtype=bfloat16, reduce_dtype=float32)</code> 保证跨节点归约全程保持 FP32 精度，仅在单卡权重更新完毕后再向下转型回 BF16。</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
+    '<h3 id="tp-sp">2. Megatron TP + Sequence Parallelism（SP）共轭通信精确守恒证明</h3>',
+    '<p>当单层权重或激活仍超出单卡容量时，<strong>张量并行（Tensor Parallelism，Megatron-LM，Narayanan et al., SC 2021）</strong> 沿隐藏维切分每层内部的两个大型矩阵乘块（Self-Attention 与 MLP）：第一个投影采用 <strong>ColumnParallelLinear</strong>（按输出列切分 <code>t</code> 份，各卡各自独立完成 SiLU/Softmax 非线性），第二个投影采用 <strong>RowParallelLinear</strong>（按输入行切分 <code>t</code> 份，局部乘完后执行一次 <code>AllReduce</code> 求和还原完整隐藏态）。</p>',
+    '<p>但经典 TP 留下了一块顽固盲区：夹在 Attention 与 MLP 之间的 <strong>RMSNorm / LayerNorm 与残差 Dropout</strong> 在每张 TP 卡上仍以完整序列长度 <code>s</code> 冗余运行并保存 <code>10 sbh</code> 激活！Korthikanti（<code>arXiv:2205.05198</code>）引入 <strong>Sequence Parallelism（SP）</strong>：利用 <code>AllReduce ≡ ReduceScatter + AllGather</code> 的代数分解，在 RowParallel 出口<strong>只做 <code>ReduceScatter</code></strong>（把聚合后的完整张量立刻沿序列维 <code>s</code> 切分给 <code>t</code> 张卡，每卡仅持 <code>s/t</code> 长度！），于是 RMSNorm、残差加法与 Dropout 全部在 <code>s/t</code> 切片上零冗余执行并省去 <code>10(1 - 1/t) sbh</code> 激活；等到进入下一个 ColumnParallel 入口前再做一次 <code>AllGather</code> 拼回完整序列！</p>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>TP vs TP+SP 共轭算子 f/f̄ 通信量严格守恒证明（严守元素与字节双口径）</span>',
+    '    <span class="formula-tag">TP+SP INVARIANCE · B2</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① 纯 TP（无 SP）：前向 2×AllReduce + 反向 2×AllReduce = 4×AllReduce(bsh)\n' +
+    '                  = 4 × [ 2 · ((t-1)/t) · bsh ] = 8 · ((t-1)/t) · bsh  [BF16 元素]\n' +
+    '                  = 16 · ((t-1)/t) · bsh                               [BF16 字节]\n' +
+    '② TP + SP：       前向 (2×AG + 2×RS) + 反向 (2×RS + 2×AG) = 4×AG + 4×RS\n' +
+    '                  = (4 + 4) × ((t-1)/t) · bsh   = 8 · ((t-1)/t) · bsh  [BF16 元素]\n' +
+    '                  = 16 · ((t-1)/t) · bsh                               [BF16 字节]\n' +
+    '③ Llama-3 70B 核验 (t=8, s=8192, b=1, h=8192)：469.76M 元素 = 939.52 MB (896.00 MiB) / 层！' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>要素零增量</dt><dd>SP 不仅没有增加哪怕 <code>1 Byte</code> 的总通信量，反而将每层激活显存硬生生砍掉 <code>8.75 sbh = 587.20 MB/层</code>（Stage 0 总省 <strong><code>46.97 GB</code></strong>！）</dd></div>',
+    '    <div><dt>强同步硬约束</dt><dd>TP+SP 通信全部落在前向/反向关键路径（无法完全被下层遮蔽）；按 <code>939.52 MB/层 × 80 层 = 75.16 GB/step</code> 算，必须死锁机内 <strong>NVLink（<code>450–900 GB/s</code> 单向）</strong>，严禁跨机 IB（<code>50 GB/s</code> 会让通信暴涨 <code>9×</code> 直接腰斩 MFU）！</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>物理铁律：</strong>凡是开启 <code>TP &gt; 1</code> 的现代预训练任务，永远默认绑定开启 <code>SP</code>（零通信税、白赚 3× 激活压缩）；同时除非使用 GB200 NVL72 全机柜大 NVLink 域，否则单节点 8 卡机器上 <code>TP</code> 的绝对物理上限就是 <code>8</code>。</p>',
+    '</div>',
+
+    '<p>进一步用集合通信的 <strong><code>α-β</code> 延迟—带宽模型</strong>（参见 <a class="cross-link" href="#a5">↗ A5 集合通信与集群网络</a>）定量验算 <code>TP+SP</code> 为何绝不可跨机：在 Llama-3 70B（<code>TP=8, s=8,192, b=1, h=8,192</code>）下，单层前向 + 反向全双工单向链路合计传输 <strong><code>939.52 MB</code></strong>（即前向与反向各 <code>469.76 MB</code>，各对应 <code>2×AG + 2×RS</code>）。单层因果前向计算在 H100（50% MFU = <code>494.8 TFLOPS</code>）上仅耗 <code>3.82 ms</code>，前反向总计算约 <strong><code>11.46 ms</code></strong>。如果在机内 <strong>NVLink 4（单卡单向有效带宽约 <code>380–420 GB/s</code>，开启 NVSwitch 多播归约 NVLS 接近满速）</strong> 上跑，每层全部 <code>939.52 MB</code> 通信耗时仅约 <strong><code>2.24–2.47 ms</code></strong>，占单层计算时间不到 <code>20%</code>，且其中 <code>AllGather</code> 还可与 <code>ColumnParallel</code> 分块矩阵乘做细粒度 GEMM-Comm 重叠（异步 Tensor Core 切块流水），将真实暴露通信压到 <code>&lt; 8%</code>；但一旦把 <code>TP</code> 跨过节点边界压到 <strong>400Gb/s InfiniBand（有效单向 <code>~45–50 GB/s</code>）</strong>，同样 <code>939.52 MB</code> 的强同步通信时间立刻暴涨至 <strong><code>18.79–20.88 ms</code></strong>——整整比单层全部前反向计算（<code>11.46 ms</code>）还要长 <strong><code>1.6×–1.8×</code></strong>，GPU 超过六成时间彻底停在 NCCL 同步栅栏上，整机 MFU 从 <code>52%</code> 断崖跌破 <code>20%</code>！因此，在规划任何新模型并行拓扑前，必须先把每层 <code>TP+SP</code> 字节数除以目标物理域的有效单向 BusBW（AG/RS 为 <code>AlgBW × (t-1)/t</code>，等效 AllReduce 为 <code>AlgBW × 2(t-1)/t</code>），确认 <code>T_comm / T_comp &lt; 0.25</code> 再落地。</p>',
+
+    '<figure class="diagram-figure">',
+    '  <div class="diagram-scroll">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 392" role="img" aria-label="图 B2-1：Megatron TP+SP 共轭算子前反向数据流、通信守恒与 10 sbh 激活切分图">',
+    '      <defs>',
+    '        <marker id="b2-f1-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
+    '        </marker>',
+    '        <marker id="b2-f1-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
+    '        </marker>',
+    '      </defs>',
+    '      <rect x="0" y="0" width="760" height="392" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">Megatron TP + SP 前反向共轭通信守恒：零增字节切分 10 sbh 激活</text>',
+
+    '      <rect x="18" y="48" width="126" height="106" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="81" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">SP 区域 (s/t)</text>',
+    '      <text x="81" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="13">RMSNorm + 残差</text>',
+    '      <text x="81" y="122" text-anchor="middle" fill="var(--diag-ink)" font-size="13">激活除以 t = TP</text>',
+    '      <text x="81" y="144" text-anchor="middle" fill="var(--diag-ink)" font-size="13">省 46.97 GB 峰</text>',
+
+    '      <rect x="166" y="64" width="106" height="74" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="219" y="88" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">算子 g (AG)</text>',
+    '      <text x="219" y="110" text-anchor="middle" fill="var(--diag-ink)" font-size="13">前: AllGather</text>',
+    '      <text x="219" y="130" text-anchor="middle" fill="var(--diag-ink)" font-size="13">反: ReduceScat</text>',
+
+    '      <rect x="294" y="48" width="176" height="106" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="382" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">TP 区域 (完整 s)</text>',
+    '      <text x="382" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="13">ColumnParallel (QKV/Up)</text>',
+    '      <text x="382" y="122" text-anchor="middle" fill="var(--diag-ink)" font-size="13">本地头/门控非线性计算</text>',
+    '      <text x="382" y="144" text-anchor="middle" fill="var(--diag-ink)" font-size="13">RowParallel (W_O/Down)</text>',
+
+    '      <rect x="492" y="64" width="106" height="74" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="545" y="88" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">算子 ḡ (RS)</text>',
+    '      <text x="545" y="110" text-anchor="middle" fill="var(--diag-ink)" font-size="13">前: ReduceScat</text>',
+    '      <text x="545" y="130" text-anchor="middle" fill="var(--diag-ink)" font-size="13">反: AllGather</text>',
+
+    '      <rect x="620" y="48" width="122" height="106" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="681" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">SP 区域 (s/t)</text>',
+    '      <text x="681" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Dropout + 残差加</text>',
+    '      <text x="681" y="122" text-anchor="middle" fill="var(--diag-ink)" font-size="13">下层 RMSNorm</text>',
+    '      <text x="681" y="144" text-anchor="middle" fill="var(--diag-ink)" font-size="13">全程零冗余序列</text>',
+
+    '      <line x1="144" y1="101" x2="162" y2="101" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-f1-arrow)" />',
+    '      <line x1="272" y1="101" x2="290" y2="101" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-f1-arrow)" />',
+    '      <line x1="470" y1="101" x2="488" y2="101" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-f1-arrow)" />',
+    '      <line x1="598" y1="101" x2="616" y2="101" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-f1-arrow)" />',
+
+    '      <rect x="18" y="182" width="724" height="164" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="380" y="208" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">每层通信量严格守恒核算（Attention + MLP 两个 TP 块 · 前向 + 反向）</text>',
+
+    '      <rect x="36" y="224" width="330" height="106" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.4" />',
+    '      <text x="201" y="250" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">纯 TP (关闭 SP)</text>',
+    '      <text x="201" y="274" text-anchor="middle" fill="var(--diag-ink)" font-size="13">通信：4 × AllReduce = 8((t-1)/t)bsh 元素</text>',
+    '      <text x="201" y="296" text-anchor="middle" fill="var(--diag-ink)" font-size="13">BF16 字节：16((t-1)/t)bsh = 939.52 MB/层</text>',
+    '      <text x="201" y="318" text-anchor="middle" fill="var(--diag-ink)" font-size="13">激活痛点：Norm/Dropout 10 sbh 冗余 69.79 GB</text>',
+
+    '      <rect x="394" y="224" width="330" height="106" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="559" y="250" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">TP + SP (生产标配)</text>',
+    '      <text x="559" y="274" text-anchor="middle" fill="var(--diag-ink)" font-size="13">通信：4×AG + 4×RS = 8((t-1)/t)bsh 元素</text>',
+    '      <text x="559" y="296" text-anchor="middle" fill="var(--diag-ink)" font-size="13">BF16 字节：16((t-1)/t)bsh = 939.52 MB/层</text>',
+    '      <text x="559" y="318" text-anchor="middle" fill="var(--diag-ink)" font-size="13">激活红利：选择性重算峰值压至 22.82 GB (3.06×)</text>',
+
+    '      <text x="380" y="376" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">物理红线：TP+SP 每层 939.52 MB 强同步通信必须锁定机内 NVLink，严禁跨越 InfiniBand 节点边界</text>',
+    '    </svg>',
+    '  </div>',
+    '  <figcaption class="diagram-caption">图 B2-1：TP+SP 通过将 AllReduce 拆解为成对共轭的 AllGather 与 ReduceScatter，在严格零新增字节下将 LayerNorm/Dropout 激活均摊给 t 张卡。</figcaption>',
+    '</figure>',
+
+    '<h2 id="dualpipe">三、流水线并行（PP）调度演化与气泡精确公式</h2>',
+    '<p>跨出单个 8 卡节点边界后，<strong>流水线并行（Pipeline Parallelism, PP）</strong> 按网络层数将模型纵向切成 <code>PP</code> 个 Stage，相邻 Stage 之间在每步仅需通过点对点（P2P）收发一个隐藏态激活张量（<code>b · s_loc · h · 2 B</code>，且受 SP 切分），通信量远小于 TP，对跨机 InfiniBand 极为友好。然而 PP 面临自己的核心敌人——<strong>流水线启动/排空空转气泡（Pipeline Bubble）</strong>与<strong>Stage 0 峰值激活堆积</strong>。从 2021 年到 2025 年，流水线调度经历了五次革命性跃迁：</p>',
+
+    '<ol class="step-timeline">',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">01</span><span class="step-title">1F1B（Megatron-LM）与 Interleaved 1F1B（虚拟 Stage 交错）</span><span class="step-badge">17.9% → 5.2% · 4× P2P 税</span></div>',
+    '    <div class="step-body">1F1B 用“前向一个、立刻反向一个”的稳态交错将峰值在飞微批从朴素 GPipe 的 <code>M</code> 压到 <code>PP</code>；但气泡时间 <code>(PP-1)(F+B_tot)</code> 在 <code>PP=8, M=32</code> 下仍高达 <strong><code>17.9%</code></strong>。Interleaved 1F1B 给每卡分配 <code>v</code> 个不连续的虚拟层块，把气泡缩小 <code>v</code> 倍（<code>v=4</code> 时降至 <strong><code>5.2%</code></strong>），代价是跨机 P2P 通信激增 <strong><code>v</code> 倍（<code>4×</code>）</strong>且峰值激活微升至 <code>PP + (PP-1)/v</code>。</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">02</span><span class="step-title">Zero-Bubble ZB1P / ZB2P（ICLR 2024，arXiv:2401.10241）</span><span class="step-badge">6.8% → 0.0% · 拆解 B_in / W</span></div>',
+    '    <div class="step-body">Penghui Qi 等人发现：线性层反向传播由两个完全独立的矩阵乘构成——<strong>对输入求导 <code>B_in</code>（<code>dX = dY W</code>，阻塞上游 Stage）</strong> 与 <strong>对权重求导 <code>W</code>（<code>dW = Xᵀ dY</code>，毫无上游依赖，可以推迟到任意空闲气泡里填缝！）</strong>。记标准计算时间 <code>F = 1, B_in = 1, W = 1 (B_tot = 2)</code>：<strong>ZB1P</strong> 保持与 1F1B 相同的 <code>1× PP</code> 激活上限，把气泡从 <code>17.9%</code> 猛压至 <strong><code>6.8%</code></strong>；<strong>ZB2P</strong> 允许峰值激活翻倍至 <code>2× PP</code>，塞满全部尾气泡，首次达成理论 <strong><code>0.0%</code> 零气泡</strong>！</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">03</span><span class="step-title">ZBV（V-Shape Zero-Bubble + Optimizer Post-Validation）</span><span class="step-badge">0.0% 气泡 · 1× 激活 · 零全局同步</span></div>',
+    '    <div class="step-body">Sea AI Lab 进一步推出 V 形对称折叠调度 <strong>ZBV</strong>：每张卡同时托管正反两半对称层（如 Stage 0 持第 1 层与最后 1 层），既实现 <strong><code>0.0%</code> 零气泡</strong>，又把峰值在飞激活从 ZB2P 的 <code>2× PP</code> 压回 <strong><code>1× PP</code></strong>（代价是 P2P 通信 <code>2×</code>）；更关键的是引入 <strong>Optimizer Post-Validation</strong> 乐观提交机制，彻底消除每步末尾阻断零气泡的全局 <code>grad_norm</code> 同步栅栏！</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">04</span><span class="step-title">DeepSeek-V3 DualPipe 与开源 DualPipeV（双向重叠掩盖 EP）</span><span class="step-badge">5.9% (2× 权) → 6.8% (1× 权)</span></div>',
+    '    <div class="step-body">纯零气泡在稠密模型上很完美，但在 64 路跨机 EP MoE 上，单步 EP All-to-All 通信极难被单个前向或反向掩盖。<strong>DualPipe</strong> 从流水线两端同时灌入两股反向微批流，在稳态区将前向块与反向块拼成对称 <strong><code>F&amp;B</code> 重叠核</strong>（让前向的 EP All-to-All 与反向的计算互相遮蔽），在 <code>PP=8, M=32</code> 下实现 <strong><code>5.9%</code></strong> 气泡，唯独需要在每张卡存放 <strong><code>2×</code> 权重</strong>；随后开源的 <strong>DualPipeV</strong> 吸收 V 形折叠思路，以 <code>2× P2P</code> 换回 <strong><code>1×</code> 权重</strong>（气泡 <strong><code>6.8%</code></strong>，峰值激活 <code>PP+0.5 = 8.5</code>，且支持奇数 <code>PP</code>）。</div>',
+    '  </li>',
+    '</ol>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>统一口径流水线气泡闭式方程（固定标尺：PP = 8, M = 32, F = 1, B_in = 1, W = 1, Useful = 96.0）</span>',
+    '    <span class="formula-tag">PIPELINE SCHEDULING · B2</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① 1F1B：           T_bub = (PP - 1) · (F + B_tot)                  = 7 × 3 = 21.00  →  17.95% (17.9%)\n' +
+    '② Interleaved(v)： T_bub = ((PP - 1) / v) · (F + B_tot)            = 5.25 (@v=4)    →   5.19%  (5.2%)\n' +
+    '③ ZB1P：           T_bub = (PP - 1) · max(0, F + B_tot - 2W)       = 7 × 1 =  7.00  →   6.80%  (6.8%)\n' +
+    '④ ZB2P / ZBV：     T_bub = (PP - 1) · max(0, F + B_tot - 3W)       = 7 × 0 =  0.00  →   0.00%  (0.0%)\n' +
+    '⑤ DualPipe：       T_bub = (PP/2 - 1) · (T_{F&amp;B} + B_tot - 3W)     = 3 × 2 =  6.00  →   5.88%  (5.9%)\n' +
+    '⑥ DualPipeV：      T_bub = ((PP - 1) / 2) · (T_{F&amp;B} + B_tot - 3W) = 3.5×2 =  7.00  →   6.80%  (6.8%)' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>气泡率定义</dt><dd><code>Bubble % = T_bub / (M · (F + B_tot) + T_bub)</code>；在 <code>M = 32, F+B_tot = 3</code> 时有效计算总量为 <code>96.0</code></dd></div>',
+    '    <div><dt>T_{F&amp;B}</dt><dd>DualPipe 双向融合重叠块耗时，取 <code>F + B_tot = 3.0</code>（当 EP 通信被完美遮蔽于计算之内）</dd></div>',
+    '    <div><dt>权重 vs 激活</dt><dd>DualPipe 付出 <code>2×</code> 权重换双向零阻 EP 重叠；DualPipeV 与 ZBV 用 V 形折叠守住 <code>1×</code> 权重与 <code>1×</code> 级激活，仅多 <code>2×</code> P2P</dd></div>',
+    '    <div><dt>与 Calc 2 一致</dt><dd>以上全部闭式数值与下方 Lab 2（<code>calc-engine.js</code>）实算结果精确吻合至小数点后两位</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>调度选型铁律：</strong>稠密模型（无 EP All-to-All 通信掩盖刚需）首选 <strong>ZBV / ZB1P</strong>——绝不要给稠密模型硬套 DualPipe 白白让权重显存翻倍；大规模细粒度 MoE（高 EP 度跨机通信受限）则优先选用 <strong>DualPipeV</strong>（或显存充裕时用 <strong>DualPipe</strong>）把 All-to-All 藏进 <code>F&amp;B</code> 双向重叠区。</p>',
     '</div>',
 
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
     '    <thead>',
     '      <tr>',
-    '        <th scope="col">PP 调度策略（固定设备数 <code>d = PP = 8</code>）</th>',
-    '        <th scope="col">气泡时间公式</th>',
-    '        <th scope="col" class="num">气泡时间</th>',
-    '        <th scope="col" class="num">气泡比例</th>',
-    '        <th scope="col" class="num">参数副本</th>',
-    '        <th scope="col" class="num">峰值激活</th>',
+    '        <th scope="col">PP 调度策略（PP=8, M=32）</th>',
+    '        <th scope="col" class="num">气泡时间 T_bub</th>',
+    '        <th scope="col" class="num">气泡率</th>',
+    '        <th scope="col" class="num">权重倍率</th>',
+    '        <th scope="col" class="num">峰值在飞微批</th>',
     '        <th scope="col" class="num">P2P 通信</th>',
+    '        <th scope="col">核心工程取舍</th>',
     '      </tr>',
     '    </thead>',
     '    <tbody>',
-    '      <tr>',
-    '        <td><strong>1F1B</strong></td>',
-    '        <td><code>(d - 1)(F + B)</code></td>',
-    '        <td class="num">21.0</td>',
-    '        <td class="num">17.9%</td>',
-    '        <td class="num">1×</td>',
-    '        <td class="num"><code>d</code> (8.0)</td>',
-    '        <td class="num">1×</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>Interleaved 1F1B (v = 2)</strong></td>',
-    '        <td><code>((d - 1) / v)(F + B)</code></td>',
-    '        <td class="num">10.5</td>',
-    '        <td class="num">9.9%</td>',
-    '        <td class="num">1×</td>',
-    '        <td class="num"><code>d(1+(d-1)/(d·v))</code><br><small>1.4375·d (11.5)</small></td>',
-    '        <td class="num">v× (2×)</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>ZB1P (ZeroBubble)</strong></td>',
-    '        <td><code>(d - 1)(F + B - 2W)</code></td>',
-    '        <td class="num">7.0</td>',
-    '        <td class="num">6.8%</td>',
-    '        <td class="num">1×</td>',
-    '        <td class="num"><code>d</code> (8.0)</td>',
-    '        <td class="num">1×</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>DualPipe (DeepSeek-V3)</strong></td>',
-    '        <td><code>(d/2 - 1)(F&amp;B + B - 3W)</code></td>',
-    '        <td class="num"><strong>6.0</strong></td>',
-    '        <td class="num"><strong>5.9%</strong></td>',
-    '        <td class="num"><strong>2×</strong> (大 EP 摊薄)</td>',
-    '        <td class="num"><code>d + 1</code> (9.0)</td>',
-    '        <td class="num">1×</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>DualPipeV (V 型折叠)</strong></td>',
-    '        <td><code>((d - 1)/2)(F&amp;B + B - 3W)</code></td>',
-    '        <td class="num"><strong>7.0</strong></td>',
-    '        <td class="num"><strong>6.8%</strong></td>',
-    '        <td class="num"><strong>1×</strong></td>',
-    '        <td class="num"><code>d + 1/2</code> (8.5)</td>',
-    '        <td class="num"><strong>2×</strong></td>',
-    '      </tr>',
+    '      <tr><td><strong>1F1B (基线)</strong></td><td class="num">21.00</td><td class="num">17.9%</td><td class="num">1×</td><td class="num">8 (<code>PP</code>)</td><td class="num">1×</td><td>实现简单，小 <code>M/PP</code> 下空转高</td></tr>',
+    '      <tr><td>Interleaved (<code>v = 2</code>)</td><td class="num">10.50</td><td class="num">9.9%</td><td class="num">1×</td><td class="num">11.5</td><td class="num">2×</td><td>气泡减半，激活增 44% 且 P2P 翻倍</td></tr>',
+    '      <tr><td>Interleaved (<code>v = 4</code>)</td><td class="num">5.25</td><td class="num">5.2%</td><td class="num">1×</td><td class="num">9.75</td><td class="num">4×</td><td>跨机小包 P2P 延迟税重</td></tr>',
+    '      <tr><td><strong>Zero-Bubble ZB1P</strong></td><td class="num">7.00</td><td class="num">6.8%</td><td class="num">1×</td><td class="num">8 (<code>1×PP</code>)</td><td class="num">1×</td><td>拆 <code>B_in/W</code>，零额外显存压缩气泡 2.6×</td></tr>',
+    '      <tr><td>Zero-Bubble ZB2P</td><td class="num">0.00</td><td class="num"><strong>0.0%</strong></td><td class="num">1×</td><td class="num"><strong>16</strong> (<code>2×PP</code>)</td><td class="num">1×</td><td>彻底零气泡，但峰值激活翻倍易 OOM</td></tr>',
+    '      <tr><td><strong>Zero-Bubble ZBV</strong></td><td class="num">0.00</td><td class="num"><strong>0.0%</strong></td><td class="num">1×</td><td class="num"><strong>8</strong> (<code>1×PP</code>)</td><td class="num">2×</td><td>V 形折叠 + 乐观验证，稠密模型终极解</td></tr>',
+    '      <tr><td><strong>DualPipe (DS-V3)</strong></td><td class="num">6.00</td><td class="num">5.9%</td><td class="num"><strong>2×</strong></td><td class="num">9 (<code>PP+1</code>)</td><td class="num">1×</td><td>双向 <code>F&amp;B</code> 掩盖 MoE EP；代价 2× 权重</td></tr>',
+    '      <tr><td><strong>DualPipeV</strong></td><td class="num">7.00</td><td class="num">6.8%</td><td class="num"><strong>1×</strong></td><td class="num">8.5 (<code>PP+0.5</code>)</td><td class="num">2×</td><td>V 形消去 2× 权重税，支持奇数 PP</td></tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
-    '<p class="table-note">*注：上表严格采用 Sea AI Lab “Cut-in-half” 表 1 与下方 <code>Calc 2</code> 一致的<strong>固定设备数 <code>d = PP</code></strong> 口径。Interleaved 1F1B 峰值激活依 Megatron-LM v2（SC21）为 <code>PP(1 + (PP - 1)/(PP · v)) = PP + (PP - 1)/v</code>（<code>PP = 8, v = 2</code> 时为 <code>11.5 = 1.4375·PP</code>，且随 <code>v</code> 增大单调趋近 <code>PP</code>）。</p>',
 
-    '<p>在下方 5D 分布式并行实验室中，自由调节集群卡数、ZeRO/FSDP2、TP/PP/CP/EP 切分与优化器类型，实时检验显存是否 OOM、Ulysses 是否触发 <code>N_cp &gt; n_kv</code> 告警以及流水线气泡曲线：</p>',
+    '<figure class="diagram-figure">',
+    '  <div class="diagram-scroll">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 416" role="img" aria-label="图 B2-2：1F1B、ZB1P、ZB2P、ZBV 与 DualPipe 五轨流水线调度甘特演化对比图">',
+    '      <defs>',
+    '        <marker id="b2-f2-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
+    '        </marker>',
+    '        <marker id="b2-f2-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
+    '        </marker>',
+    '      </defs>',
+    '      <rect x="0" y="0" width="760" height="416" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">流水线调度五代演进：拆分 B_in / W 与 V 形双向重叠压缩气泡</text>',
+
+    '      <text x="20" y="76" fill="var(--diag-ink)" font-size="13" font-weight="700">1F1B (17.9%)</text>',
+    '      <rect x="148" y="54" width="68" height="34" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
+    '      <text x="182" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="13">F1..F4</text>',
+    '      <rect x="220" y="54" width="78" height="34" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.3" stroke-dasharray="4,3" />',
+    '      <text x="259" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="13">启动气泡</text>',
+    '      <rect x="302" y="54" width="236" height="34" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.3" />',
+    '      <text x="420" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="13">稳态交错 F / B_tot(不可拆)</text>',
+    '      <rect x="542" y="54" width="112" height="34" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.3" stroke-dasharray="4,3" />',
+    '      <text x="598" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="13">尾排空气泡</text>',
+    '      <text x="702" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="13">1×权 · 1×活</text>',
+
+    '      <text x="20" y="136" fill="var(--diag-ink)" font-size="13" font-weight="700">ZB1P (6.8%)</text>',
+    '      <rect x="148" y="114" width="68" height="34" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
+    '      <text x="182" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">F 预热</text>',
+    '      <rect x="220" y="114" width="38" height="34" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.3" stroke-dasharray="4,3" />',
+    '      <text x="239" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">小</text>',
+    '      <rect x="262" y="114" width="240" height="34" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.3" />',
+    '      <text x="382" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">稳态 F + B_in + 延迟 W</text>',
+    '      <rect x="506" y="114" width="148" height="34" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.4" />',
+    '      <text x="580" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">延迟 W 填补尾气泡</text>',
+    '      <text x="702" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">1×权 · 1×活</text>',
+
+    '      <text x="20" y="196" fill="var(--diag-ink)" font-size="13" font-weight="700">ZB2P (0.0%)</text>',
+    '      <rect x="148" y="174" width="120" height="34" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
+    '      <text x="208" y="196" text-anchor="middle" fill="var(--diag-ink)" font-size="13">2×PP 深度预热 F</text>',
+    '      <rect x="272" y="174" width="214" height="34" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.3" />',
+    '      <text x="379" y="196" text-anchor="middle" fill="var(--diag-ink)" font-size="13">无间断 F / B_in / W</text>',
+    '      <rect x="490" y="174" width="164" height="34" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
+    '      <text x="572" y="196" text-anchor="middle" fill="var(--diag-ink)" font-size="13">W 队列 100% 填平尾部</text>',
+    '      <text x="702" y="196" text-anchor="middle" fill="var(--diag-ink)" font-size="13">1×权 · 2×活</text>',
+
+    '      <text x="20" y="256" fill="var(--diag-ink)" font-size="13" font-weight="700">ZBV (0.0%)</text>',
+    '      <rect x="148" y="234" width="506" height="34" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="401" y="256" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">V 形对称层折叠（前/后半对称）+ W 填缝 + 乐观提交去全局 grad_norm 栅栏</text>',
+    '      <text x="702" y="256" text-anchor="middle" fill="var(--diag-ink)" font-size="13">1×权 · 1×活</text>',
+
+    '      <text x="20" y="316" fill="var(--diag-ink)" font-size="13" font-weight="700">DualPipe(V)</text>',
+    '      <rect x="148" y="294" width="90" height="34" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.3" />',
+    '      <text x="193" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="13">双端启动</text>',
+    '      <rect x="242" y="294" width="322" height="34" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="403" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="600">双向 F&amp;B 融合重叠：EP All-to-All 零暴露</text>',
+    '      <rect x="568" y="294" width="86" height="34" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.3" />',
+    '      <text x="611" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="13">W 收尾 5.9%</text>',
+    '      <text x="702" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="13">2×→1×权(V)</text>',
+
+    '      <rect x="24" y="352" width="16" height="14" rx="2" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" />',
+    '      <text x="48" y="364" fill="var(--diag-ink)" font-size="13">前向 F</text>',
+    '      <rect x="122" y="352" width="16" height="14" rx="2" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" />',
+    '      <text x="146" y="364" fill="var(--diag-ink)" font-size="13">反向 B_in / 稳态</text>',
+    '      <rect x="288" y="352" width="16" height="14" rx="2" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" />',
+    '      <text x="312" y="364" fill="var(--diag-ink)" font-size="13">延迟 W 填缝 / F&amp;B 重叠</text>',
+    '      <rect x="498" y="352" width="16" height="14" rx="2" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-dasharray="3,2" />',
+    '      <text x="522" y="364" fill="var(--diag-ink)" font-size="13">空转流水气泡</text>',
+    '      <text x="380" y="396" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">固定标尺 PP=8, M=32, F=1, B_in=1, W=1：拆出无上游依赖的 dW (W) 才是零气泡与双端重叠的数学钥匙</text>',
+    '    </svg>',
+    '  </div>',
+    '  <figcaption class="diagram-caption">图 B2-2：五代流水线并行调度时间轴对比——通过拆分权重梯度 W 填平尾气泡、V 形折叠压缩激活、双向 F&amp;B 遮蔽 MoE 跨机通信。</figcaption>',
+    '</figure>',
+
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>ZBV 的 Optimizer Post-Validation 如何消除阻断零气泡的全局 grad_norm 同步栅栏？</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>即便在单个迭代步内部把所有前向和反向气泡填到了 <code>0.0%</code>，传统分布式训练在步末仍藏着一根隐形减速带：为了计算跨全部 PP Stage 的全局梯度 L2 范数（用于梯度裁剪 <code>clip_grad_norm_</code>）并检查是否存在 <code>NaN/Inf</code>，所有 Stage 必须停下来做一次全局 <code>AllReduce</code>，等到最晚结束的 Stage 算完最后一笔 <code>W</code> 才能同步执行 <code>optimizer.step()</code>——这一步同步栅栏立刻在相邻迭代步之间重新撕开一道与 <code>PP-1</code> 成正比的硬气泡！</p>',
+    '    <p><strong>Optimizer Post-Validation（后验校验，<code>arXiv:2401.10241</code>）</strong> 用“先乐观提交、再事后纠偏”彻底拆除这根栅栏：每个 Stage 只要算完本卡最后一个微批的 <code>W</code>，立即基于本地历史步滑动估计或无阻更新，不等最慢 Stage 就提前推进参数，直接无缝进入下一个迭代步的 <code>F</code> 流水线；与此同时，全局 <code>NaN/Inf</code> 标志与精确全局梯度范数在后台异步归约，待校验完成时：</p>',
+    '    <ul>',
+    '      <li><strong>99.9%+ 正常步</strong>：无需裁剪且无 <code>NaN</code>，后台校验直接通过，真正实现跨迭代步连续 <code>0.0%</code> 零气泡！</li>',
+    '      <li><strong>偶发异常步（检出 <code>NaN/Inf</code> 或需强裁剪）</strong>：利用轻量级可逆更新或提前保留的单步权重快照迅速回滚并按正确缩放系数重算一步，把极小概率事件的代价摊薄至可忽略不计。</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
+    '<p>要真正落地 <strong>DualPipe / DualPipeV</strong>，单有宏观调度图还远远不够，必须深入单个 <strong><code>F&amp;B</code> 双向重叠块</strong> 的微秒级算子排程：DeepSeek-V3 将每个 Transformer 层精细拆解为 4 个原子子阶段——<code>Attention</code>、<code>Dispatch (EP All-to-All)</code>、<code>MoE MLP</code> 与 <code>Combine (EP All-to-All)</code>。当正向流微批 <code>i</code> 执行跨机 <code>Dispatch</code> 通信时，GPU 立即在同一时刻调度反向流微批 <code>j</code> 的重型 <code>Attention / MLP</code> 矩阵乘填满全部计算单元；反之，当反向流执行跨机 <code>Combine</code> 时，由正向流的计算核心接管 Tensor Core！为了防止 NCCL/DeepEP 通信核与 CUTLASS/DeepGEMM 矩阵乘核在流多处理器（SM）和寄存器文件上互相挤占导致双方同时掉速，DeepSeek 团队甚至在 H800 全部 <code>132</code> 个 SM 中显式划出 <strong><code>20</code> 个专用通信 SM</strong> 跑 PTX 定制 Warp 级 RDMA 搬运，将剩余 <code>112</code> 个 SM 留给纯 GEMM 算力——这种硬件感知的静态 SM 分区彻底消除了计算—通信争抢毛刺。</p>',
+
+    '<p>把三套经过千卡至万卡工业实证的旗舰 5D 并行配置放在同一张全景对照表里，可以一眼看穿稠密巨兽与细粒度 MoE 架构在并行策略上的深刻分流：</p>',
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">标杆训练案例</th>',
+    '        <th scope="col">集群规模与硬件</th>',
+    '        <th scope="col">核心并行拓扑</th>',
+    '        <th scope="col">PP 调度与显存控制</th>',
+    '        <th scope="col">核心系统设计亮点</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td><strong>Meta Llama-3 405B</strong><br>(<code>arXiv:2407.21783</code>)</td><td>16,384×H100 80GB<br>(400G RoCE/IB)</td><td><code>TP=8, CP=1/16, PP=16, FSDP=128</code></td><td>深度交错 1F1B + 选择性重算</td><td>4D 并行标杆；<code>TP=8</code> 严锁单机 NVLink，128K 阶段在线切出 <code>CP=16</code>，无 EP 需求</td></tr>',
+    '      <tr><td><strong>Llama-3 70B 标尺</strong><br>(本章 <code>Calc 2</code> 黄金案例)</td><td>1,024×H100 80GB<br>(800G/400G IB)</td><td><code>TP=8, PP=8, DP=16 (ZeRO-1), CP=1</code></td><td>1F1B / ZBV + <code>SP</code> + <code>selective_attn</code></td><td>单卡静态 <code>5.24 GB</code> + 激活 <code>22.82 GB</code>；切 ZBV 把气泡从 <code>17.9%</code> 归零至 <code>0.0%</code></td></tr>',
+    '      <tr><td><strong>DeepSeek-V3 671B MoE</strong><br>(<code>arXiv:2412.19437</code>)</td><td>2,048×H800 80GB<br>(缩水版 400G NVL)</td><td><code>TP=1, PP=16, EP=64, DP=128</code></td><td><strong>DualPipe</strong> + FP8 Dispatch + <code>20</code> 通信 SM</td><td>果断砍掉 TP 省去同步税；<code>expertDp=2</code>，节点限路由 <code>M=4</code>，静态 <code>21.25 GB/GPU</code></td></tr>',
+    '    </tbody>',
+    '  </table>',
+    '</div>',
+
+    '<h2 id="b2-cp-ep">四、上下文并行（CP）、专家并行（EP）与 B5 缩放数据边界</h2>',
+    '<p>当训练序列拉长到 <code>128K–1M</code> 或模型结构转向 256–384 专家的细粒度 MoE 时，传统 3D 并行（DP + TP + PP）已力不从心，必须再引入第四维 <strong>Context Parallelism（CP）</strong> 与第五维 <strong>Expert Parallelism（EP）</strong>，构成完整的 <strong>5D 分布式并行矩阵</strong>。</p>',
+
+    '<h3 id="context-parallel">1. 上下文并行（CP）：Ring Attention（Zigzag）、DeepSpeed-Ulysses 与 Hybrid USP</h3>',
+    '<p>在 <code>s = 128K</code> 训练中，哪怕 <code>b = 1</code>，单条序列经 TP=8 切分后的激活依然惊人，必须把序列本身切成 <code>CP</code> 段分摊到不同 GPU 上。两大基础流派在通信拓扑、带宽敏感度与头数上限上形成鲜明互补：</p>',
+    '<ul>',
+    '  <li><strong>Ring Attention（<code>arXiv:2310.01889</code>）与 Zigzag 因果均衡</strong>：每张 CP 卡常驻自己那段 <code>s/CP</code> 的 Query，而把本地紧凑的 KV 块沿着逻辑环（Ring）逐跳异步 P2P 传给下一张卡，同时用 FlashAttention 计算当前到达的 KV 块（通信与注意力计算完美流水线重叠！）。每层单卡通信量仅取决于 <strong>KV 头维度</strong>：<code>2((CP-1)/CP) · b · s_loc · (n_kv · d_h) · 2 B</code>。在 <strong>Llama-3 70B（<code>s = 128K, b = 1, CP = 16, n_kv = 8</code>）</strong> 下，每层仅传 <strong><code>31.46 MB</code></strong>！<br><strong>关键工程细节（Zigzag 切分）</strong>：千万不能把序列按连续区间 <code>[0..S/CP), [S/CP..2S/CP)...</code> 切给各卡！在因果下三角掩码下，第 0 张卡只算极小三角、而最后一张卡要算满整个历史前缀，负载相差高达 <strong><code>(2·CP - 1)</code> 倍</strong>（<code>CP = 4</code> 时即差 <strong><code>7×</code></strong>！）。生产必开 <strong>Zigzag / Striped 均衡切分</strong>：将序列切成 <code>2 · CP</code> 段，第 <code>r</code> 张卡首尾配对持有第 <code>r</code> 段与第 <code>2·CP - 1 - r</code> 段，令每张卡的因果有效三角形面积严格 <code>100%</code> 相等！</li>',
+    '  <li><strong>DeepSpeed-Ulysses（<code>arXiv:2309.14509</code>）与 <code>CP &le; n_kv</code> 硬红线</strong>：通过一次 <code>All-to-All</code> 把张量从“按序列切分、持完整多头”瞬间转置为“持完整序列、按注意力头切分”，各卡独立调用标准 FlashAttention 算完后再一次 <code>All-to-All</code> 转置回来。其单层通信量按完整隐藏维计算：<code>4((CP-1)/CP) · b · s_loc · h · 2 B</code>——同样在 Llama-3 70B（<code>s = 128K, CP = 16</code>）下高达 <strong><code>503.32 MB/层</code></strong>（是 Ring 的 <strong><code>16×</code></strong>），且撞上致命硬上限：<strong><code>CP</code> 绝对不能超过 <code>n_kv</code>（Llama-3 70B 仅 <code>n_kv = 8</code>）</strong>！若强行在 <code>n_kv = 8</code> 上跑 <code>Ulysses CP = 16</code>，必须把同一份 KV 头复制发给多张卡，通信带宽瞬间恶化。</li>',
+    '  <li><strong>Hybrid USP（Unified Sequence Parallelism，<code>arXiv:2405.07719</code>）</strong>：把 <code>CP = N_u × N_r</code> 拆成两层正交维度——<strong>机内 NVLink 域跑低延迟 Ulysses（<code>N_u &le; min(NVL/TP, n_kv)</code>）</strong>，<strong>跨机 InfiniBand 域跑紧凑 KV 传输的 Ring Attention（<code>N_r</code>）</strong>！在 Llama-3 70B（<code>s = 128K, CP = 16, NVL = 8</code>）下：若 <code>TP = 4</code>，则机内自动划出 <code>N_u = 2</code> 路 Ulysses + 跨机 <code>N_r = 8</code> 路 Ring，单层混合通信为 <strong><code>297.80 MB</code></strong>；若 <code>TP = 8</code> 占满整机 NVLink，则 <code>N_u = 1, N_r = 16</code> 自动退化为纯 Ring <strong><code>31.46 MB/层</code></strong>。</li>',
+    '</ul>',
+
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">CP 并行方案（Llama-3 70B, 128K, CP=16）</th>',
+    '        <th scope="col">通信原语与理论单层字节</th>',
+    '        <th scope="col" class="num">实算通信量/层</th>',
+    '        <th scope="col">头数硬限制</th>',
+    '        <th scope="col">负载均衡与物理域归属</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td><strong>Ring Attention (Zigzag)</strong></td><td>环形异步 P2P 传 KV：<code>4((CP-1)/CP) b s_loc n_kv d_h</code></td><td class="num"><strong>31.46 MB</strong></td><td>无上限（任意 <code>CP</code>）</td><td>必开 Zigzag 消去 <code>2·CP-1</code> 因果倾斜；极适跨机 IB</td></tr>',
+    '      <tr><td><strong>DeepSpeed-Ulysses</strong></td><td>头/序转置 All-to-All：<code>8((CP-1)/CP) b s_loc h</code></td><td class="num">503.32 MB (<code>16×</code>)</td><td><strong><code>CP ≤ n_kv</code> (70B 限 8!)</strong></td><td>天然因果均衡；高带宽仅适合机内 NVLink，<code>CP=16</code> 违规</td></tr>',
+    '      <tr><td><strong>Hybrid USP (TP=4, N_u=2, N_r=8)</strong></td><td>机内 Ulysses + 跨机 Ring 混合</td><td class="num"><strong>297.80 MB</strong></td><td><code>N_u ≤ min(NVL/TP, n_kv)</code></td><td>同时榨干机内 NVLink 与跨机 IB；<code>TP=8</code> 时自动退化为纯 Ring</td></tr>',
+    '    </tbody>',
+    '  </table>',
+    '</div>',
+
+    '<h3 id="expert-parallel">2. 专家并行（EP）、节点限制路由与 DeepSeek-V3 TP = 1 范式</h3>',
+    '<p>面对 DeepSeek-V3（<code>256</code> 路由专家）与 Kimi K2（<code>384</code> 路由专家），<strong>专家并行（Expert Parallelism, EP）</strong> 把不同专家的 FFN 权重分散到 <code>EP</code> 张卡上，前向与反向各执行两次 <code>All-to-All</code>（Dispatch 派发 Token → 本地 Grouped GEMM → Combine 聚合返回）。EP 必须严格满足<strong>设备维度守恒定理</strong>：由于 MoE 层通常不做 TP 或与 DP 共享数据并行池，专家数据并行度严格等于 <strong><code>expertDp = (DP × TP) / EP</code></strong>（必须整除！）。</p>',
+    '<p>为什么 <strong>DeepSeek-V3</strong> 在 <code>W = 2,048</code> 张 H800 上果断放弃 <code>TP = 8</code>，转而采用 <strong><code>TP = 1, PP = 16, EP = 64, DP = 128</code>（满足 <code>expertDp = (128 × 1) / 64 = 2</code>）+ DualPipe（<code>M = 64, s = 4,096</code>）</strong>？核验实算账本立见分晓（与下方 Lab 2 <code>calc-engine.js</code> 精确对齐）：① 671B 总参经 <code>PP = 16, EP = 64</code> 切分后，即便在 DualPipe <code>2×</code> 权重约束下，单卡静态显存仍仅为健康的 <strong><code>21.25 GB/GPU</code></strong>，DP 跨机通信 <code>10.77 GB/step</code>，DualPipe 气泡低至 <strong><code>6.80%</code></strong>；② 砍掉 <code>TP = 8</code> 彻底免去了每层 <code>4×AG + 4×RS</code> 的强同步通信税；③ 为了防止 <code>EP = 64</code> 跨 8 个节点把 IB 网卡打爆，DeepSeek-V3 实施<strong>节点限制路由（Node-Limited Routing，<code>M = 4</code>）</strong>——每个 Token 最多发往 <code>4</code> 个目标节点，先把 Token 经 IB 发到目标节点一次，再在节点内通过 NVLink（带宽比 IB 高 <code>~3.2×</code>）广播到多个专家，配合 <strong>FP8 Dispatch（单层 <code>462.42 MB</code>）</strong>与 <strong>DeepEP / UCCL-EP</strong> 专用内核，在 DualPipe 双向 <code>F&amp;B</code> 掩盖下实现了几乎零通信暴露！</p>',
+
+    '<details class="optional-deep deep-spec">',
+    '  <summary>节点限制路由 M=4 带宽守恒推导与 DeepEP IBGDA / UCCL-EP 底层传输机制</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>在 <code>EP = 64</code>（横跨 <code>8</code> 台 8 卡 H800 节点）、每 Token 激活 <code>Top-8</code> 专家的场景下，如果不限制目标节点数，最坏情况下单个 Token 的 8 个目标专家会随机散落在全部 <code>8</code> 台不同机器上，迫使本地 IB 网卡对外发出 <code>8</code> 份完整隐藏态副本！而一旦在路由打分阶段把每个 Token 最多允许跨越的节点上限锁死在 <strong><code>M = 4</code></strong>（先选 Top-4 节点，再在这 4 个节点托管的专家里挑 Top-8）：</p>',
+    '    <ul>',
+    '      <li><strong>跨机 IB 带宽瞬间减半</strong>：单个 Token 经 IB 发往外节点的份数严格 <code>≤ 4</code> 份（即便这 4 个节点内有 2–3 个本地专家都需要该 Token，IB 网络层也只跨机发送 <code>1</code> 份，落地后由接收节点内部通过高速 NVLink 免费扇出转发！）。在 H800 单卡 NVLink 单向带宽约 <code>160–200 GB/s</code>、单卡 IB 带宽约 <code>50 GB/s</code>（比值 <code>~3.2×–4×</code>）的物理比例下，<code>M = 4</code> 恰好让跨机 IB 传输与机内 NVLink 转发同时踩在满载平衡点上！</li>',
+    '      <li><strong>DeepEP（NVSHMEM / IBGDA）vs UCCL-EP（无锁 GPU→CPU FIFO + 256-QP）</strong>：传统 NCCL All-to-All 依赖 CPU 代理线程下发 RDMA 队列请求且常占用数十个 GPU SM；<strong>DeepEP</strong>（开源于 <code>github.com/deepseek-ai/DeepEP</code>）区分训练/Prefill 高吞吐（Normal）与 Decode 极低延迟（Low-Latency）两种模式，在支持 Mellanox/NVIDIA InfiniBand GPUDirect Async（IBGDA）的集群上让 GPU Warp 线程直接写网卡门铃寄存器，绕过 CPU 抖动；而在缺乏 IBGDA 支持的异构云网卡或 RoCEv2 环境下，UC Berkeley 的 <strong>UCCL-EP</strong>（<code>arXiv:2504.17307</code>）通过无锁 GPU→CPU FIFO 队列与 256 路并行 RDMA Queue Pairs（<code>libibverbs</code>），在不绑定专有 NIC 固件的前提下复现了逼近 DeepEP 的跨机 All-to-All 吞吐（网络层深入对比见 <a class="cross-link" href="#a5">↗ A5 集合通信与集群网络</a>）。</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
+    '<h3 id="data-pipeline">3. 与预训练缩放定律及数据管线的系统边界（B2 → B5 衔接）</h3>',
+    '<div class="callout callout-info">',
+    '  <p class="callout-title">跨章系统边界 · 数据管线如何反塑 5D 并行拓扑配置</p>',
+    '  <p>5D 并行并不是孤立调出来的，它的三个关键超参完全由上游预训练缩放定律与数据管线（完整深度剖析见 <a class="cross-link" href="#b5">↗ B5 预训练缩放定律与数据工程</a>）直接决定：</p>',
+    '  <ul>',
+    '    <li><strong>全局批大小（<code>GBS = DP × b × M × s</code>）约束 <code>PP</code> 气泡下限</strong>：为保证优化器信噪比（Critical Batch Size）不被过大的批大小稀释，前期 <code>4K</code> 阶段通常将 <code>GBS</code> 锁在 <code>4M–16M tokens</code>。一旦 <code>DP</code> 很大，留给单路流水线的微批数 <code>M</code> 就被迫压低，此时必须从 <code>1F1B</code> 切换至 <code>ZB1P / ZBV / DualPipe</code> 才能保住 MFU。</li>',
+    '    <li><strong>WSD 分阶段扩窗（<code>4K → 32K → 128K</code>）驱动运行期 5D 拓扑切换</strong>：前期 <code>4K</code> 阶段关闭 CP（<code>CP = 1</code>）吃满高 <code>DP</code> 吞吐；进入退火与长文扩窗阶段（叠加 <a class="cross-link" href="#b1/rope-yarn">↗ B1 ABF + YaRN</a> 与 <code>cu_seqlens</code> 文档打包）时，则需借助无并行态耦合的 <strong>ByteCheckpoint / PyTorch DCP</strong> 在线重分片，动态拉起 <code>CP = 8/16</code>（Ring/USP）与 <code>selective_attn</code> 重算，且遵循 MoE 算力口径 <code>C ≈ 6 · N_active · D</code>（Chinchilla，<code>arXiv:2203.15556</code>）核算整段训练预算。</li>',
+    '    <li><strong>Batch Size 爬坡与动态微批对齐</strong>：现代预训练在最初数百亿 Token 常使用较小 <code>GBS</code>（如 <code>4M</code>）加速早期特征收敛，中后期再平滑爬坡至 <code>16M–60M</code> tokens 以抬升流水线微批数 <code>M</code>、压榨气泡并提高 <code>DP</code> 通信隐藏率——这要求分布式框架在保持逻辑样本顺序与随机种子完全确定性的前提下，支持不停机无缝调整梯度累积步数 <code>M</code>。</li>',
+    '  </ul>',
+    '</div>',
+
+    '<figure class="diagram-figure">',
+    '  <div class="diagram-scroll">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 416" role="img" aria-label="图 B2-3：5D 并行 DeviceMesh 物理映射（机内 NVLink vs 跨机 IB）与 Korthikanti 激活显存阶梯压缩对照图">',
+    '      <defs>',
+    '        <marker id="b2-f3-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
+    '        </marker>',
+    '        <marker id="b2-f3-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
+    '        </marker>',
+    '      </defs>',
+    '      <rect x="0" y="0" width="760" height="416" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">5D 并行物理带宽层级映射 与 Korthikanti 峰值激活压缩阶梯</text>',
+
+    '      <rect x="18" y="48" width="366" height="320" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="201" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">5D DeviceMesh → 硬件带宽域铁律</text>',
+
+    '      <rect x="34" y="88" width="334" height="114" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="201" y="112" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">机内高速域：NVLink (450–900 GB/s 单向)</text>',
+    '      <text x="201" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• TP + SP：每层 939.52 MB 强同步必锁机内</text>',
+    '      <text x="201" y="158" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• Ulysses CP：All-to-All 503.32 MB (N_u ≤ n_kv)</text>',
+    '      <text x="201" y="180" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 节点内 EP 扇出 + HSDP 局部 ZeRO-3</text>',
+
+    '      <rect x="34" y="220" width="334" height="132" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="201" y="244" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">跨机网络域：InfiniBand (50–100 GB/s 单向)</text>',
+    '      <text x="201" y="268" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• PP (ZBV / DualPipeV)：极低体积 P2P 激活</text>',
+    '      <text x="201" y="290" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• Ring CP (Zigzag)：仅 31.46 MB/层异步环</text>',
+    '      <text x="201" y="312" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• DP / ZeRO-1/2 (4.13 GB) &amp; 限节点 EP (M=4)</text>',
+    '      <text x="201" y="334" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• DeepSeek-V3: TP=1, PP=16, EP=64, DP=128</text>',
+
+    '      <rect x="402" y="48" width="340" height="320" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="572" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Llama-3 70B Stage 0 激活峰值 (80GB 线)</text>',
+
+    '      <text x="418" y="106" fill="var(--diag-ink)" font-size="13" font-weight="600">none (SP=T): 237.57 GB (2.97× OOM)</text>',
+    '      <rect x="418" y="114" width="306" height="24" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.4" />',
+    '      <text x="571" y="131" text-anchor="middle" fill="var(--diag-ink)" font-size="13">90.40% 来自注意力 O(s²) 激活</text>',
+
+    '      <text x="418" y="164" fill="var(--diag-ink)" font-size="13" font-weight="600">selective_attn (SP=F): 69.79 GB (紧绷)</text>',
+    '      <rect x="418" y="172" width="164" height="24" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.4" />',
+    '      <text x="500" y="189" text-anchor="middle" fill="var(--diag-ink)" font-size="13">漏开 SP 暴涨 3.06×</text>',
+
+    '      <text x="418" y="222" fill="var(--diag-ink)" font-size="13" font-weight="600">selective_attn (SP=T): 22.82 GB (+4.76%)</text>',
+    '      <rect x="418" y="230" width="88" height="24" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="562" y="247" fill="var(--diag-ink)" font-size="13" font-weight="600">← 甜点最优解</text>',
+
+    '      <text x="418" y="280" fill="var(--diag-ink)" font-size="13" font-weight="600">selective_swiglu: 13.42 GB (~+11%)</text>',
+    '      <rect x="418" y="288" width="54" height="24" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
+    '      <text x="480" y="305" fill="var(--diag-ink)" font-size="13">PCIe Offload 3.36ms 隐藏</text>',
+
+    '      <text x="418" y="334" fill="var(--diag-ink)" font-size="13" font-weight="600">full 全重算: 1.34 GB (+33.33% 算力税)</text>',
+    '      <rect x="418" y="342" width="16" height="18" rx="3" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
+    '      <text x="442" y="356" fill="var(--diag-ink)" font-size="13">仅作极端长序列保底</text>',
+
+    '      <line x1="201" y1="202" x2="201" y2="216" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b2-f3-arrow)" />',
+    '      <text x="380" y="396" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">架构铁律：高频大通信锁机内 NVLink，低频大步通信走跨机 IB；永远优先选 SP + selective_attn</text>',
+    '    </svg>',
+    '  </div>',
+    '  <figcaption class="diagram-caption">图 B2-3：左为 5D DeviceMesh 到机内 NVLink 与跨机 IB 的物理映射边界，右为 Llama-3 70B 在 1F1B Stage 0 下各档激活重算的显存阶梯。</figcaption>',
+    '</figure>',
+
+    '<h2 id="b2-quant">五、交互式 5D 显存与拓扑实验室</h2>',
+    '<p>在工程调优中，团队最常追问的终极指标是：<strong>为何同样一套 70B/671B 模型，不同集群的 MFU（Model FLOPs Utilization）能差出 <code>36%</code> 到 <code>55%</code> 整整半倍算力？</strong> 把一次完整全局优化步的墙钟耗时拆成六段加法预算，就能立刻看清全部算力去向：<code>T_step = T_gemm_attn + T_recompute + T_pp_bubble + T_tp_exposed + T_dp_ep_exposed + T_straggler_io</code>。以 H100 BF16 稠密峰值 <code>989.5 TFLOPS</code> 计，单卡理论算力有效转化率等于 <code>6 · N_active · GBS / (W · T_step · 989.5 TFLOPS)</code>：单单把 <code>full</code> 全重算（<code>+33.3%</code> 税）换成 <code>selective_attn</code>（<code>+4.76%</code> 税）就能夺回超过 <code>11%</code> 绝对 MFU；再把 <code>1F1B</code>（<code>17.9%</code> 气泡）换成 <code>ZBV / DualPipeV</code>（<code>0.0%–6.8%</code> 气泡）又夺回 <code>6%–9%</code> 绝对 MFU；而把 <code>TP+SP</code> 严锁 NVLink 与消除 Ring Attention 因果倾斜则守住了剩余 <code>10%+</code> 有效吞吐。下方嵌入了实时运行的 <strong>Lab 2（5D 分布式并行拓扑、显存与通信计算器）</strong>，你可以自由切换 Llama-3 70B 与 DeepSeek-V3 671B，拖动 <code>TP / PP / CP / EP / DP</code>、在 <code>AdamW (16Ψ)</code> 与 <code>Muon (12Ψ)</code> 之间切换、测试 <code>SP</code> 开关与各档 Korthikanti 激活重算对 80 GB 显存红线的冲击，并实时核验 8 种流水线调度气泡率与 Ulysses <code>CP &gt; n_kv</code> 违规告警（亦可前往 <a class="cross-link" href="#labs/calc-2">↗ 独立实验室全屏视图</a>）：</p>',
     '<div class="lab-mount" data-lab="calc-2"></div>',
 
-    '<h2 id="b2-code">四、核心机制代码骨架：PyTorch FSDP2（DTensor）+ 2D DeviceMesh</h2>',
-    '<p>以下 21 行代码演示了 PyTorch 2.x 生产级 <strong>TP（机内）+ FSDP2（跨机）</strong> 组合并行的核心编排骨架，体会 <code>DTensor</code> 逐参数切分相比旧版 <code>FlatParameter</code> 的简洁性：</p>',
+    '<h2 id="b2-code">六、生产级 PyTorch 2.x 分布式代码三联：FSDP2+TP/SP+SAC、共轭通信原语与 Zero-Bubble 调度器</h2>',
+    '<p>下面三个完整的 PyTorch 2.x 生产模块将本章最核心的系统机制落到代码层：<strong>① 3D <code>DeviceMesh</code> 组合 FSDP2（<code>fully_shard</code>）+ TP/SP（<code>parallelize_module</code>）+ 选择性注意力重算（SAC 策略保留线性层 GEMM、仅重算 SDPA）</strong>；<strong>② 手写 <code>torch.autograd.Function</code> 实现 TP+SP 共轭原语与 <code>ColumnParallel/RowParallel</code></strong>；<strong>③ Zero-Bubble（<code>ZB1P/ZB2P</code>）将 <code>B_in (dX)</code> 与 <code>W (dW)</code> 解耦为延迟队列的核心调度骨架</strong>。</p>',
 
-    '<pre class="code-block"><code data-lang="python">import torch\n' +
+    '<div class="code-tabs" data-code-tabs>',
+    '  <div class="code-tablist" role="tablist" aria-label="B2 分布式并行与激活重算生产 PyTorch 实现切换">',
+    '    <button type="button" role="tab" aria-selected="true">FSDP2 + TP/SP + SAC (python)</button>',
+    '    <button type="button" role="tab" aria-selected="false">TP+SP 共轭 Autograd (python)</button>',
+    '    <button type="button" role="tab" aria-selected="false">Zero-Bubble B/W 拆分 (python)</button>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel">',
+    '    <pre class="code-block" data-title="fsdp2_tp_sp_sac.py"><code data-lang="python">import functools\n' +
+    'import torch\n' +
+    'import torch.nn as nn\n' +
     'from torch.distributed.device_mesh import init_device_mesh\n' +
-    'from torch.distributed.tensor.parallel import ColwiseParallel, RowwiseParallel, parallelize_module\n' +
-    'from torch.distributed.fsdp import fully_shard, MixedPrecisionPolicy\n' +
+    'from torch.distributed.fsdp import MixedPrecisionPolicy, fully_shard\n' +
+    'from torch.distributed.tensor import Replicate, Shard\n' +
+    'from torch.distributed.tensor.parallel import (\n' +
+    '    ColwiseParallel, PrepareModuleInput, RowwiseParallel,\n' +
+    '    SequenceParallel, parallelize_module,\n' +
+    ')\n' +
+    'from torch.utils.checkpoint import CheckpointPolicy, create_selective_checkpoint_contexts\n' +
     '\n' +
-    'def apply_2d_parallel(model, dp_size, tp_size):\n' +
-    '    # 1) 构建 2D 网格：内层 tp 绑定机内 NVLink，外层 dp 走跨机 IB\n' +
-    '    mesh = init_device_mesh("cuda", (dp_size, tp_size), mesh_dim_names=("dp", "tp"))\n' +
+    '# Selective Activation Checkpointing (SAC)：保留昂贵 GEMM，仅重算注意力核心\n' +
+    '_RECOMPUTE_ATTN_OPS = {\n' +
+    '    torch.ops.aten._scaled_dot_product_flash_attention.default,\n' +
+    '    torch.ops.aten._scaled_dot_product_efficient_attention.default,\n' +
+    '    torch.ops.aten._softmax.default,\n' +
+    '}\n' +
+    '\n' +
+    'def selective_attn_policy(ctx, op, *args, **kwargs):\n' +
+    '    if op in _RECOMPUTE_ATTN_OPS:\n' +
+    '        return CheckpointPolicy.PREFER_RECOMPUTE\n' +
+    '    return CheckpointPolicy.MUST_SAVE\n' +
+    '\n' +
+    'def apply_3d_fsdp2_tp_sp_sac(model: nn.Module, dp_size: int, cp_size: int, tp_size: int):\n' +
+    '    """构建 (dp, cp, tp) 3D DeviceMesh：机内 TP+SP，跨机 FSDP2(DTensor) + SAC。"""\n' +
+    '    mesh = init_device_mesh("cuda", (dp_size, cp_size, tp_size),\n' +
+    '                            mesh_dim_names=("dp", "cp", "tp"))\n' +
+    '    tp_mesh = mesh["tp"]\n' +
+    '    dp_mesh = mesh["dp"]\n' +
+    '\n' +
+    '    tp_plan = {\n' +
+    '        "attn_norm": SequenceParallel(),\n' +
+    '        "attn": PrepareModuleInput(input_layouts=(Shard(1),), desired_input_layouts=(Replicate(),)),\n' +
+    '        "attn.wq": ColwiseParallel(),\n' +
+    '        "attn.wk": ColwiseParallel(),\n' +
+    '        "attn.wv": ColwiseParallel(),\n' +
+    '        "attn.wo": RowwiseParallel(output_layouts=Shard(1)),  # 出口 ReduceScatter 回 SP 态\n' +
+    '        "ffn_norm": SequenceParallel(),\n' +
+    '        "ffn": PrepareModuleInput(input_layouts=(Shard(1),), desired_input_layouts=(Replicate(),)),\n' +
+    '        "ffn.w_gate": ColwiseParallel(),\n' +
+    '        "ffn.w_up": ColwiseParallel(),\n' +
+    '        "ffn.w_down": RowwiseParallel(output_layouts=Shard(1)),\n' +
+    '    }\n' +
     '    mp_policy = MixedPrecisionPolicy(param_dtype=torch.bfloat16, reduce_dtype=torch.float32)\n' +
+    '    sac_ctx = functools.partial(create_selective_checkpoint_contexts, selective_attn_policy)\n' +
     '\n' +
-    '    for block in model.layers:\n' +
-    '        # 2) 机内张量并行：列切 QKV/Up，行切 O/Down\n' +
-    '        parallelize_module(block.ffn, mesh["tp"], {\n' +
-    '            "w_gate": ColwiseParallel(), "w_up": ColwiseParallel(), "w_down": RowwiseParallel()\n' +
-    '        })\n' +
-    '        # 3) FSDP2 逐参数 dim-0 DTensor 切分（无 FlatParameter 显存膨胀）\n' +
-    '        fully_shard(block, mesh=mesh["dp"], mp_policy=mp_policy)\n' +
+    '    for layer in model.layers:\n' +
+    '        parallelize_module(layer, tp_mesh, tp_plan)\n' +
+    '        orig_fwd = layer.forward\n' +
+    '        layer.forward = functools.partial(\n' +
+    '            torch.utils.checkpoint.checkpoint, orig_fwd,\n' +
+    '            use_reentrant=False, context_fn=sac_ctx\n' +
+    '        )\n' +
+    '        # FSDP2 逐参数 DTensor(Shard(0))，免去 FSDP1 FlatParameter 碎片\n' +
+    '        fully_shard(layer, mesh=dp_mesh, mp_policy=mp_policy)\n' +
+    '    fully_shard(model, mesh=dp_mesh, mp_policy=mp_policy)\n' +
+    '    return model, mesh</code></pre>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel" hidden>',
+    '    <pre class="code-block" data-title="tp_sp_autograd.py"><code data-lang="python">import torch\n' +
+    'import torch.distributed as dist\n' +
+    'import torch.nn as nn\n' +
+    'import torch.nn.functional as F\n' +
     '\n' +
-    '    fully_shard(model, mesh=mesh["dp"], mp_policy=mp_policy)\n' +
-    '    # 4) 关键不变式：确保 Ulysses CP（若开启）满足 n_cp &lt;= model.n_kv_heads\n' +
-    '    return model</code></pre>',
+    'class _GatherFromSeqParallel(torch.autograd.Function):\n' +
+    '    """算子 g：前向 AllGather 拼回完整序列，反向 ReduceScatter 切回 SP 态。"""\n' +
+    '\n' +
+    '    @staticmethod\n' +
+    '    def forward(ctx, x_local, tp_group):\n' +
+    '        ctx.tp_group = tp_group\n' +
+    '        world = dist.get_world_size(tp_group)\n' +
+    '        out = torch.empty((x_local.size(0) * world, *x_local.shape[1:]),\n' +
+    '                          dtype=x_local.dtype, device=x_local.device)\n' +
+    '        dist.all_gather_into_tensor(out, x_local.contiguous(), group=tp_group)\n' +
+    '        return out\n' +
+    '\n' +
+    '    @staticmethod\n' +
+    '    def backward(ctx, grad_full):\n' +
+    '        world = dist.get_world_size(ctx.tp_group)\n' +
+    '        out = torch.empty((grad_full.size(0) // world, *grad_full.shape[1:]),\n' +
+    '                          dtype=grad_full.dtype, device=grad_full.device)\n' +
+    '        dist.reduce_scatter_tensor(out, grad_full.contiguous(), group=ctx.tp_group)\n' +
+    '        return out, None\n' +
+    '\n' +
+    'class _ReduceScatterToSeqParallel(torch.autograd.Function):\n' +
+    '    """算子 g_bar：前向 ReduceScatter 归约并切分序列，反向 AllGather 还原。"""\n' +
+    '\n' +
+    '    @staticmethod\n' +
+    '    def forward(ctx, x_partial, tp_group):\n' +
+    '        ctx.tp_group = tp_group\n' +
+    '        world = dist.get_world_size(tp_group)\n' +
+    '        out = torch.empty((x_partial.size(0) // world, *x_partial.shape[1:]),\n' +
+    '                          dtype=x_partial.dtype, device=x_partial.device)\n' +
+    '        dist.reduce_scatter_tensor(out, x_partial.contiguous(), group=tp_group)\n' +
+    '        return out\n' +
+    '\n' +
+    '    @staticmethod\n' +
+    '    def backward(ctx, grad_local):\n' +
+    '        world = dist.get_world_size(ctx.tp_group)\n' +
+    '        out = torch.empty((grad_local.size(0) * world, *grad_local.shape[1:]),\n' +
+    '                          dtype=grad_local.dtype, device=grad_local.device)\n' +
+    '        dist.all_gather_into_tensor(out, grad_local.contiguous(), group=ctx.tp_group)\n' +
+    '        return out, None\n' +
+    '\n' +
+    'class TPSPMLPBlock(nn.Module):\n' +
+    '    """单个 TP+SP MLP 子块（2xAG + 2xRS）：通信 4((t-1)/t)bsh BF16 元素（8((t-1)/t)bsh 字节）；\n' +
+    '    与同层 Attention 子块合并后整层 Transformer 合计 8((t-1)/t)bsh BF16 元素（16((t-1)/t)bsh 字节，零增量）。\n' +
+    '    """\n' +
+    '\n' +
+    '    def __init__(self, hidden: int, ffn_local: int, tp_group):\n' +
+    '        super().__init__()\n' +
+    '        self.tp_group = tp_group\n' +
+    '        self.w_gate_up = nn.Parameter(torch.empty(2 * ffn_local, hidden))\n' +
+    '        self.w_down = nn.Parameter(torch.empty(hidden, ffn_local))\n' +
+    '\n' +
+    '    def forward(self, x_sp):\n' +
+    '        # x_sp: [S/t, B, H] -&gt; AllGather -&gt; [S, B, H] -&gt; ColParallel -&gt; RowParallel -&gt; RS\n' +
+    '        x_full = _GatherFromSeqParallel.apply(x_sp, self.tp_group)\n' +
+    '        gate, up = F.linear(x_full, self.w_gate_up).chunk(2, dim=-1)\n' +
+    '        partial_out = F.linear(F.silu(gate) * up, self.w_down)\n' +
+    '        return _ReduceScatterToSeqParallel.apply(partial_out, self.tp_group)</code></pre>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel" hidden>',
+    '    <pre class="code-block" data-title="zb_bw_scheduler.py"><code data-lang="python">from collections import deque\n' +
+    'import torch\n' +
+    '\n' +
+    'class WeightGradStore:\n' +
+    '    """Zero-Bubble (ZB1P/ZB2P/ZBV) 核心延迟队列：将 dW 计算从 B_in 关键路径剥离。"""\n' +
+    '\n' +
+    '    def __init__(self):\n' +
+    '        self._pending_jobs = deque()\n' +
+    '\n' +
+    '    def enqueue(self, grad_output: torch.Tensor, saved_input: torch.Tensor, weight: torch.Tensor):\n' +
+    '        # 仅入队闭包，不立即执行 dW GEMM，让 dX 立刻回传唤醒上游 Pipeline Stage\n' +
+    '        self._pending_jobs.append((grad_output.detach(), saved_input.detach(), weight))\n' +
+    '\n' +
+    '    def pop_and_run_one(self) -&gt; bool:\n' +
+    '        """在流水线气泡槽内弹出并执行一笔延迟的 W (dW = grad_out^T @ x) 计算。"""\n' +
+    '        if not self._pending_jobs:\n' +
+    '            return False\n' +
+    '        grad_out, x_in, weight = self._pending_jobs.popleft()\n' +
+    '        grad_w = grad_out.reshape(-1, grad_out.size(-1)).T @ x_in.reshape(-1, x_in.size(-1))\n' +
+    '        if weight.grad is None:\n' +
+    '            weight.grad = grad_w\n' +
+    '        else:\n' +
+    '            weight.grad.add_(grad_w)\n' +
+    '        return True\n' +
+    '\n' +
+    'class SplitBWLinearFn(torch.autograd.Function):\n' +
+    '    """将反向传播拆为：即时 B_in (dX) + 入队延迟 W (dW)。"""\n' +
+    '\n' +
+    '    @staticmethod\n' +
+    '    def forward(ctx, x: torch.Tensor, weight: torch.Tensor, store: WeightGradStore):\n' +
+    '        ctx.save_for_backward(x, weight)\n' +
+    '        ctx.store = store\n' +
+    '        return x @ weight.T\n' +
+    '\n' +
+    '    @staticmethod\n' +
+    '    def backward(ctx, grad_out: torch.Tensor):\n' +
+    '        x, weight = ctx.saved_tensors\n' +
+    '        grad_x = grad_out @ weight                 # B_in：立刻算出并 P2P 发往上游 Stage\n' +
+    '        ctx.store.enqueue(grad_out, x, weight)     # W：压入队列，留待气泡空槽填缝\n' +
+    '        return grad_x, None, None\n' +
+    '\n' +
+    'def zb_flush_bubbles(store: WeightGradStore, budget_slots: int) -&gt; int:\n' +
+    '    """调度器在空闲时钟槽内按预算消耗延迟 W 队列，实测把 1F1B 气泡从 17.9% 压至 0.0–6.8%。"""\n' +
+    '    executed = 0\n' +
+    '    while executed &lt; budget_slots and store.pop_and_run_one():\n' +
+    '        executed += 1\n' +
+    '    return executed\n' +
+    '\n' +
+    'def zbv_post_validation_guard(local_ok: bool, global_nan_found: bool, rollback_fn) -&gt; bool:\n' +
+    '    """ZBV Optimizer Post-Validation：先乐观步进消除全局同步栅栏，仅在极罕见 NaN 时回滚。"""\n' +
+    '    if local_ok and not global_nan_found:\n' +
+    '        return True\n' +
+    '    rollback_fn()\n' +
+    '    return False</code></pre>',
+    '  </div>',
+    '</div>',
 
-    '<h2 id="b2-evolution">五、演进脉络与工程权衡：5D 并行维度选型矩阵</h2>',
-    '<p>面对具体模型与机房拓扑，不要盲目叠满五维并行——每多切一维都会引入额外的通信同步与代码复杂度。按“先吃满机内、再扩跨机”的顺序查阅下表做最小够用配置：</p>',
+    '<p><strong>生产编译与流水线集成要点</strong>：将上面三段分布式骨架装配进真实训练引擎时，有三项关键工程实践决定最终 MFU——① <strong>配合 <code>torch.compile</code> 融合逐元素通信边界</strong>：在 <code>fsdp2_tp_sp_sac.py</code> 上对每层 Transformer 启用 <code>torch.compile</code>，Inductor 编译器会自动把 <code>SequenceParallel</code> 区域内的 <code>RMSNorm + Residual Add + Dropout</code> 融合成单一内核，并配合 <code>AsyncTP</code> 把 <code>AllGather</code> 拆块与 <code>ColwiseParallel</code> GEMM 并发重叠；② <strong>严格限制 <code>WeightGradStore</code> 队列深度防止激活爆仓</strong>：<code>SplitBWLinearFn</code> 推迟执行 <code>W</code> 时必须继续持有前向激活 <code>saved_input</code>，因此在 <code>ZB1P</code> 显存受限模式下必须限定队列最大长度不超过 <code>PP</code> 个微批（每推进 1 笔新前向 <code>F</code> 前强制消费 1 笔积压 <code>W</code>），否则峰值激活会悄悄漂移到 <code>ZB2P</code> 的 <code>2× PP</code> 触发 Stage 0 OOM；③ <strong>独立通信流与确定性事件同步</strong>：在自定义 <code>TPSPMLPBlock</code> 与 <code>DualPipe</code> 中，务必为 P2P 激活收发、EP All-to-All 与计算 GEMM 分配独立 CUDA Stream，并用轻量 <code>torch.cuda.Event</code> 取代全局 <code>cudaDeviceSynchronize()</code>，确保零 CPU 线程空等。</p>',
+
+    '<h2 id="b2-evolution">七、5D 并行选型矩阵、值班排障 Runbook 与高频陷阱</h2>',
+    '<p>总结 2024–2026 年主流万卡预训练集群（Llama-3 16,384×H100、DeepSeek-V3 2,048×H800、GB200 NVL72 集群）的拓扑配方，五个并行维度各有严密的适用域与扩展优先级：</p>',
 
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
     '    <thead>',
     '      <tr>',
     '        <th scope="col">并行维度</th>',
-    '        <th scope="col">切分对象</th>',
     '        <th scope="col">核心通信原语</th>',
-    '        <th scope="col">物理域约束</th>',
-    '        <th scope="col">适用边界与工程取舍</th>',
+    '        <th scope="col">物理域硬边界</th>',
+    '        <th scope="col">切分收益</th>',
+    '        <th scope="col">工业典型配置</th>',
     '      </tr>',
     '    </thead>',
     '    <tbody>',
-    '      <tr>',
-    '        <td><strong>ZeRO-1/2</strong></td>',
-    '        <td>优化器 / 梯度</td>',
-    '        <td>ReduceScatter + AllGather (<code>2Ψ</code> 元素)</td>',
-    '        <td>跨机 IB 友好</td>',
-    '        <td>通信量与传统 DP 相同；大 PP/EP 下首选 ZeRO-1</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>ZeRO-3 / FSDP2</strong></td>',
-    '        <td>参数 + 梯度 + 优化器</td>',
-    '        <td>多一次反向 AllGather (<code>3Ψ</code> 元素)</td>',
-    '        <td>跨机 IB（需大 Batch 掩盖）</td>',
-    '        <td>省显存极致；小微批时通信占比陡增</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>TP + SP</strong></td>',
-    '        <td>层内权重 + 序列激活</td>',
-    '        <td>每层 4× AG/RS</td>',
-    '        <td><strong>严格限机内 NVLink</strong></td>',
-    '        <td>稠密大模型必备；大 EP MoE 可直接 <code>TP=1</code></td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>PP (DualPipe/V)</strong></td>',
-    '        <td>模型层数</td>',
-    '        <td>段间点对点 Send/Recv</td>',
-    '        <td>跨机 IB 极友好</td>',
-    '        <td>需足够微批 <code>M ≥ 4·PP</code> 摊薄气泡；稠密选 DualPipeV</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>CP (Ring / Ulysses / USP)</strong></td>',
-    '        <td>超长序列长度 <code>S</code></td>',
-    '        <td>P2P 环传 / All-to-All</td>',
-    '        <td>Ulysses 机内且 <code>N_cp ≤ n_kv</code></td>',
-    '        <td>长上下文（≥32K）必开；超多卡必用 Hybrid USP</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>EP (节点限制)</strong></td>',
-    '        <td>MoE 路由专家</td>',
-    '        <td>每层 2× All-to-All (FP8)</td>',
-    '        <td>复用 DP×TP 网格，限 <code>M</code> 节点</td>',
-    '        <td>必须配合 DualPipe 或重叠调度掩盖跨机 Dispatch</td>',
-    '      </tr>',
+    '      <tr><td><strong>TP + SP</strong></td><td>4×AG + 4×RS (<code>16((t-1)/t)bsh</code> B)</td><td><strong>严格锁机内 NVLink</strong></td><td>降单层权重 + 降 <code>34/t</code> 激活</td><td>稠密 <code>TP=4/8</code>；MoE 可降 <code>TP=1</code></td></tr>',
+    '      <tr><td><strong>PP (ZBV/DualPipeV)</strong></td><td>P2P 隐藏态传递</td><td>跨机 InfiniBand 友好</td><td>线性切分权重与层数</td><td><code>PP=4/8/16</code>（<code>M ≥ 4×PP</code>）</td></tr>',
+    '      <tr><td><strong>DP / ZeRO / FSDP2</strong></td><td>RS+AG (<code>4Ψ</code> B) / ZeRO-3 (<code>6Ψ</code> B)</td><td>跨机 IB / HSDP 分层</td><td>线性扩吞吐 + 切分静态态</td><td>ZeRO-1/2 或 FSDP2/HSDP</td></tr>',
+    '      <tr><td><strong>CP (Ring/USP)</strong></td><td>Ring P2P (<code>31.5 MB</code>) / Ulysses A2A</td><td>Ulysses 机内 + Ring 跨机</td><td>攻克 128K–1M 二次激活</td><td><code>CP=8/16</code> 必开 Zigzag</td></tr>',
+    '      <tr><td><strong>EP (DeepEP)</strong></td><td>FP8 All-to-All Dispatch/Combine</td><td>限节点路由 (<code>M=4</code>) 跨机</td><td>承载 256–384 细粒度专家</td><td><code>EP=32/64</code>，守 <code>(DP×TP)%EP==0</code></td></tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
 
-    '<h2 id="b2-pitfalls">六、谬误与陷阱（Fallacies &amp; Pitfalls）</h2>',
+    '<p><strong>面向 GB200 / GB300 NVL72 全机柜 Scale-Up 域的 5D 边界重构</strong>：上述物理铁律基于传统的 8 卡单机 NVLink 岛；而当集群升级至 <strong>72 卡全互联 NVLink 5 机柜（单卡单向 <code>900 GB/s</code>、双向 <code>1.8 TB/s</code>，总 NVSwitch 交换带宽 <code>130 TB/s</code>）</strong> 时，5D 并行的物理边界被大幅向外推宽——① <strong>64 路专家并行（<code>EP = 64</code>）可以直接全部装进同一个 NVLink 机柜内</strong>，彻底免去跨机 InfiniBand 节点限制路由的折衷，使 256–384 专家 MoE 的 All-to-All Dispatch/Combine 享受 <code>18×</code> 于单卡 IB 的机内带宽；② 长上下文 <code>1M</code> 训练中，<code>TP = 8</code> 与 <strong><code>Ulysses CP = 8</code></strong> 可以并排塞入同一机柜（<code>8 × 8 = 64 ≤ 72</code>），无需退化到多跳延迟更高的 Ring Attention；③ <strong>HSDP</strong> 的内层 ZeRO-3 切分域从 8 卡扩大至 72 卡，单卡静态权重显存压缩 <code>9×</code> 且全程走机内 NVLS 硬件多播。即便硬件演进，决定拓扑优劣的底层物理准则依然亘古不变：<strong>先量清每层通信字节数与隐藏机会，再将其对齐到恰好满足 <code>T_comm &lt; T_comp</code> 的最廉价网络层级</strong>。</p>',
+
+    '<h3 id="b2-runbook">1. 集群并行与显存 OOM 值班排障 Runbook</h3>',
+    '<div class="runbook-box">',
+    '  <p class="runbook-title">ON-CALL RUNBOOK · 5D 分布式训练显存与通信故障分诊矩阵</p>',
+    '  <div class="data-table-wrap">',
+    '    <table class="data-table runbook-table">',
+    '      <thead>',
+    '        <tr><th scope="col">线上异常指纹</th><th scope="col">首步诊断指标与命令</th><th scope="col">根因定位与止血方案</th></tr>',
+    '      </thead>',
+    '      <tbody>',
+    '        <tr><td><strong>Step 1 仅 Stage 0 瞬间 OOM</strong></td><td>导出 <code>torch.cuda.memory_snapshot()</code> 核对激活占比与 <code>SP</code> 标志</td><td>未开启 <code>selective_attn</code>（237.57 GB 激活爆仓）或漏开 SP（69.79 GB 暴涨 3.06×）；开启 SP + SAC，或改用 ZBV 均摊首尾层</td></tr>',
+    '        <tr><td><strong>跨节点开启 TP=16 后 MFU 腰斩</strong></td><td>Nsight Systems 观察 <code>ncclAllGather / ReduceScatter</code> 跨 IB 耗时占比</td><td>TP+SP 每层 939.52 MB 强同步跨越了 50 GB/s IB 瓶颈；立即把 TP 缩回单机 NVLink 内（<code>TP ≤ 8</code>），改用 PP 或 FSDP2 扩节点</td></tr>',
+    '        <tr><td><strong>长序列 CP=16 训练通信暴涨 16×</strong></td><td>校验 <code>CP</code> 与模型 <code>n_kv</code> 头数及 Ulysses 通信字节</td><td>GQA-8 模型强跑 Ulysses <code>CP=16</code> 违反 <code>CP ≤ n_kv</code> 硬红线导致 KV 重复发送；切换至 Hybrid USP 或纯 Zigzag Ring Attention（31.46 MB/层）</td></tr>',
+    '        <tr><td><strong>稠密 70B 套 DualPipe 显存莫名翻倍</strong></td><td>对比每卡 <code>param_bytes</code> 与理论 <code>1/PP</code> 切片大小</td><td>DualPipe 双向调度强制在每卡持有 <code>2×</code> 权重且稠密模型无 EP 通信可掩盖；立刻切换至 ZBV（<code>1×</code> 权重 + <code>0.0%</code> 气泡）或 DualPipeV</td></tr>',
+    '        <tr><td><strong>Ring Attention 多卡步调严重不齐</strong></td><td>Profiling 对比 CP Rank 0 与 Rank <code>CP-1</code> 的 FlashAttention 耗时</td><td>按连续段落切分序列引发因果下三角负载倾斜（<code>CP=4</code> 差 7×）；启用 <strong>Zigzag / Striped 首尾对称配对切分</strong>即可秒级拉平</td></tr>',
+    '      </tbody>',
+    '    </table>',
+    '  </div>',
+    '</div>',
+
+    '<details class="optional-deep deep-runbook">',
+    '  <summary>万卡任务上线前 5D 显存与通信健康度核验清单（Pre-Flight Verification SOP）</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>在大规模训练正式起跑前，务必先用 2–4 个节点按真实单卡分片（模拟 Stage 0 与末尾 Stage）跑满 <code>10</code> 步冷热身，逐项通过以下四道硬核校验，避免百卡千卡起跑后才踩雷：</p>',
+    '    <ol>',
+    '      <li><strong>首尾 Stage 显存不对称核验（Embedding / LM Head 偏移）</strong>：在 PP 切分下，Stage 0 额外承载词表 <code>Embedding</code> 与全部 <code>PP</code> 路在飞激活，而末尾 Stage <code>PP-1</code> 额外承载巨大的 <code>LM Head</code> 词表投影（以 Llama-3 <code>V = 128,256</code> 词表、<code>h = 8,192</code> 计，单份 <code>16Ψ</code> AdamW 静态状态达 <strong><code>16.81 GB</code></strong>，且微批 <code>b=1, s=8,192</code> 的 FP32 Logits 张量 <code>[b, s, V]</code> 高达 <strong><code>4.20 GB</code></strong>！）。若所有 Stage 均分网络层数，极易出现中间 Stage 空着 25 GB 而首尾 Stage OOM——生产标准做法是首尾 Stage 各少放 <code>1–2</code> 层 Transformer（如 80 层在 <code>PP=8</code> 下排布为 <code>9, 11, 10, 10, 10, 10, 11, 9</code>（总计 80 层，首尾各减 1 层）或 <code>8, 11, 11, 10, 10, 11, 11, 8</code>（首尾各减 2 层）），并启用 <strong>Chunked Cross-Entropy / Fused Linear Cross-Entropy</strong> 避免完整 <code>[b, s, V]</code> FP32 Logits 落地 HBM。</li>',
+    '      <li><strong>PyTorch Memory Snapshot 碎片与峰值审计</strong>：打开 <code>torch.cuda.memory._record_memory_history(max_entries=100000)</code> 跑完第 3 步导出 <code>.pickle</code>，核查 <code>reserved_bytes / allocated_bytes</code> 比值；若超过 <code>1.12</code> 说明存在大块生命周期错位碎片，应立即启用 <code>expandable_segments:True</code> 并排查 FSDP2 预取窗口是否开得过大。</li>',
+    '      <li><strong>Nsight Systems 通信掩盖率测量</strong>：抓取第 5–7 步的 <code>nsys</code> 轨迹，重点测量三条指标：① Tensor Core GEMM 流占满率（无长段空白）；② <code>AllGather / ReduceScatter</code> 暴露在计算之外的净时间比例（机内 TP+SP 应 <code>&lt; 10%</code>，DP/FSDP2 跨机通信应被反向计算遮蔽 <code>&gt; 85%</code>）；③ CP 各 Rank 之间或 EP 各专家之间的最长/最短耗时比（应 <code>&lt; 1.15×</code>，超过 <code>1.3×</code> 立即检查 Zigzag 开关或路由偏置 <code>γ</code>）。</li>',
+    '      <li><strong>拓扑守恒与离线 Reshard 压测</strong>：强制断言 <code>TP × PP × CP × DP == WorldSize</code>、<code>(DP × TP) % EP == 0</code> 与 <code>Ulysses_N_u ≤ n_kv</code>；随后模拟一次 <code>ByteCheckpoint / DCP</code> 异步存盘并在缩容 <code>DP/2</code> 的测试拓扑上执行一次热加载，确认容错恢复与扩窗切换链路 100% 畅通。</li>',
+    '    </ol>',
+    '  </div>',
+    '</details>',
+
+    '<h2 id="b2-pitfalls">八、谬误与陷阱（Fallacies &amp; Pitfalls）</h2>',
     '<div class="pitfall-box">',
-    '  <p class="callout-title">集群规划与 5D 并行中最容易踩中的 4 个陷阱</p>',
+    '  <p class="callout-title">5D 并行拓扑与显存精算中最危险的 5 个工程陷阱</p>',
     '  <ul>',
-    '    <li><strong>谬误 1：“用 <code>6 × N_total × D</code> 估算 MoE 预训练算力。”</strong><br>真相与实测：MoE 每个 Token 只激活极少数专家。若把 DeepSeek-V3 的总参数 <code>671B</code> 误代入 <code>6ND</code>，算出的 FLOPs 会比真实值（基于 <code>N_active = 37B</code> 的 <code>3.29 × 10²⁴</code>）凭空夸大 <strong><code>18.1×</code></strong>，直接导致算力预算和 MFU 评估彻底失真。</li>',
-    '    <li><strong>谬误 2：“DualPipe 气泡最低，稠密大模型也直接上原版 DualPipe 就行。”</strong><br>真相与实测：原版 DualPipe 为支撑双向流必须在每卡保留 <strong><code>2×</code> 模型参数副本</strong>。DeepSeek-V3 因 <code>EP = 64</code> 把 97%+ 的专家权重切碎，翻倍后仍可轻松装入 HBM；但若直接套在稠密大模型上，参数与优化器静态显存翻倍会立刻触发 OOM——稠密模型应选用 V 型折叠的 <strong>DualPipeV（固定设备数 <code>d = PP</code> 下 <code>1×</code> 参数、峰值激活 <code>d + 1/2</code>、气泡 <code>6.8%</code>、<code>2×</code> P2P 通信）</strong>或 ZB1P。</li>',
-    '    <li><strong>谬误 3：“ZeRO-3 / FSDP2 每步通信量写着 <code>3Ψ</code>，所以 70B 模型每步只传 210 GB。”</strong><br>真相与实测：<code>3Ψ</code> 指的是 <strong>BF16 参数元素个数</strong>，每个 BF16 元素占 <strong>2 字节</strong>！实际每卡每步通信字节量是 <code>6 · ((N_d - 1)/N_d) · Ψ</code>（对 70B 约 <code>420 GB</code> 而非 <code>210 GB</code>），漏乘 2 会把通信耗时低估整整一倍。</li>',
-    '    <li><strong>谬误 4：“Ulysses CP 通信跳数少，给 GQA-8 模型直接配 <code>N_cp = 16</code> 更快。”</strong><br>真相与实测：Ulysses 要求按注意力头切分，存在硬约束 <strong><code>N_cp ≤ n_kv</code></strong>。当 <code>n_kv = 8</code> 而强设 <code>N_cp = 16</code> 时，KV 头被迫跨卡复制，不仅抵消显存收益还放大通信；超过 <code>n_kv</code> 必须切为 <strong>Hybrid USP</strong>（机内 <code>Ulysses ≤ 8</code> + 跨机 Ring Attention）。</li>',
+    '    <li><strong>谬误 1：“TP + SP 的总通信字节是 <code>8((t-1)/t)bsh</code>，且 ZeRO-3 通信量是 <code>3Ψ</code> 字节。”</strong><br>精确反驳：这是一个流传极广的<strong>因子 2 单位混淆陷阱</strong>！<code>8((t-1)/t)bsh</code> 与 <code>3Ψ</code> 都是 <strong>BF16 元素个数</strong>，乘以 <code>2 B/elem</code> 后真实网络字节数分别是 <strong><code>16((t-1)/t)bsh</code> 字节（Llama-3 70B 精确 <code>939.52 MB/层</code>）</strong> 与 <strong><code>6((N_d-1)/N_d)Ψ</code> 字节（<code>6.20 GB/step</code>）</strong>。算带宽预算漏乘 2 会导致整套集群网络选型直接翻车！</li>',
+    '    <li><strong>谬误 2：“只要把模型权重切到单卡 10 GB 以下，80 GB H100 跑 8K 序列绝对不会 OOM。”</strong><br>精确反驳：在 Llama-3 70B（<code>TP=8, PP=8, DP=16</code>）下，单卡静态状态仅 <strong><code>5.24 GB</code></strong>，但 1F1B Stage 0 的无重算动态激活高达 <strong><code>237.57 GB</code>（<code>2.97×</code> 爆卡）</strong>！不把 Korthikanti 激活项纳入显存预算，静态算得再准也必 OOM。</li>',
+    '    <li><strong>谬误 3：“CPU Offload 只要挂在 PCIe Gen5（64 GB/s）上，就能零成本把任意激活卸载到主机内存。”</strong><br>精确反驳：实测 PCIe Gen5 有效单向 DMA 约 <code>50 GB/s</code>，而 H100 单层前向计算仅 <strong><code>3.82 ms</code></strong>。卸载无重算（<code>2,969.57 MB</code>）需 <strong><code>59.39 ms</code>（阻塞 <code>15.5×</code>）</strong>；即便开了 <code>selective_attn</code>（<code>285.21 MB</code>）仍需 <strong><code>5.70 ms &gt; 3.82 ms</code></strong> 还是卡在 PCIe 上！唯有叠到 <code>selective_attn_swiglu</code>（<code>167.77 MB → 3.36 ms</code>）才能被计算完全掩盖。</li>',
+    '    <li><strong>谬误 4：“开了选择性重算，顺便省事不开 Sequence Parallelism 也没差多少显存。”</strong><br>精确反驳：不开 SP 时 LayerNorm 与残差 Dropout 的 <code>10 sbh</code> 激活会在全部 8 张 TP 卡上完整复制，使 Llama-3 70B <code>selective_attn</code> 的 Stage 0 峰值从 <strong><code>22.82 GB</code> 瞬间飙升 <code>3.06×</code> 至 <code>69.79 GB</code></strong>（白扔 <code>46.97 GB</code> HBM），而开启 SP 的通信代价严格为 <code>0 Byte</code>！</li>',
+    '    <li><strong>谬误 5：“DualPipe 是最新论文，所以不管稠密模型还是 MoE 全部无脑上 DualPipe 最优。”</strong><br>精确反驳：DualPipe 的杀手锏是用双向 <code>F&amp;B</code> 重叠掩盖 MoE 的跨机 EP All-to-All，为此付出 <strong><code>2×</code> 模型权重</strong>的昂贵代价；稠密模型既无 EP 通信要藏、又对权重显存敏感，套用 DualPipe 得不偿失，而 <strong>ZBV</strong> 只需 <code>1×</code> 权重 + <code>1×</code> 激活即可拿到更优的 <strong><code>0.0%</code></strong> 零气泡。</li>',
     '  </ul>',
     '</div>',
 
-    '<h2 id="b2-wrapup">七、本章速查、小结、思考题与参考文献</h2>',
+    '<h2 id="b2-wrapup">九、本章速查、小结、思考题与参考文献</h2>',
     '<div class="cheatsheet-box">',
-    '  <h3 id="b2-cheatsheet">1. 本章核心公式与拓扑速查表</h3>',
+    '  <h3 id="b2-cheatsheet">1. 5D 分布式并行与显存建模速查表</h3>',
     '  <div class="data-table-wrap">',
     '    <table class="cheatsheet-table">',
     '      <thead>',
-    '        <tr><th scope="col">指标 / 维度</th><th scope="col">精确公式（含单位）</th><th scope="col">关键工程阈值 / 备注</th></tr>',
+    '        <tr><th scope="col">建模维度</th><th scope="col">核心精确方程</th><th scope="col">黄金数值标尺（Llama-3 70B / DS-V3）</th></tr>',
     '      </thead>',
     '      <tbody>',
-    '        <tr><td><strong>训练总 FLOPs</strong></td><td><code>C ≈ 6 · N_active · D</code> [FLOPs]</td><td>Chinchilla ~20 tok/param；现代过训练 100–2,000+</td></tr>',
-    '        <tr><td><strong>AdamW 静态显存</strong></td><td><code>16Ψ</code> B = <code>2Ψ</code> param + <code>2Ψ</code> grad + <code>12Ψ</code> FP32 opt</td><td>ZeRO-1: <code>4Ψ+12Ψ/N_d</code>；ZeRO-3/FSDP2: <code>16Ψ/N_d</code></td></tr>',
-    '        <tr><td><strong>ZeRO 通信字节</strong></td><td>ZeRO-1/2: <code>4((N_d-1)/N_d)Ψ</code> B；ZeRO-3: <code>6((N_d-1)/N_d)Ψ</code> B</td><td>对应文献简写的 <code>2Ψ</code> / <code>3Ψ</code> BF16 元素量</td></tr>',
-    '        <tr><td><strong>TP+SP 层通信</strong></td><td><code>8((N_tp-1)/N_tp) B_m (S/N_cp) h b</code> [B/层]</td><td>严格锁在机内 NVLink 域（8 卡或 NVL72）</td></tr>',
-    '        <tr><td><strong>PP 气泡 (d=PP=8, M=32)</strong></td><td>1F1B <code>17.9%</code> → ZB1P / DualPipeV <code>6.8%</code> → DualPipe <code>5.9%</code></td><td>必须用 <code>B = B_input + W = 2</code>；DualPipeV 为 <code>1×</code> 参数 / <code>2×</code> P2P / 激活 <code>8.5</code></td></tr>',
-    '        <tr><td><strong>DeepSeek-V3 拓扑</strong></td><td><code>2,048</code> H800：<code>PP=16, EP=64 (8 节点), ZeRO-1, TP=1</code></td><td>节点限制路由 <code>M = 4</code>；总计 <code>2.788M</code> GPU-h</td></tr>',
+    '        <tr><td><strong>静态显存</strong></td><td>AdamW <code>16Ψ</code> vs Muon <code>12Ψ</code> (2D)</td><td>70B 全集群 <code>1,128.86 GB</code> vs 混合 <code>855.06 GB</code>；1024 卡 ZeRO-1 为 <code>5.24 / 4.96 GB</code></td></tr>',
+    '        <tr><td><strong>激活重算</strong></td><td><code>s_loc·b·h·(34/t + 5as_loc/(ht))</code></td><td><code>237.57 GB</code> → <code>22.82 GB</code> (<code>+4.76%</code>) → <code>13.42 GB</code> → <code>1.34 GB</code> (<code>+33.33%</code>)</td></tr>',
+    '        <tr><td><strong>DP / FSDP2</strong></td><td>ZeRO-1/2: <code>4Ψ</code> B；ZeRO-3/FSDP2: <code>6Ψ</code> B</td><td><code>4.13 GB/step</code> vs <code>6.20 GB/step</code> (<code>1.5×</code>)；逐参数 <code>DTensor</code> 零碎片</td></tr>',
+    '        <tr><td><strong>TP + SP</strong></td><td>4×AG+4×RS = <code>8((t-1)/t)bsh</code> 元 = <code>16…</code> B</td><td>精确 <code>939.52 MB/层</code>（零增通信省 <code>46.97 GB</code> 激活），死锁机内 NVLink</td></tr>',
+    '        <tr><td><strong>PP 调度</strong></td><td>1F1B / ZB1P / ZB2P / ZBV / DualPipe(V)</td><td><code>PP=8, M=32</code>：<code>17.9% → 6.8% → 0.0% / 0.0% → 5.9% (2×权) / 6.8% (1×权)</code></td></tr>',
+    '        <tr><td><strong>CP + EP</strong></td><td>Ring vs Ulysses (<code>CP≤n_kv</code>) · <code>(DP×TP)/EP</code></td><td>128K Ring <code>31.46 MB</code> vs Ulysses <code>503.32 MB</code>；DS-V3 <code>TP=1, PP=16, EP=64</code></td></tr>',
     '      </tbody>',
     '    </table>',
     '  </div>',
@@ -923,432 +1705,803 @@
     '<div class="chapter-summary">',
     '  <h3 id="b2-summary">2. 本章小结</h3>',
     '  <ul>',
-    '    <li>现代预训练以推理全生命周期经济学为导向，结合精细去重、FineWeb-Edu/DCLM 过滤、LLM 合成改写与 WSD 退火，在 15T–36T tokens 上压榨出更高单参智能密度。</li>',
-    '    <li>5D 并行的本质是把每一种集体通信精确对齐到最匹配的物理互联带宽层级：机内 NVLink 承接 TP+SP / Ulysses / 局部 EP，跨机 IB 承接 PP / Ring CP / DP / 节点限制 EP。</li>',
-    '    <li>PyTorch FSDP2（逐参数 <code>DTensor</code>）、DualPipe（<code>5.9%</code> 低气泡、<code>2×</code> 参数）/ DualPipeV（固定设备数 <code>d=8</code> 下 <code>6.8%</code> 气泡、<code>1×</code> 参数、<code>2×</code> P2P）与 Hybrid USP 构成了 2025–2026 万卡预训练的三大系统支柱。</li>',
-    '    <li>然而，即便 5D 并行把硬件喂饱，FP8 数值截断与万亿参数下的优化器不稳定仍随时可能让整次训练归零——这就是下一章 <a href="#b3">B3 低精度训练与 MuonClip</a> 要解决的核心命题。</li>',
+    '    <li>集群显存建模必须静态动态两手抓：<code>16Ψ / 12Ψ</code> 决定静态底盘，Korthikanti 方程与 <code>SP + selective_attn</code>（<code>+4.76%</code> FLOPs 换 <code>10.4×</code> 压缩）决定实际可跑的最大序列与微批。</li>',
+    '    <li>务必牢记通信字节的因子 2 口径与带宽层级铁律：<code>TP+SP</code>（<code>16((t-1)/t)bsh</code> B）与 Ulysses 锁定机内 NVLink；<code>PP</code>、Zigzag Ring CP、<code>DP/FSDP2</code> 与节点限制 EP 承载跨机 InfiniBand。</li>',
+    '    <li>拆分反向权重梯度 <code>W</code> 解锁了 <code>ZB1P / ZB2P / ZBV</code> 零气泡家族与 <code>DualPipe / DualPipeV</code> 双向 EP 掩盖，彻底改变了千亿稠密与万亿 MoE 的流水线范式。</li>',
+    '    <li>集群骨架搭稳之后，下一章 <a class="cross-link" href="#b3">↗ B3 低精度数值、下一代优化器与大规模训练稳定性</a> 将解决更棘手的难题——如何在 FP8/NVFP4 数值边缘与 Muon 高阶优化下确保万亿 Token 训练零崩溃；而数据配比与缩放定律请同步参阅 <a class="cross-link" href="#b5">↗ B5</a>。</li>',
     '  </ul>',
     '</div>',
 
     '<h3 id="b2-questions">3. 思考题</h3>',
     '<div class="thought-questions">',
     '  <ol>',
-    '    <li>',
-    '      <p><span class="badge-diff">★☆☆</span> <strong>在 <code>PP = 16, M = 64</code>（<code>F = 1, B = 2, W = 1, F&amp;B = 3</code>）条件下，分别计算 1F1B、ZB1P 与 DualPipe 的精确气泡时间与气泡比例。为什么扩大 <code>PP</code> 时必须成比例扩大微批数 <code>M</code>？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>有效计算时间 <code>M(F+B) = 64 × 3 = 192</code>。1F1B 气泡 <code>15 × 3 = 45</code>（<code>45 / 237 = 19.0%</code>）；ZB1P 气泡 <code>15 × 1 = 15</code>（<code>15 / 207 = 7.2%</code>）；DualPipe 气泡 <code>(16/2 - 1) × 2 = 14</code>（<code>14 / 206 = 6.8%</code>）。因为气泡分子随 <code>PP</code> 线性增长而有效计算随 <code>M</code> 线性增长，只有保持 <code>M / PP</code> 足够大（如 ≥ 4），才能把气泡占比压在个位数，但也意味着全局 Batch Size 随集群扩大被迫增大，需协同调整优化器超参。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★☆</span> 保持 Llama-3 70B（<code>L=80, h=8192, a=64, TP=8, PP=8, b=1</code>）其他参数不变，仅把序列长度 <code>s</code> 从 <code>8,192</code> 翻倍到 <code>16,384</code>（<code>CP=1</code>，开启 SP）。在 <code>none</code> 与 <code>selective_attn</code> 两种模式下，Stage 0 峰值激活显存分别会变成多少 GB？为何二者膨胀倍数截然不同？',
+    '      <details><summary>展开参考解答</summary><p><code>s</code> 翻倍后，基准单元 <code>sbh</code> 翻倍至 <code>134.22M</code>。在 <code>selective_attn</code> 下，系数仍为固定 <code>34/8 = 4.25</code>，故峰值激活线性翻倍至 <strong><code>45.63 GB</code>（<code>2×</code>）</strong>，仍在 80 GB 卡内可控；而在 <code>none</code> 模式下，注意力项 <code>5as/(ht)</code> 自身也随 <code>s</code> 翻倍至 <code>80.00</code>，总系数暴涨至 <code>84.25</code>，乘以翻倍的 <code>sbh</code> 后峰值激活飙升至 <strong><code>904.63 GB</code>（暴涨 <code>3.81×</code>，接近 <code>O(s²)</code>）</strong>！这正是长序列必须同时启用选择性注意力重算与 Context Parallelism 的数学原因。</p></details>',
     '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★☆</span> <strong>为什么 DeepSeek-V3 在 H800 集群上选择 <code>TP = 1</code>（零张量并行），而在 NVIDIA GB200 NVL72 超节点（72 卡全互联 NVLink 5，1,800 GB/s/卡）上工程师又可能重新评估 TP 或更大机内 EP？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>H800 单卡 NVLink 带宽被削减至 <code>400 GB/s</code> 且仅限 8 卡域，TP 频繁的同步通信会抢占原本用于 EP 专家广播的机内带宽；同时 MLA 极大缩小了激活与 KV 显存，使得单卡不切 TP 也能放下 Attention。而在 GB200 NVL72 上，72 卡处于同一个 <code>1,800 GB/s</code> 高速域内，节点限制路由可直接扩大到整机柜 72 卡无 IB 瓶颈，同时更高带宽也让超长序列下的 Ulysses CP 与适度 TP 重获高性价比。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★☆</span> 某集群部署 <code>W = 512</code> 张 80 GB H100 训练某 128 专家 MoE 模型，工程师设定 <code>TP = 4, PP = 8, DP = 16</code>，计划开启 <code>EP = 32</code>。请检查该拓扑是否满足 <code>expertDp</code> 守恒定律；如果改成 <code>TP = 1, PP = 8, DP = 64, EP = 64</code>，<code>expertDp</code> 又是多少？',
+    '      <details><summary>展开参考解答</summary><p>首先核验总卡数 <code>TP × PP × DP = 4 × 8 × 16 = 512</code>。专家数据并行度 <code>expertDp = (DP × TP) / EP = (16 × 4) / 32 = 2</code>（恰好整除，说明每组 <code>EP = 32</code> 专家并行组在集群内复制了 <code>2</code> 份用于数据并行，拓扑合法）。改为 <code>TP = 1, PP = 8, DP = 64, EP = 64</code> 时，<code>expertDp = (64 × 1) / 64 = 1</code>（同样合法，每个 Pipeline Stage 的 64 张卡各自独占 <code>128 / 64 = 2</code> 个专家，且彻底免去了 <code>TP = 4</code> 的机内通信）。</p></details>',
     '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★★</span> <strong>为什么 Ring Attention 在因果自回归训练中如果按连续顺序切分序列（卡 0 拿 <code>[0, S/4)</code>，卡 3 拿 <code>[3S/4, S)</code>），会造成严重的负载失衡？Zigzag 切分是如何消除它的？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>因果掩码是下三角形：卡 0 的所有 Query 只需要注意自身前 1/4 块内的下三角，仅占约 <code>1/16</code> 的因果总计算量（完整 S×S 矩阵的 <code>1/32</code>）；而卡 3 的所有 Query 必须注意前面 3 块全矩阵加自身下三角，占约 <code>7/16</code> 的因果总计算量（完整 S×S 矩阵的 <code>7/32</code>，是卡 0 的 <strong>7×</strong>！）。Zigzag 切分将序列分为 <code>2 N_cp</code> 块并首尾配对（如卡 0 拿第 0 块和第 <code>2N_cp - 1</code> 块，卡 1 拿第 1 块和第 <code>2N_cp - 2</code> 块），让每张卡承担的有效因果注意力像素面积完全相等。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★★</span> 在 <code>PP = 8, M = 16</code>（注意微批数减半为 16！）且 <code>F = 1, B_in = 1, W = 1</code> 下，分别计算 <code>1F1B</code>、<code>ZB1P</code> 与 <code>DualPipe</code> 的精确流水线气泡率。为何在全局批大小受限（小 <code>M</code>）场景下，<code>ZB1P / ZBV / DualPipe</code> 带来的 MFU 收益更加惊人？',
+    '      <details><summary>展开参考解答</summary><p>有效计算量 <code>Useful = M × (F + B_tot) = 16 × 3 = 48.0</code>。各调度气泡时间不变：<code>1F1B</code> <code>T_bub = 21.0</code> → 气泡率 <code>21 / (48 + 21) = 30.43%</code>（近三分之一算力白烧！）；<code>ZB1P</code> <code>T_bub = 7.0</code> → <code>7 / 55 = 12.73%</code>；<code>DualPipe</code> <code>T_bub = 6.0</code> → <code>6 / 54 = 11.11%</code>；而 <code>ZBV</code> 依然保持 <strong><code>0.00%</code></strong>！因为总气泡时间与 <code>M</code> 无关而有效计算随 <code>M</code> 缩水，小 <code>M</code> 场景下消除气泡直接把吞吐拉升 <code>25%–43%</code>。</p></details>',
+    '    </li>',
+    '    <li><span class="badge-diff">★★☆</span> 某团队用 <code>TP = 8, PP = 4, CP = 8</code> 训练一个 <code>n_kv = 4</code> 的长上下文 GQA 模型（<code>s = 128K</code>），结果刚切入 CP 就发现通信带宽暴涨且报错。请指出违背了哪条约束，并给出无需改动模型头数的正确 CP 拓扑改造方案。',
+    '      <details><summary>展开参考解答</summary><p>该团队误用了 DeepSpeed-Ulysses <code>CP = 8</code>，违背了硬约束 <code>CP ≤ n_kv = 4</code>（头数不够切分，被迫复制 KV 头发送），且 <code>TP = 8</code> 已占满单机 8 卡 NVLink，导致 Ulysses 的 <code>All-to-All</code> 溢出到慢速跨机 InfiniBand。正确方案：保持 <code>TP = 8</code> 在机内 NVLink，跨机 <code>CP = 8</code> 全部切换为 <strong>Zigzag Ring Attention</strong>（每层仅传递极紧凑的 <code>n_kv = 4</code> 路 KV 块，完全不受 <code>CP ≤ n_kv</code> 限制且通信与 FlashAttention 完全重叠）。</p></details>',
     '    </li>',
     '  </ol>',
     '</div>',
 
     '<h3 id="b2-refs">4. 参考文献</h3>',
     '<ol class="ref-list">',
-    '  <li><strong>方法论参考（李博杰）</strong>：《深入理解 AI Infra：量化分析与系统设计》（Apache-2.0，2026），<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a>（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
-    '  <li><strong>Chinchilla Scaling Laws</strong>: Jordan Hoffmann et al. <em>Training Compute-Optimal Large Language Models</em> (2022). <a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener noreferrer">arXiv:2203.15556</a></li>',
-    '  <li><strong>DeepSeek-V3 &amp; DualPipe / DualPipeV</strong>: DeepSeek-AI <em>DeepSeek-V3 Technical Report</em> (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>); DualPipe &amp; DualPipeV Repo (<a href="https://github.com/deepseek-ai/DualPipe" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DualPipe</a>); Sea AI Lab <em>DualPipe could be better without the Dual (Cut-in-half)</em> (<a href="https://sail.sea.com/blog/articles/63" target="_blank" rel="noopener noreferrer">sail.sea.com/blog/articles/63</a>).</li>',
-    '  <li><strong>PyTorch FSDP2</strong>: PyTorch Official Documentation — <em>fully_shard &amp; DTensor Sharding</em>. <a href="https://docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html" target="_blank" rel="noopener noreferrer">docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html</a></li>',
-    '  <li><strong>Hybrid Context Parallelism (USP)</strong>: Jiarui Fang &amp; Shangchun Zhao. <em>USP: A Unified Sequence Parallelism Approach for Long Context Generative AI</em> (2024). <a href="https://arxiv.org/abs/2405.07719" target="_blank" rel="noopener noreferrer">arXiv:2405.07719</a></li>',
+    '  <li><span class="ref-venue">Apache-2.0 · 2026</span><strong>李博杰 (Bojie Li)</strong>：《深入理解 AI Infra：量化分析与系统设计》（数据搬移五问与并行通信建模），<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a> · <a href="https://bojieli.github.io/ai-infra-book/" target="_blank" rel="noopener noreferrer">在线版</a>（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
+    '  <li><span class="ref-venue">MLSys 2023</span><strong>Selective Activation Recomputation &amp; Sequence Parallelism</strong>: Vijay Korthikanti et al. <em>Reducing Activation Recomputation in Large Transformer Models</em>. <a href="https://arxiv.org/abs/2205.05198" target="_blank" rel="noopener noreferrer">arXiv:2205.05198</a></li>',
+    '  <li><span class="ref-venue">ICLR 2024 / Sea AI Lab</span><strong>Zero-Bubble Pipeline Parallelism (ZB1P / ZB2P / ZBV)</strong>: Penghui Qi et al. <em>Zero Bubble Pipeline Parallelism</em> (<a href="https://arxiv.org/abs/2401.10241" target="_blank" rel="noopener noreferrer">arXiv:2401.10241</a>) · Sea AI Lab <em>DualPipe &amp; ZBV Cut-in-Half Analysis</em> (<a href="https://sail.sea.com/blog/articles/63" target="_blank" rel="noopener noreferrer">sail.sea.com/blog/articles/63</a>).</li>',
+    '  <li><span class="ref-venue">DeepSeek 2024–2025</span><strong>DeepSeek-V3 &amp; DualPipe / DualPipeV</strong>: DeepSeek-AI. <em>DeepSeek-V3 Technical Report</em> (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>) · <em>DualPipe Open-Source Repo</em> (<a href="https://github.com/deepseek-ai/DualPipe" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DualPipe</a>).</li>',
+    '  <li><span class="ref-venue">PyTorch Official Docs</span><strong>PyTorch FSDP2 (<code>fully_shard</code> &amp; <code>DTensor</code>)</strong>: Per-Parameter Sharding &amp; 2D/3D <code>DeviceMesh</code> Composability. <a href="https://docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html" target="_blank" rel="noopener noreferrer">docs.pytorch.org/docs/stable/distributed.fsdp.fully_shard.html</a></li>',
+    '  <li><span class="ref-venue">arXiv 2023</span><strong>Ring Attention</strong>: Hao Liu, Matei Zaharia &amp; Pieter Abbeel. <em>Ring Attention with Blockwise Transformers for Near-Infinite Context</em>. <a href="https://arxiv.org/abs/2310.01889" target="_blank" rel="noopener noreferrer">arXiv:2310.01889</a></li>',
+    '  <li><span class="ref-venue">arXiv 2023</span><strong>DeepSpeed-Ulysses</strong>: Sam Ade Jacobs et al. <em>DeepSpeed Ulysses: System Optimizations for Enabling Training of Extreme Long Sequence Transformer Models</em>. <a href="https://arxiv.org/abs/2309.14509" target="_blank" rel="noopener noreferrer">arXiv:2309.14509</a></li>',
+    '  <li><span class="ref-venue">arXiv 2024</span><strong>USP (Unified Sequence Parallelism)</strong>: Jiarui Fang &amp; Shangchun Zhao. <em>USP: A Unified Sequence Parallelism Approach for Long Context Generative AI</em>. <a href="https://arxiv.org/abs/2405.07719" target="_blank" rel="noopener noreferrer">arXiv:2405.07719</a></li>',
+    '  <li><span class="ref-venue">DeepSeek / OSDI 2026</span><strong>DeepEP &amp; UCCL-EP</strong>: DeepSeek-AI <em>DeepEP</em> (<a href="https://github.com/deepseek-ai/DeepEP" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DeepEP</a>); UC Berkeley <em>UCCL-Tran / UCCL-EP</em> (<a href="https://arxiv.org/abs/2504.17307" target="_blank" rel="noopener noreferrer">arXiv:2504.17307</a> · <a href="https://uccl-project.github.io/posts/uccl-ep/" target="_blank" rel="noopener noreferrer">uccl-project.github.io/posts/uccl-ep</a>).</li>',
+    '  <li><span class="ref-venue">arXiv 2025</span><strong>NCCL &amp; 100k+ GPU Collectives</strong>: Zhiyi Hu et al. <em>Demystifying NCCL</em> (<a href="https://arxiv.org/abs/2507.04786" target="_blank" rel="noopener noreferrer">arXiv:2507.04786</a>) · <em>Collective Communication for 100k+ GPUs</em> (<a href="https://arxiv.org/abs/2510.20171" target="_blank" rel="noopener noreferrer">arXiv:2510.20171</a>).</li>',
+    '  <li><span class="ref-venue">Meta 2024 / NSDI 2025 / 2022</span><strong>Meta Llama-3 4D Training, ByteCheckpoint &amp; Chinchilla</strong>: Meta AI <em>The Llama 3 Herd of Models</em> (<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener noreferrer">arXiv:2407.21783</a>); Borui Wan et al. <em>ByteCheckpoint</em> (<a href="https://arxiv.org/abs/2407.20143" target="_blank" rel="noopener noreferrer">arXiv:2407.20143</a>); Hoffmann et al. <em>Chinchilla</em> (<a href="https://arxiv.org/abs/2203.15556" target="_blank" rel="noopener noreferrer">arXiv:2203.15556</a>).</li>',
     '</ol>'
   ].join('\n');
 
   /* ------------------------------------------------------------------------
-     Chapter B3: 低精度预训练、Muon/MuonClip 优化器与训练稳定性
+     Chapter B3: 低精度数值、下一代优化器与大规模训练稳定性
      ------------------------------------------------------------------------ */
   var b3Html = [
     '<div class="reading-guide">',
-    '  <p class="reading-guide-title">阅读指引 · 适用读者、前置知识与学习路线</p>',
-    '  <p><strong>适用读者</strong>：训练 / 算法工程师、AI Infra / 系统工程师。建议先了解浮点格式（BF16/FP8）基础、<a href="#overview/hardware-table">GPU Dense 算力表</a> 以及 <a href="#b2/zero-fsdp2">B2 AdamW 16Ψ 显存账本</a>。</p>',
+    '  <p class="reading-guide-title">阅读指引 · 本章定位、前置知识与数值—容错双主线</p>',
+    '  <p><strong>适用读者</strong>：大模型架构 / 预训练工程师、数值优化与 AI Infra 系统可靠性工程师。建议先熟悉 <a class="cross-link" href="#overview/hardware-table">↗ GPU Dense 算力表</a>、<a class="cross-link" href="#b1">↗ B1 MLA 解耦 RoPE 结构</a> 与 <a class="cross-link" href="#b2/zero-fsdp2">↗ B2 16Ψ/12Ψ 显存账本</a>。</p>',
     '  <ul>',
-    '    <li><strong>核心主线</strong>：拆解现代大规模预训练的两大“提效炸药桶”——FP8/MXFP8 低精度矩阵乘与正交动量优化器 Muon——为什么在千卡万亿规模下极易爆炸，又如何通过硬件感知的微缩放累加与 QK-Clip 彻底驯服。</li>',
-    '    <li><strong>工程运维视角</strong>：本章后半段给出 Loss Spike 分诊手册、异步非阻塞 Checkpoint 与千卡 Straggler 掉队者阶次统计量化模型，帮助团队保住百万美元级训练任务。</li>',
+    '    <li><strong>核心主线</strong>：拆解现代万亿预训练的“提效双核”与“保命底盘”——硬件微缩放低精度训练（BF16 舍入物理、DeepSeek-V3 FP8 <code>1×128 / 128×128</code> + WGMMA 修复、Blackwell MXFP8 / NVFP4 随机舍入 + RHT）、下一代矩阵正交优化器（AdamW / SOAP → Muon / Kimi K2 MuonClip），以及万卡级 Loss Spike 四类根因取证与弹性容错栈。</li>',
+    '    <li><strong>跨章联动</strong>：本章关于“数据毒丸 vs 静默硬件计算错误（SDC）”的取证边界与 <a class="cross-link" href="#a6">↗ A6 万卡集群可靠性与 Profiling</a> 互为表里；低精度后训练量化悬崖则与 <a class="cross-link" href="#b5">↗ B5 精度缩放定律</a> 呼应。</li>',
     '  </ul>',
     '</div>',
 
     '<div class="problem-opener">',
-    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇工程问题</p>',
-    '  <p>万亿参数预训练的算力账单动辄数百万 GPU 小时，算法与系统团队最想同时啃下两块硬骨头：① 把主 GEMM 从 BF16 降到 FP8（算力翻倍）；② 把 AdamW 换成正交动量优化器 Muon（小模型验证可省一半算力、还能把 2D 优化器状态显存从 <code>16Ψ</code> 压到 <code>12Ψ</code>）。</p>',
-    '  <p>可一旦真正推上千卡规模，两颗“隐形地雷”立刻同时引爆：在 Hopper GPU 上直接跑逐张量（Per-Tensor）FP8 训练，损失曲线很快偏离 BF16 基线超过 <code>1%</code>，根源不只是激活离群值截断，更藏着一条鲜为人知的<strong>硬件缺陷——Hopper WGMMA 内部 FP8 累加器有效尾数仅约 <code>14-bit</code></strong>！而把 Muon 放大到 1 万亿参数时，原本平稳的 Attention Logits 会突然飙破 <strong><code>&gt; 1,000</code></strong> 引发梯度雪崩。DeepSeek-V3 的 <strong><code>1×128 / 128×128 + 每 N_C=128 元素 FP32 提升</code></strong> 与 Kimi K2 的 <strong><code>MuonClip (QK-Clip τ=100)</code></strong> 是如何精确排雷的？</p>',
+    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇三重数值与稳定性地雷</p>',
+    '  <p><strong>地雷一（BF16 纯低精度更新的静默冻结）</strong>：某团队为了省下 FP32 主权重显存，尝试把全部参数直接存成 BF16 就地更新，结果模型在热身结束后损失纹丝不动。展开 IEEE-754 尾数位才恍然大悟：在 <code>w = 1.0</code> 附近，BF16 的最小可分辨步长 <code>ULP(1.0) = 2⁻⁷ = 0.0078125</code>，采用标准四舍六入五留双（RTNE）时，任何幅度 <strong><code>|Δw| &le; 3.90625 × 10⁻³</code></strong> 的更新都会直接舍入为精确的 <code>0</code>——在学习率 <code>η = 10⁻⁴</code> 下，所有绝对值小于等于 <strong><code>39.0625</code></strong> 的梯度全部人间蒸发！</p>',
+    '  <p><strong>地雷二（Hopper FP8 WGMMA 的隐形 14-bit 尾数黑洞）</strong>：把主 GEMM 切到 Hopper FP8（Dense 峰值算力翻倍：H100 <code>1,979</code> vs <code>989.5 TFLOPS</code>）后，即使开启 NVIDIA Transformer Engine 延迟缩放，千亿模型跑过百亿 Token 损失依然偏离 BF16 基线超过 <code>1%</code>——DeepSeek 团队通过微内核探针揭开了鲜为人知的芯片硬件硬伤：Hopper <code>WGMMA</code> FP8 指令内部累加器的实际有效精度仅约 <strong><code>14-bit</code></strong>（比标准 FP32 <code>24-bit</code> 粗糙整整 <strong><code>1,024×</code></strong>）！</p>',
+    '  <p><strong>地雷三（1 万亿参数 Muon 训练的 Attention Logit 核爆）</strong>：正交动量优化器 <strong>Muon</strong> 在百亿模型上跑出了近 <code>2×</code> 算力效率且把 2D 权重状态从 <code>16Ψ</code> 压到 <code>12Ψ</code>，可一旦放大到万亿规模，原本温顺的 Attention Logits 竟在无预兆下突然飙破 <strong><code>&gt; 1,000</code></strong> 引发梯度雪崩！DeepSeek-V3 的 <strong><code>1×128 / 128×128 + 每 N_C=128 元素 FP32 提升</code></strong>、NVIDIA Blackwell <strong>NVFP4（2D 块 + RHT + 随机舍入）</strong> 与 Kimi K2 的 <strong><code>MuonClip (QK-Clip τ=100)</code></strong>，是如何一颗接一颗精准排雷的？</p>',
     '</div>',
 
-    '<h2 id="fp8-training">一、低精度预训练：从 DeepSeek-V3 FP8 到 Blackwell MXFP8/NVFP4</h2>',
-    '<p>在 Hopper 与 Blackwell 架构上，FP8 Dense 峰值算力达到 BF16 的 <strong>2×</strong>（H100 <code>1,979</code> vs <code>989.5 TFLOPS</code>；HGX B200 <code>4,500</code> vs <code>2,250 TFLOPS</code>；GB200/GB300 <code>5,000</code> vs <code>2,500 TFLOPS</code>，均严格采用 <strong>Dense 稠密口径</strong>，切忌误用 2:4 稀疏宣传值！）。但低精度训练比推理困难一个量级：梯度动态范围跨越数个数量级，且反向传播需连续执行 Fprop、Dgrad、Wgrad 三次矩阵乘。</p>',
+    '<h2 id="fp8-training">一、低精度预训练数值物理：BF16 死区、FP8 分块与 Blackwell NVFP4</h2>',
+    '<p>从 Hopper 到 Blackwell，GPU 硅片演进的最强主旋律是把矩阵乘指令不断推向更低比特——严格按 <strong>Dense 稠密算力口径</strong>（严禁混入 2:4 稀疏宣传翻倍值！详见 <a class="cross-link" href="#overview/hardware-table">↗ 导读页硬件表</a>）：H100 的 FP8 为 <code>1,979 TFLOPS</code>（<code>2×</code> BF16 <code>989.5</code>）；HGX B200 的 FP8 达 <code>4,500 TFLOPS</code>（<code>2×</code> BF16 <code>2,250</code>），而 FP4 更进一步飙升至 <code>9,000 TFLOPS</code>（<code>4×</code> BF16）；GB200 的 FP8 达 <code>5,000 TFLOPS</code>、Dense FP4 达 <code>10,000 TFLOPS</code>；GB300 的 FP8 达 <code>5,000 TFLOPS</code>、Dense FP4 跃升至 <code>15,000 TFLOPS</code>（<code>20,000 T</code> 为 2:4 稀疏值）。但预训练的数值容错远比推理苛刻：单个优化步内前向激活（Fprop）、输入反向梯度（Dgrad）与权重反向梯度（Wgrad）跨越十余个数量级，且微小舍入偏差会在数百万步累加中发生系统性漂移。</p>',
 
-    '<h3 id="deepseek-fp8">1. DeepSeek-V3 E4M3 细粒度分块与 Hopper WGMMA 精度修复</h3>',
-    '<p>早期 FP8 混合精度规范（如 NVIDIA Transformer Engine 经典方案）在正向用精度更高的 <code>E4M3</code>（最大有限值 <strong><code>448</code></strong>）、反向梯度用范围更宽的 <code>E5M2</code>（最大 <code>57,344</code>），并依赖历史步延迟缩放（Delayed Scaling）。当模型出现突发激活离群值时，延迟缩放必然发生溢出或下溢。<strong>DeepSeek-V3（<code>arXiv:2412.19437</code>）</strong>开创了一套全链路 <code>E4M3</code> 细粒度在线分块配方，首次在 671B 规模证明 FP8 预训练可以无损替代 BF16：</p>',
+    '<h3 id="b3-bf16-ulp">1. 浮点数值物理底线：BF16 ULP 死区与 FP32 主权重的不可替代性</h3>',
+    '<p>IEEE-754 浮点数用 <code>1</code> 位符号、<code>E</code> 位指数与 <code>M</code> 位显式尾数编码实数。两个相邻可表示浮点数之间的物理间距称为 <strong>ULP（Unit in the Last Place）</strong>：在区间 <code>[2^e, 2^(e+1))</code> 内，<code>ULP(x) = 2^(e - M)</code>。对比训练最常用的 BF16（<code>1-8-7</code>）与 FP32（<code>1-8-23</code>），两者虽然拥有完全相同的 <code>8</code> 位指数（因此动态范围同为 <code>~10^±38</code>，不易像 FP16 那样上溢），但尾数宽度相差整整 <code>16</code> 比特——意味着分辨率相差 <strong><code>2¹⁶ = 65,536×</code></strong>！</p>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>BF16 vs FP32 单位末位间距（ULP）与 RTNE 零更新死区精确边界</span>',
+    '    <span class="formula-tag">FLOATING-POINT PHYSICS · B3</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① BF16 (1-8-7) @ w = 1.0：  ULP_BF16(1.0) = 2⁻⁷ = 0.0078125\n' +
+    '                            RTNE 吸收死区：|Δw| ≤ ULP/2 = 2⁻⁸ = 3.90625 × 10⁻³\n' +
+    '                            当 η = 10⁻⁴ 时：所有 |g| ≤ 39.0625 全部舍入归零！（Swamping）\n' +
+    '② FP32 (1-8-23) @ w = 1.0： ULP_FP32(1.0) = 2⁻²³ = 1.19209 × 10⁻⁷  （精细 65,536×）\n' +
+    '                            RTNE 吸收死区：|Δw| ≤ 2⁻²⁴ = 5.96046 × 10⁻⁸  （保住 |g| ≥ 5.96×10⁻⁴）\n' +
+    '③ IEEE-754 实测位验证：     bf16(1.0 + 0.00390625) == 1.0000000；bf16(1.0 + 0.00391) == 1.0078125' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>RTNE 吞噬效应</dt><dd>Round-to-Nearest-Even 是确定性向最近偶数网格对齐；当微小步长持续小于 <code>ULP/2</code> 时，即便累加一万步也会永远停在原地</dd></div>',
+    '    <div><dt>两条破局出路</dt><dd>① 维护 <strong>FP32 主权重（Master Weights）</strong>做高精度累加（常规 <code>16Ψ/12Ψ</code> 方案）；② 对低精度权重或梯度施加无偏 <strong>随机舍入（Stochastic Rounding）</strong></dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>数值第一性原理：</strong>混合精度训练之所以“前反向算 BF16/FP8、主权重与归约留 FP32”，根本不是工程保守，而是因为单步梯度乘以学习率通常落在 <code>10⁻⁵–10⁻⁴</code> 量级，恰好跌死在 BF16 的 <code>3.91 × 10⁻³</code> 死区正中央。</p>',
+    '</div>',
+
+    '<p><strong>为什么 BF16 淘汰了早期的 FP16 动态梯度缩放（Dynamic Loss Scaling），却依然无法摆脱 FP32 主权重？</strong> 对比三者的比特分配即可一清二楚：传统 <strong>FP16（<code>1-5-10</code>）</strong> 虽然拥有 <code>10</code> 位尾数（分辨率比 BF16 精细 <code>8×</code>），但其 <code>5</code> 位指数将最大有限值锁死在区区 <code>65,504</code>、最小正规数仅 <code>6.10 × 10⁻⁵</code>——反向梯度动辄跌入 <code>10⁻⁶</code> 下溢归零，迫使工程团队引入极其脆弱的 <code>GradScaler</code> 动态放缩因子（上溢就跳过整步并减半缩放，在大模型 MoE/长上下文中极易诱发步进抖动）。<strong>BF16（<code>1-8-7</code>）</strong> 毫不犹豫地从尾数砍掉 3 位补给指数，换来与 FP32 完全一致的 <code>~10^±38</code> 宽动态范围，一举终结了 <code>GradScaler</code> 的历史使命；然而尾数从 10 位缩到 7 位也带来了前文算出的 <code>3.90625 × 10⁻³</code> 吸收死区——不仅权重更新必须依托 FP32 主权重，连跨千张卡的 DP 梯度 <code>ReduceScatter</code> 与大内维累加也必须在 FP32 中完成，否则成百上千个微弱有效梯度会在逐次 BF16 加法中被彻底吞噬！</p>',
+
+    '<h3 id="deepseek-fp8">2. FP8 E4M3 / E5M2、Delayed Scaling 滞后风险与 DeepSeek-V3 细粒度分块 + WGMMA 修复</h3>',
+    '<p>把 GEMM 进一步压到 8 比特时，FP8 分化出两种互补编码：<strong><code>E4M3</code>（<code>1-4-3</code>，偏置 <code>7</code>，无 Inf 表示以多换一个有限码位）</strong> 尾数精度较高但最大有限值仅有 <strong><code>448.0</code></strong>（最小正规数 <code>2⁻⁶ = 0.015625</code>）；<strong><code>E5M2</code>（<code>1-5-2</code>，偏置 <code>15</code>）</strong> 范围极宽、最大有限值达 <strong><code>57,344.0</code></strong>（最小正规数 <code>2⁻¹⁴ = 6.10 × 10⁻⁵</code>），但尾数只剩区区 2 位。早期 <strong>NVIDIA Transformer Engine（TE）</strong> 配方采取“前向用 <code>E4M3</code>、反向梯度用 <code>E5M2</code> + 逐张量 <strong>Delayed Scaling（延迟缩放）</strong>”——拿历史若干步的绝对最大值 <code>amax</code> 窗口预测当前步的缩放因子，借此省去在线归约扫盘。</p>',
+    '<p>然而在 600B+ 规模的 MoE 预训练上，传统 Delayed Scaling 暴露出两大致命伤：① <strong>历史滞后溢出</strong>：某个通道一旦突发离群激活尖峰，历史缩放因子来不及放大，整个张量瞬间截断饱和或下溢归零，逐张量共用同一缩放因子更会让单根超大离群通道把其余数千个正常通道全部压死在零附近；② <strong>Hopper WGMMA 硬件累加精度截断</strong>。<strong>DeepSeek-V3（<code>arXiv:2412.19437</code>）</strong> 与其开源内核库 <strong>DeepGEMM</strong> 用一套硬件感知的三联配方，首次在 671B 参数、14.8T tokens 上证明 FP8 预训练可以无损替代 BF16：</p>',
     '<ol>',
-    '  <li><strong>全链路 E4M3 + 在线细粒度分块缩放</strong>：Fprop、Dgrad、Wgrad 全部统一使用更高尾数精度的 <code>E4M3</code>，彻底放弃延迟缩放，改为在线即时计算极细粒度缩放因子——<strong>激活张量按 <code>1 × 128</code> Tile 缩放</strong>（单 Token 每 128 个通道独立一个缩放因子，把超大离群通道牢牢关在 128 维小格子里），<strong>权重矩阵按 <code>128 × 128</code> Block 缩放</strong>。</li>',
-    '  <li><strong>攻克 Hopper WGMMA ~14-bit 尾数截断陷阱</strong>：DeepSeek 团队通过微基准测试暴露出 Hopper <code>WGMMA</code> FP8 指令的底层硬伤——尽管指令名义上输出 FP32 累加器，其内部乘加归约对齐时存在右移截断，实际有效累加精度仅约 <strong><code>14-bit</code> 尾数</strong>（在大内维 <code>K</code> 累加下误差持续累积）！解决方案极其干脆：在矩阵乘内维每完成 <strong><code>N_C = 128</code></strong> 个元素的 WGMMA 后，立刻将部分和回升至 <strong>FP32 CUDA Core 寄存器</strong> 乘以分块缩放因子做高精度累加，实测将 671B 预训练相对 BF16 基线的损失偏差压在 <strong><code>&lt; 0.25%</code></strong> 以内。</li>',
-    '  <li><strong>高精度保留清单（严禁一刀切进 FP8）</strong>：以下对数值动态范围极度敏感的模块必须保持 BF16 或 FP32——<strong>Embedding 词表、LM Head 输出头、MoE 路由门控（Gate）、RMSNorm / LayerNorm、Attention 核心算子</strong>，以及 FP32 Master Weights 与优化器状态。</li>',
+    '  <li><strong>全链路统一 <code>E4M3</code> + 在线细粒度分块缩放（Online Tilewise / Blockwise Scaling）</strong>：彻底放弃粗糙的 <code>E5M2</code> 与历史延迟缩放，Fprop、Dgrad、Wgrad 三路 GEMM 全部统一为更高尾数精度的 <code>E4M3</code>，并在片上 SRAM 写回 HBM 前<strong>在线实时计算</strong>超细粒度 FP32 缩放因子——<strong>激活张量按 <code>1 × 128</code> Tile 缩放</strong>（单 Token 每 128 个通道独立配 1 个 FP32 缩放因子，把离群激活严格关在 128 元素小笼子里，额外元数据开销仅 <code>32 / 128 = +0.25 bit/elem</code>，等效 <code>8.25 b = 1.03125 B</code>，仅增 <code>+3.125%</code>）；<strong>权重矩阵按 <code>128 × 128</code> Block 缩放</strong>（每 <code>16,384</code> 个元素共享 1 个 FP32 缩放因子，开销仅 <code>+0.002 bit/elem</code>，等效 <code>8.002 b = 1.00024 B</code>，几乎零成本 <code>+0.024%</code>）！</li>',
+    '  <li><strong>修复 Hopper FP8 <code>WGMMA</code> ~14-bit 尾数累加陷阱</strong>：Hopper 架构的 FP8 Tensor Core 指令（<code>wgmma.mma_async</code>）虽然输出到名义上的 FP32 寄存器，但在内部多乘积右移对齐归约时只保留了约 <strong><code>14-bit</code> 有效尾数精度</strong>——相比标准 FP32 的 <code>24-bit</code> 有效尾数，每次内维归约粗糙了 <code>2¹⁰ = 1,024×</code>，沿 <code>K = 7,168</code> 大隐藏维连续累加会导致高达 <code>2%</code> 的相对误差！DeepSeek-V3 的修复手段极其硬核：每执行 4 条 <code>K = 32</code> 的 WGMMA 指令（即每累加满 <strong><code>N_C = 128</code></strong> 个 K 维元素），立刻把部分和从 Tensor Core 累加器搬到 <strong>CUDA Core 的真 FP32 寄存器</strong>中乘以两端的分块缩放因子并完成高精度累加，随后清零 WGMMA 累加器进入下一块！如此一来，既完美兼容 <code>1×128 / 128×128</code> 分块去量化，又彻底绕开了 14-bit 硬件缺陷，实测 671B 全程预训练相对 BF16 基线的相对损失偏差严格控制在 <strong><code>&lt; 0.25%</code></strong> 以内！</li>',
+    '  <li><strong>严格的高精度保留边界与精度缩放定律警示</strong>：并非所有层都可塞进 FP8——<strong>Embedding 词表、LM Head 输出头、MoE 路由器门控、RMSNorm、Attention 核心矩阵乘</strong>以及全部主权重与优化器状态必须留在 BF16/FP32。同时需警惕 Tanishq Kumar 等人（ICLR 2025 <code>arXiv:2411.04330</code> 及 2026 扩展 <code>arXiv:2610.17637</code>）提出的<strong>精度缩放定律（Scaling Laws for Precision）</strong>：模型越过训练（高 <code>D/N</code> 比值），权重信息熵越逼近比特容量上限，事后粗暴 PTQ 越容易跌落悬崖，唯有采用细粒度在线原生低精度训练才能稳住有效参数容量。</li>',
     '</ol>',
+
+    '<p>在 GPU 内存布局与内核执行层面，DeepSeek-V3 FP8 还解决了一个教科书级的<strong>三路 GEMM 转置量化一致性难题</strong>：在线性层 <code>Y = X Wᵀ</code> 的一次完整前反向迭代中，<strong>Fprop（<code>X Wᵀ</code>）</strong> 与 <strong>Dgrad（<code>dY W</code>）</strong> 均沿特征通道维归约，要求激活 <code>X</code> 与输出梯度 <code>dY</code> 按行 <code>1 × 128</code> 量化；然而 <strong>Wgrad（<code>dYᵀ X</code>）</strong> 必须沿 <strong>Token 维（批量 × 序列维）</strong> 归约！如果权重梯度直接拿按通道量化过的 <code>X</code> 去做转置，量化块方向与内积归约轴垂直，就无法在每 <code>N_C = 128</code> 步做统一标量尺度提升！如果先写回 BF16 到 HBM、反向再读出来按列 <code>128 × 1</code> 重做一次转置量化，又会徒增一整倍 HBM 带宽开销。DeepSeek-V3 的系统级破解法是编写<strong>融合转置量化内核（Fused Transpose-Quantize）</strong>：激活与梯度仍在片上 SRAM 时，直接一次性写出面向 Fprop/Dgrad 的行主序 <code>1 × 128</code> FP8 副本与面向 Wgrad 的列主序 <code>128 × 1</code> FP8 副本（同时将权重保持 <code>128 × 128</code> 对称 2D 分块，使 Fprop 与 Dgrad 共享同一份权重缩放表、免除任何权重重量化！），让 FP8 的理论带宽红利在端到端真实吞吐上得到 100% 兑现。</p>',
+
+    '<h3 id="mxfp8-nvfp4">3. Blackwell 时代前沿：OCP MXFP8 与 NVIDIA NVFP4 预训练（2D 块、RHT 与随机舍入无偏证明）</h3>',
+    '<p>到了 NVIDIA Blackwell（B200 / GB200 / GB300）架构，细粒度微缩放从软件手写 CUDA Core 提升正式下沉为 <strong>Tensor Core 原生硬件微缩放指令（<code>tcgen05</code>）</strong>，将低精度预训练推入 <strong>MXFP8</strong> 与 <strong>NVFP4</strong> 双线时代：</p>',
+    '<ul>',
+    '  <li><strong>OCP MXFP8（<code>E4M3</code> + 每 <code>32</code> 元素 <code>1</code> 个 <code>E8M0</code> 2 的幂次缩放）</strong>：等效 <strong><code>8.25 bits/elem</code>（<code>1.03125 B</code>）</strong>，硬件自动在矩阵乘指令内完成 32 元素块的指数对齐与真 FP32 累加，彻底消除了 Hopper WGMMA 14-bit 历史包袱；2025 年 Cursor 工程团队已公开验证在 Blackwell 上基于定制 MXFP8 MoE 核取得 <strong><code>1.5×</code></strong> 端到端生产训练提速。</li>',
+    '  <li><strong>NVIDIA NVFP4 预训练（<code>arXiv:2509.25149</code>，Sept 2025）vs OCP MXFP4</strong>：4-bit 浮点 <code>E2M1</code>（1 符号 + 2 指数 + 1 尾数）全部有限网格只有区区 <strong>15 个离散数值</strong> <code>±{0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0}</code>！如果在 32 元素块上仅用 2 的幂次 <code>E8M0</code> 缩放（<strong>OCP MXFP4</strong>，<code>4.25 b = 0.53125 B/elem</code>），一旦块内最大值落在 <code>6.1</code> 这类略超 2 次幂边界的数值，整块被迫缩小近 <code>2×</code>，导致大量元素塌陷到零引发收敛崩坏。<strong>NVFP4</strong> 采用精巧的<strong>两级微缩放</strong>——每 <strong><code>16</code> 个元素配 <code>1</code> 个带尾数的 <code>FP8 E4M3</code> 局部缩放因子</strong>，外加整张张量共享 <code>1</code> 个 <code>FP32</code> 全局缩放因子，等效仅 <strong><code>4.50 bits/elem</code>（<code>0.56250 B/elem</code>）</strong>，却将局部动态匹配误差砍半！为使 12B 模型在 10T tokens 上稳定收拢至几乎追平 FP8 基线，<code>arXiv:2509.25149</code> 确立了<strong>四大不可或缺的工程支柱</strong>：<br>① <strong>权重 2D 分块缩放（<code>16 × 16</code> Block）保障转置一致性</strong>：前向 Fprop 用 <code>W</code>，反向 Dgrad 用 <code>Wᵀ</code>；如果权重像激活一样按 <code>1 × 16</code> 1D 行分块，转置后必须重新量化产生前后向数值不一致，导致优化震荡！采用 <code>16 × 16</code> 对称 2D 块使 <code>Q(W)ᵀ ≡ Q(Wᵀ)</code> 严格守恒。<br>② <strong>对 Wgrad 施加随机 Hadamard 变换（Random Hadamard Transform, RHT）</strong>：反向激活 <code>X ∈ R^(T × d_in)</code> 与输出梯度 <code>dY ∈ R^(T × d_out)</code> 往往存在极端离群尖峰；在计算 <code>Wgrad = dYᵀ X</code> 前，沿归约维 <code>T</code>（行维）左乘正交随机 Hadamard 矩阵 <code>Q = H_d D_s</code>（由于 <code>Qᵀ Q = I</code>，矩阵乘结果精确不变：<code>(Q dY)ᵀ (Q X) = dYᵀ (Qᵀ Q) X = dYᵀ X</code>！），以 <code>O(d log d)</code> 极低开销把孤立离群尖峰能量均匀打散至整个 16 元素块，使分布逼近光滑高斯，彻底拯救 <code>E2M1</code> 4-bit 量化信噪比！<br>③ <strong>梯度与反向张量启用无偏随机舍入（Stochastic Rounding, SR）</strong>：彻底消灭 4-bit 网格上的确定性 RTNE 吸收死区。<br>④ <strong>选择性高精度保留</strong>：除 Embedding、LM Head、Norm 与 Attention 外，保留网络最前几层与最后约 <code>15%</code> 敏感层在 BF16/FP8（或在训练末期退火切回 BF16/FP8 收尾），即可把 NVFP4 预训练损失差距压至可忽略。</li>',
+    '</ul>',
+
+    '<div class="data-table-wrap">',
+    '  <table class="data-table">',
+    '    <thead>',
+    '      <tr>',
+    '        <th scope="col">数值格式</th>',
+    '        <th scope="col">位布局</th>',
+    '        <th scope="col" class="num">最大有限值</th>',
+    '        <th scope="col">分块缩放元数据</th>',
+    '        <th scope="col" class="num">等效比特 / 字节</th>',
+    '        <th scope="col">生产定位与关键工程要点</th>',
+    '      </tr>',
+    '    </thead>',
+    '    <tbody>',
+    '      <tr><td><strong>FP8 <code>E4M3</code> (DS-V3)</strong></td><td><code>1-4-3</code> (无 Inf)</td><td class="num">448.0</td><td><code>1×128</code> 活 / <code>128×128</code> 权 FP32</td><td class="num">8.25 b (1.031 B) / 8.002 b</td><td>全链路 Fprop/Dgrad/Wgrad + 每 <code>N_C=128</code> FP32 提升</td></tr>',
+    '      <tr><td>FP8 <code>E5M2</code> (旧 TE)</td><td><code>1-5-2</code></td><td class="num">57,344.0</td><td>逐张量 Delayed Scaling</td><td class="num">8.00 b (1.000 B)</td><td>历史 amax 滞后易受离群尖峰冲击，正被在线分块取代</td></tr>',
+    '      <tr><td><strong>OCP MXFP8</strong></td><td><code>E4M3</code> + <code>E8M0</code></td><td class="num"><code>448×2¹²⁷</code></td><td>每 <code>32</code> 元配 1×<code>E8M0</code></td><td class="num"><strong>8.25 b (1.03125 B)</strong></td><td>Blackwell 原生硬件微缩放；MoE 训练实测 <code>1.5×</code> 加速</td></tr>',
+    '      <tr><td><strong>NVIDIA NVFP4</strong></td><td><code>E2M1</code> + <code>E4M3</code></td><td class="num">6.0 (局部)</td><td>每 <code>16</code> 元 <code>E4M3</code> + 张量 FP32</td><td class="num"><strong>4.50 b (0.56250 B)</strong></td><td>2D <code>16×16</code> 权块 + Wgrad RHT + SR + 末层高精度</td></tr>',
+    '      <tr><td>OCP MXFP4</td><td><code>E2M1</code> + <code>E8M0</code></td><td class="num">6.0 (局部)</td><td>每 <code>32</code> 元配 1×<code>E8M0</code></td><td class="num">4.25 b (0.53125 B)</td><td>2 次幂粗粒度缩放动态浪费大，预训练易触发离群塌陷</td></tr>',
+    '    </tbody>',
+    '  </table>',
+    '</div>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>随机舍入（Stochastic Rounding）无偏期望、方差上界与 RHT 正交不变式</span>',
+    '    <span class="formula-tag">STOCHASTIC ROUNDING &amp; RHT · B3</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① 随机舍入定义（x ∈ [q_lo, q_hi], Δ = q_hi - q_lo, p = (x - q_lo) / Δ）：\n' +
+    '   SR(x) = q_hi  (以概率 p)   |   q_lo  (以概率 1 - p)\n' +
+    '② 严格无偏性：  E[SR(x)]   = q_hi · p + q_lo · (1 - p) = q_lo + Δ · ((x - q_lo)/Δ) = x   (零偏差!)\n' +
+    '③ 方差紧上界：  Var(SR(x)) = Δ² · p · (1 - p) = (x - q_lo)(q_hi - x) ≤ Δ² / 4          (p = 0.5 取等)\n' +
+    '④ RHT 矩阵不变：设 Q = H_d D_s (QᵀQ = I)，沿归约维左乘：(Q dY)ᵀ (Q X) = dYᵀ (Qᵀ Q) X = dYᵀ X' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>无偏累加意义</dt><dd>即使单步 <code>Δw &ll; ULP/2</code>，经 <code>T</code> 步累加的期望仍精确等于 <code>T · Δw</code>，方差仅以 <code>O(√T)</code> 增长而非 <code>O(T)</code> 吞噬</dd></div>',
+    '    <div><dt>Q = H_d D_s</dt><dd>随机 <code>±1</code> 符号对角阵 <code>D_s</code> 与归一化 Walsh-Hadamard 正交阵 <code>H_d</code> 的乘积，沿 Wgrad 归约维作用实现零代数偏差打散离群尖峰</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>数学直觉：</strong>RTNE 在 4-bit/BF16 网格上把微小信号系统性地“截死为零”（确定性偏差随步数线性放大）；随机舍入用零均值随机抖动换取统计无偏，让海量微步在期望意义下忠实穿透粗糙的离散网格。</p>',
+    '</div>',
 
     '<figure class="diagram-figure">',
     '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 400" role="img" aria-label="图 B3-1：DeepSeek-V3 FP8 E4M3 1×128/128×128 细粒度量化与 Hopper WGMMA 每 N_C=128 元素 FP32 提升管线">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 412" role="img" aria-label="图 B3-1：DeepSeek-V3 Hopper FP8 细粒度分块与 WGMMA 每 128 步 FP32 提升 对比 Blackwell NVFP4 2D 块、RHT 与随机舍入管线图">',
     '      <defs>',
-    '        <marker id="b3-d1-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b3-f1-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
     '        </marker>',
-    '        <marker id="b3-d1-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b3-f1-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
+    '        </marker>',
+    '      </defs>',
+    '      <rect x="0" y="0" width="760" height="412" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">低精度预训练双代管线：Hopper DeepSeek-V3 FP8 vs Blackwell NVFP4</text>',
+
+    '      <rect x="18" y="48" width="724" height="156" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="380" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">代际一 · Hopper DeepSeek-V3 FP8（全链路 E4M3 + WGMMA 14-bit 修复，误差 &lt; 0.25%）</text>',
+
+    '      <rect x="34" y="88" width="176" height="98" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="122" y="114" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">在线细粒度块量化</text>',
+    '      <text x="122" y="138" text-anchor="middle" fill="var(--diag-ink)" font-size="13">激活 1×128 (+0.25 b)</text>',
+    '      <text x="122" y="160" text-anchor="middle" fill="var(--diag-ink)" font-size="13">权重 128×128 (+0.002 b)</text>',
+    '      <text x="122" y="180" text-anchor="middle" fill="var(--diag-ink)" font-size="13">弃 Delayed Scaling</text>',
+
+    '      <rect x="236" y="88" width="224" height="98" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
+    '      <text x="348" y="114" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">Hopper WGMMA 4×(K=32)</text>',
+    '      <text x="348" y="138" text-anchor="middle" fill="var(--diag-ink)" font-size="13">内部累加仅 ~14-bit 尾数</text>',
+    '      <text x="348" y="160" text-anchor="middle" fill="var(--diag-ink)" font-size="13">严控每次仅累 N_C = 128 元</text>',
+    '      <text x="348" y="180" text-anchor="middle" fill="var(--diag-ink)" font-size="13">防大 K 维累积截断漂移</text>',
+
+    '      <rect x="486" y="88" width="240" height="98" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="606" y="114" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">CUDA Core 真 FP32 提升</text>',
+    '      <text x="606" y="138" text-anchor="middle" fill="var(--diag-ink)" font-size="13">乘两端 FP32 Tile Scale</text>',
+    '      <text x="606" y="160" text-anchor="middle" fill="var(--diag-ink)" font-size="13">累加进 24-bit 尾数寄存器</text>',
+    '      <text x="606" y="180" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Emb/Head/Gate/Attn 留高精度</text>',
+
+    '      <line x1="210" y1="137" x2="232" y2="137" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f1-arrow)" />',
+    '      <line x1="460" y1="137" x2="482" y2="137" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f1-arrow)" />',
+
+    '      <rect x="18" y="220" width="724" height="158" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="380" y="244" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">代际二 · Blackwell NVFP4 预训练（0.5625 B/元 · 硬件原生微缩放 + 四大稳态支柱）</text>',
+
+    '      <rect x="34" y="260" width="166" height="100" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="117" y="286" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">① Wgrad RHT 旋转</text>',
+    '      <text x="117" y="310" text-anchor="middle" fill="var(--diag-ink)" font-size="13">正交矩阵 D_s H_d</text>',
+    '      <text x="117" y="332" text-anchor="middle" fill="var(--diag-ink)" font-size="13">打散离群梯度尖峰</text>',
+    '      <text x="117" y="352" text-anchor="middle" fill="var(--diag-ink)" font-size="13">HᵀH = I 零代数偏差</text>',
+
+    '      <rect x="218" y="260" width="166" height="100" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="301" y="286" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">② 两级 16 元缩放</text>',
+    '      <text x="301" y="310" text-anchor="middle" fill="var(--diag-ink)" font-size="13">16 元 E4M3 + FP32</text>',
+    '      <text x="301" y="332" text-anchor="middle" fill="var(--diag-ink)" font-size="13">权重 16×16 2D 对称</text>',
+    '      <text x="301" y="352" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Q(W)ᵀ ≡ Q(Wᵀ) 守恒</text>',
+
+    '      <rect x="402" y="260" width="156" height="100" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="480" y="286" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">③ 无偏随机舍入</text>',
+    '      <text x="480" y="310" text-anchor="middle" fill="var(--diag-ink)" font-size="13">E[SR(x)] = x 零偏</text>',
+    '      <text x="480" y="332" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Var ≤ Δ² / 4</text>',
+    '      <text x="480" y="352" text-anchor="middle" fill="var(--diag-ink)" font-size="13">破除 E2M1 吸收死区</text>',
+
+    '      <rect x="576" y="260" width="150" height="100" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
+    '      <text x="651" y="286" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">④ 硬件 tcgen05</text>',
+    '      <text x="651" y="310" text-anchor="middle" fill="var(--diag-ink)" font-size="13">真 FP32 硬件累加</text>',
+    '      <text x="651" y="332" text-anchor="middle" fill="var(--diag-ink)" font-size="13">末 15% 层保高精度</text>',
+    '      <text x="651" y="352" text-anchor="middle" fill="var(--diag-ink)" font-size="13">4× BF16 稠密峰值</text>',
+
+    '      <line x1="200" y1="310" x2="214" y2="310" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f1-arrow)" />',
+    '      <line x1="384" y1="310" x2="398" y2="310" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f1-arrow)" />',
+    '      <line x1="558" y1="310" x2="572" y2="310" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f1-arrow)" />',
+
+    '      <text x="380" y="400" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">核心趋势：缩放粒度从逐张量 → 1×128 (FP8) → 1×32 (MXFP8) → 1×16 两级 (NVFP4)，极微元数据换倍增算力</text>',
+    '    </svg>',
+    '  </div>',
+    '  <figcaption class="diagram-caption">图 B3-1：低精度预训练从 Hopper 软件 CUDA Core 提升（DeepSeek-V3 FP8）演进至 Blackwell 硬件微缩放（MXFP8 / NVFP4 + RHT + 随机舍入）。</figcaption>',
+    '</figure>',
+
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>随机舍入 1,000 步数值对照实验与方差上界完整证明（BF16 RTNE 1.0000 vs SR 1.0938）</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>设连续待量化实数 <code>x ∈ [q_lo, q_hi]</code>，局部网格步长 <code>Δ = q_hi - q_lo</code>，向上取整概率 <code>p = (x - q_lo) / Δ ∈ [0, 1]</code>。定义随机变量 <code>Z = SR(x) - q_lo ∈ {0, Δ}</code>，则 <code>Z / Δ ~ Bernoulli(p)</code>：</p>',
+    '    <ul>',
+    '      <li><strong>期望无偏</strong>：<code>E[SR(x)] = q_lo + Δ · E[Z/Δ] = q_lo + Δ · p = q_lo + (x - q_lo) = x</code>。无论网格间距 <code>Δ</code> 多么粗糙，单步舍入误差 <code>ε = SR(x) - x</code> 的数学期望严格等于 <code>0</code>。</li>',
+    '      <li><strong>紧方差上界</strong>：<code>Var(SR(x)) = Δ² · Var(Bernoulli(p)) = Δ² p(1 - p)</code>。由基本不等式 <code>p(1 - p) = 1/4 - (p - 1/2)² &le; 1/4</code>，得精确上界 <strong><code>Var(SR(x)) &le; Δ² / 4</code></strong>（仅在中点 <code>p = 0.5</code> 取等）。</li>',
+    '      <li><strong>1,000 步 BF16 累加实证</strong>：令初值 <code>w_0 = 1.0</code>，连续执行 <code>1,000</code> 步微小更新 <code>Δw = +10⁻⁴</code>（精确解析终值 <strong><code>1.100000</code></strong>）。每步 <code>Δw = 10⁻⁴</code> 远小于 BF16 死区阈值 <code>3.90625 × 10⁻³</code>：确定性 <strong>RTNE</strong> 连续一千步全部向下吸死，最终停在 <strong><code>1.000000</code>（100% 梯度更新彻底丢失！）</strong>；而 <strong>BF16 随机舍入</strong> 每步以概率 <code>p = 10⁻⁴ / 0.0078125 = 1.28%</code> 向上跳升 1 个 ULP，1,000 步后稳定落在 <strong><code>1.093750</code></strong>——距离精确值 <code>1.100000</code> 误差不到 <code>1</code> 个 BF16 ULP（<code>0.0078125</code>）！</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
+    '<h2 id="muon-muonclip">二、下一代优化器动力学：AdamW 变体、SOAP、Muon 与 MuonClip</h2>',
+    '<p>在长达八年的大模型时代里，<strong>AdamW</strong> 几乎垄断了全部基座预训练。它的成功源于对每个标量参数独立追踪一阶动量 <code>m_t</code> 与二阶方差 <code>v_t</code>（即对角预处理矩阵），把不同量级的梯度拉回统一更新步长。但对角预处理存在两个根本局限：第一，忽略了 2D 权重矩阵内部行与列之间的耦合曲率结构（条件数高达数十至数百倍）；第二，为每个参数保存 <code>m_t + v_t</code> 耗费了整整 <code>8Ψ</code> 额外显存。</p>',
+
+    '<h3 id="b3-adamw-soap">1. 优化器演进谱系：AdamW（β₂ 窗口动力学）、Adafactor、8-bit Adam、Shampoo 与 SOAP</h3>',
+    '<p>在全面理解 Muon 之前，先沿“降显存”与“逼近二阶曲率”两条轴线梳理经典 AdamW 及其改进家族：</p>',
+    '<ul>',
+    '  <li><strong>AdamW <code>β₂</code> 窗口动力学（为何大模型弃用 <code>0.999</code> 改用 <code>0.95</code>？）</strong>：指数移动平均 <code>v_t = β₂ v_(t-1) + (1 - β₂) g_t²</code> 的等效历史时间常数是 <code>τ = 1 / (1 - β₂)</code>（半衰期 <code>ln(2) / (-ln β₂)</code>）。PyTorch 默认 <code>β₂ = 0.999</code> 对应长达 <strong><code>1,000</code> 步</strong>的历史窗口（半衰期 <code>692.8</code> 步）——当预训练遭遇偶发数据毒丸或路由尖峰导致 <code>g_t</code> 暴涨时，过老的 <code>v_t</code> 来不及把分母抬高，致使瞬间步长 <code>m_t / √v_t</code> 失控击穿损失！因此 Llama-3、DeepSeek-V3 等大模型一致收紧至 <strong><code>β₁ = 0.9, β₂ = 0.95</code></strong>（等效窗口仅 <strong><code>20</code> 步</strong>，半衰期 <strong><code>13.5</code> 步</strong>），以极快响应速度压制梯度突变。</li>',
+    '  <li><strong>显存压缩派（Adafactor 与 8-bit Adam）</strong>：<strong>Adafactor</strong>（Shazeer &amp; Stern, ICML 2018）用行均值与列均值的秩一外积近似 2D 二阶矩矩阵 <code>v_t</code>，把优化器状态从 <code>O(mn)</code> 降至 <code>O(m+n)</code>，但在超大规模下收敛稳定性常略逊于全状态 AdamW；<strong>8-bit Adam</strong>（Dettmers et al., ICLR 2022）将 <code>m_t, v_t</code> 按 <code>2,048</code> 元素分块做非线性动态量化，可省约 <code>75%</code> 优化器显存，多见于单机微调与显存紧缺的开源训练。</li>',
+    '  <li><strong>Kronecker 二阶预处理派（Shampoo 与 SOAP，<code>arXiv:2409.11321</code>）</strong>：<strong>Shampoo</strong>（Gupta et al., ICML 2018）对 2D 梯度矩阵 <code>G ∈ R^(m×n)</code> 分别维护左协方差 <code>L_t = Σ G Gᵀ</code> 与右协方差 <code>R_t = Σ Gᵀ G</code>，以 <code>L_t^(-1/4) G R_t^(-1/4)</code> 实现低成本全矩阵二阶预处理；但频繁求矩阵负四次方根易受数值噪声干扰且对超参敏感。Nikhil Vyas 等人提出的 <strong>SOAP（Shampoo + Adam in the Eigenbasis，<code>arXiv:2409.11321</code>）</strong> 证明了一个惊人的等价性：当只保留 Shampoo 左右预条件矩阵的特征向量正交基 <code>Q_L, Q_R</code> 并将梯度旋转进该特征基 <code>G\' = Q_Lᵀ G Q_R</code> 后，直接在特征基内运行标准 <strong>Adam</strong>，即可兼得二阶曲率收敛速度与 Adam 的极端超参鲁棒性，比 AdamW 节省 <code>35%–40%</code> 迭代步数（不过仍需存储 <code>L_t, R_t</code> 协方差矩阵，状态开销大于 AdamW）。</li>',
+    '</ul>',
+
+    '<h3 id="muon-ns">2. Muon（torch.optim.Muon）：5 步五次 Newton-Schulz、Moonlight RMS 对齐与 12Ψ 状态革命</h3>',
+    '<p><strong>Muon（MomentUm Orthogonalized by Newton-Schulz，现已进入 PyTorch 2.9+ 原生 <code>torch.optim.Muon</code>）</strong> 与 <strong>Moonlight（<code>arXiv:2502.16982</code>）</strong> 提出了比 SOAP 更轻、更猛的几何视角：不要耗费显存维护二阶协方差矩阵，直接把 2D 动量矩阵 <code>B_t = μ B_(t-1) + G_t</code> 投影到最近的<strong>半正交矩阵（即极分解因子 <code>U Vᵀ</code>，把全部非零奇异值拉平到 <code>1</code>！）</strong>——在数学上，这恰好等价于在<strong>谱范数（Spectral Norm）约束下的最速下降</strong>！</p>',
+    '<p>直接对数千个 <code>7168 × 18432</code> 大矩阵做精确 SVD 耗时不可接受；Muon 的神来之笔是只用 <strong>5 步 BF16 五次 Newton-Schulz（NS）矩阵多项式迭代</strong> 在 Tensor Core 上极速逼近极分解因子 <code>O_t ≈ U Vᵀ</code>：先做 Frobenius 归一化 <code>X_0 = B_t / (‖B_t‖_F + ε)</code> 把所有奇异值压进 <code>(0, 1]</code>，再连续执行 5 次 <code>X_(k+1) = a X_k + (b A_k + c A_k²) X_k</code>（<code>A_k = X_k X_kᵀ</code>，最优经验系数 <strong><code>a = 3.4445, b = -4.7750, c = 2.0315</code></strong>）。为什么 5 步纯矩阵乘就能奇迹般拉平奇异值？考察原点导数 <code>φ\'(0) = a = 3.4445</code>，连续复合 5 次带来高达 <strong><code>3.4445⁵ = 484.9×</code></strong> 的小奇异值放大率！经独立 Jacobi SVD 数值实证（<code>64 × 64</code> 随机高斯动量矩阵）：归一化后输入奇异值横跨 <strong><code>[0.0042, 0.2391]</code>（条件数 <code>κ = 56.9×</code>）</strong>，仅仅 5 步 NS 迭代后全部 64 个奇异值瞬间收束进 <strong><code>[0.6820, 1.2022]</code>（中位数 <code>0.8578</code>，条件数 <code>κ</code> 暴降 <code>32×</code> 至 <code>1.76×</code>！）</strong>——把淹没在噪声里的弱特征方向一口气抬到与主方向同等权重！</p>',
+    '<p>而把 Muon 从小型学术实验推向 16B–1T 旗舰工业预训练的临门一脚，来自 <strong>Moonlight（<code>arXiv:2502.16982</code>）</strong> 与 <strong>GLM-4.5（<code>arXiv:2508.06471</code>）</strong> 解决的三项工程难题：</p>',
+    '<ol>',
+    '  <li><strong>AdamW 兼容的 RMS 尺度对齐因子 <code>0.2 · √max(A, B)</code></strong>：一个 <code>A × B</code> 半正交矩阵 <code>O_t</code> 满足 <code>‖O_t‖_F² = min(A, B)</code>，因此其元素均方根 <code>RMS(O_t) = √(min(A,B) / (A·B)) = 1 / √max(A, B)</code>——它会随矩阵宽高比剧烈变化（比如 <code>64×64</code> 实测 <code>0.11030</code>，<code>64×128</code> 跌到 <code>0.07753</code>），导致每个模块被迫单独调学习率！Moonlight 给更新量乘上 <strong><code>0.2 · √max(A, B)</code></strong> 后，不同形状矩阵的有效更新 RMS 全部精准锁定在 <strong><code>0.175–0.177 ≈ 0.2</code></strong>（精确匹配 AdamW 稳态更新 RMS），实现了<strong>直接复用成熟 AdamW 学习率与 Weight Decay 配方</strong>的零痛迁移，并在等算力对比中交出约 <strong><code>~2×</code> 训练算力效率</strong>的惊艳成绩！</li>',
+    '  <li><strong>分布式 DP 分片 Newton-Schulz（&lt; 1% 算力开销）与 <code>12Ψ</code> 显存红利</strong>：Muon 彻底省去二阶矩 <code>v_t</code>，把 2D 权重状态从 <code>16Ψ</code> 降至 <strong><code>12Ψ</code></strong>（Llama-3 70B 混合部署实省 <strong><code>24.25%</code></strong>，Embedding / LM Head / 1D RMSNorm 保持 AdamW）。在 ZeRO-1 / FSDP2 集群中，不同 2D 权重矩阵均匀分配给各 DP Rank 并行执行各自负责矩阵的 5 步 BF16 NS 迭代，再经一次权重 AllGather 同步——在大批大小下，NS 额外 FLOPs 占整步总算力不足 <strong><code>1%</code></strong>！</li>',
+    '</ol>',
+
+    '<details class="optional-deep deep-derivation">',
+    '  <summary>Muon 谱范数最速下降的变分推导 与 QKV / SwiGLU 拼接矩阵拆分铁律</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>为什么“把动量矩阵 <code>B_t</code> 的所有奇异值全部压平成 <code>1</code>”在理论上对应最优矩阵更新步？考察带<strong>谱范数球约束 <code>‖ΔW‖_2 &le; η</code></strong>（最大奇异值不超过 <code>η</code>）的一阶最速下降问题：<code>min_{‖ΔW‖_2 ≤ η} ⟨B_t, ΔW⟩</code>。将 <code>B_t</code> 做奇异值分解 <code>B_t = U Σ Vᵀ</code>，利用迹的循环不变性与冯·诺依曼迹不等式：</p>',
+    '    <div class="math-block">',
+    '      <div>⟨B_t, ΔW⟩ = tr(V Σ Uᵀ ΔW) = tr(Σ · (Uᵀ ΔW V)) &ge; -η · Σ_i σ_i(B_t) = -η · ‖B_t‖_*</div>',
+    '      <div>当且仅当 Uᵀ ΔW V = -η I  ⇔  ΔW* = -η · U Vᵀ = -η · msign(B_t) 时取到严格全局最小值！</div>',
+    '      <div class="math-note">与欧几里得 L2 球约束得到普通梯度下降（<code>ΔW ∝ -B_t</code>）、L∞ 立方体约束得到符号下降 SignSGD / Adam（<code>ΔW ∝ -sign(B_t)</code>）形成完美几何对应：<strong>Muon 正是矩阵空间的谱范数 SignSGD</strong>！</div>',
+    '    </div>',
+    '    <p><strong>生产工程极易踩中的拼接矩阵陷阱（Split QKV / Gate-Up）</strong>：Megatron-LM 与 HuggingFace 为了提高 GEMM 融合效率，习惯把 <code>W_Q, W_K, W_V</code> 沿输出维拼成一块 <code>[3d, d]</code> 权重，把 SwiGLU 的 <code>W_gate, W_up</code> 拼成 <code>[2 d_ff, d]</code>。如果直接对拼接后的 <code>[W_Q; W_K; W_V]</code> 整体执行 5 步 Newton-Schulz，就会强迫原本语义完全独立的 Query 空间、Key 空间与 Value 空间彼此正交化，直接干扰注意力匹配与价值读取并削弱 Muon 收敛收益！因此 Moonlight 与 Kimi K2 生产实现必须在进入 <code>newton_schulz_quintic_5</code> 前把 <code>Q / K / V</code> 与 <code>Gate / Up</code> 逻辑切分为独立 2D 子矩阵各自正交化，算完更新量后再原地写回融合缓冲。</p>',
+    '  </div>',
+    '</details>',
+
+    '<h3 id="muonclip-qkclip">3. Kimi K2 MuonClip（QK-Clip τ = 100）：万亿规模 MLA 零 Loss Spike 闭环</h3>',
+    '<p>然而，当月之暗面把 Moonlight 的 Muon 推向 <strong>1.04 万亿参数、384 专家的 Kimi K2 MoE（<code>arXiv:2507.20534</code>）</strong> 时，正交更新的高效性竟成了双刃剑：因为 Muon 强行抬升全部奇异值方向，某些注意力头的 <code>W_Q</code> 与 <code>W_K</code> 奇异值产生隐式共振，导致最大注意力得分 <code>S_max^h = max (q_t^h · (k_s^h)ᵀ / √d_h)</code> 在训练中期突然飙破 <strong><code>&gt; 1,000</code></strong>，引发不可逆的 Softmax 饱和与 Loss Spike！如果硬加 QK-Norm，又与 MLA 权重吸收路径存在额外架构改造耦合。</p>',
+    '<p><strong>Kimi K2 MuonClip</strong> 给出了外科手术级的事后控制原语 <strong><code>QK-Clip（阈值 τ = 100）</code></strong>：在每步优化器更新完毕后，检查各个注意力头 <code>h</code> 在当前批次实测到的最大注意力分数 <code>S_max^h</code>。只有当 <code>S_max^h &gt; τ</code> 时，才对该异常头的 Q/K 权重做精确收缩，且<strong>完美适配 DeepSeek MLA 的共享解耦 RoPE 结构</strong>！</p>',
+    '<p>以单个失控头 <strong><code>S_max^h = 400</code>（超过阈值 <code>τ = 100</code> 整整 4 倍）</strong> 为例核算 MLA 的<strong>对称 / 非对称精确切分</strong>：</p>',
+    '<ul>',
+    '  <li><strong>独立内容（NoPE）支路——对称平方根缩放</strong>：每个头拥有独立的 <code>W_h^{UQ}</code> 与 <code>W_h^{UK}</code>，两者各乘以 <strong><code>γ_sym = √(τ / S_max^h) = √(100 / 400) = 0.5000</code></strong>，乘积恰好将内容点积缩小 <code>0.5² = 0.25×</code>。</li>',
+    '  <li><strong>共享解耦 RoPE 支路——非对称单边缩放（核心精髓！）</strong>：在 MLA 架构中（见 <a class="cross-link" href="#b1/mla">↗ B1 MLA</a>），64 维 RoPE 键矩阵 <code>W^{KR}</code> 是<strong>全部 128 个头跨头共享</strong>的！如果盲目也把 <code>W^{KR}</code> 乘以 <code>0.5</code>，就会误伤其余 127 个完全健康的注意力头！因此 MuonClip 对共享 <code>W^{KR}</code> 保持 <strong><code>× 1.0000</code> 纹丝不动</strong>，而把全部缩放比例 <strong><code>γ_asym = τ / S_max^h = 100 / 400 = 0.2500</code></strong> 单独施加在该失控头私有的 <code>W_h^{QR}</code> 上！</li>',
+    '  <li><strong>效果与退火收拢</strong>：缩放后该头最大 Logit 精确回落至 <code>400 × 0.25 = 100.0 = τ</code>，且训练前期触发数千步后注意力头自然进入良态区，中后期 <code>QK-Clip</code> 触发率自动衰减归零——最终 Kimi K2 在 <strong>1.04T 参数、15.5T tokens</strong> 的全程预训练中交出了史无前例的 <strong>零 Loss Spike（Zero Loss Spike）</strong> 传奇曲线！</li>',
+    '</ul>',
+
+    '<details class="optional-deep deep-spec">',
+    '  <summary>分布式 ZeRO-1 / FSDP2 下 Muon Newton-Schulz 与 QK-Clip 的跨卡通信编排规格</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>很多团队在准备上线 <strong>Muon + QK-Clip</strong> 时最担心两件事：“每步多算 5 次大矩阵乘会不会拖慢训练？”“跨卡统计每个头的 <code>S_max^h</code> 会不会引入昂贵的全局同步？”核验实际通信与算力字节账后就能彻底打消顾虑：</p>',
+    '    <ul>',
+    '      <li><strong>DP 分片 Newton-Schulz 零额外动量通信</strong>：如果像朴素实现那样先把切碎的 2D 权重梯度 <code>AllGather</code> 到每张 DP 卡都重复跑一遍 5 步 NS，不仅算力白烧 <code>DP</code> 倍，还会额外吃掉显存。标准生产实现（Moonlight / Kimi K2）采用 <strong>矩阵级归属分片（Parameter-Level Assignment）</strong>：将整层所有 2D 权重按大小均匀指派给不同 DP Rank 托管，梯度 <code>ReduceScatter</code> 完成后，每张卡仅对归属自己的完整 2D 动量矩阵在本地独立执行 5 步 BF16 NS 与权重更新，最后经原有的 <strong>1 次 BF16 权重 <code>AllGather</code></strong> 同步至全 DP 组——<strong>相比 ZeRO-1 AdamW 严格零新增跨机通信字节</strong>，而 5 步 NS 的总计算量在全局批大小 <code>GBS ≥ 4M</code> tokens 时不足整步前反向 FLOPs 的 <strong><code>0.8%</code></strong>！</li>',
+    '      <li><strong><code>QK-Clip</code> 极微全局最大 Logit 归约（&lt; 20 μs）</strong>：在前向 FlashAttention 内核中顺手记录本地微批内每层每头的最大注意力分数张量 <code>S_local_max ∈ R^(L_stage × H)</code>（例如 <code>61 × 128 = 7,808</code> 个 FP32 标量，仅 <strong><code>31.2 KB</code></strong>！）。步末跨 DP+CP 组做一次 <code>AllReduce(MAX)</code> 耗时不到 <strong><code>20 微秒</code></strong>，随后各卡独立原地执行 <code>apply_mla_qk_clip</code>，完全不阻塞任何通信流水线。</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>Muon 5 步五次 Newton-Schulz、Moonlight RMS 对齐与 Kimi K2 QK-Clip（MLA 切分）</span>',
+    '    <span class="formula-tag">MUON &amp; MUONCLIP · B3</span>',
+    '  </div>',
+    '  <div class="formula-expr">' +
+    '① 5 步 quintic NS：  X_0 = B_t / (‖B_t‖_F + ε),   X_{k+1} = 3.4445 X_k + (-4.7750 A_k + 2.0315 A_k²) X_k\n' +
+    '② Moonlight 对齐：   W_{t+1} = (1 - η·λ) W_t - η · [ 0.2 · √max(A, B) ] · O_t   （RMS 锁定 ~0.176 ≈ 0.2）\n' +
+    '③ QK-Clip 触发：     若 S_max^h &gt; τ (= 100)，记 η_h = τ / S_max^h：\n' +
+    '   • 对称独立支路：  W_h^{UQ} ← √η_h · W_h^{UQ},   W_h^{UK} ← √η_h · W_h^{UK}   (S_max=400 → ×0.50)\n' +
+    '   • 非对称共享 RoPE：W_h^{QR} ← η_h · W_h^{QR},    W^{KR}   ← 1.0 · W^{KR}       (S_max=400 → ×0.25 / ×1.0)' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>A_k = X_k X_kᵀ</dt><dd>若 <code>rows &gt; cols</code> 则先转置保持小方阵乘法以省 FLOPs；5 步 BF16 GEMM 即可把条件数从 <code>56.9×</code> 压到 <code>1.76×</code></dd></div>',
+    '    <div><dt>无损收敛特性</dt><dd><code>QK-Clip</code> 仅作用于异常超限的少数头、不改前向网络结构，中后期自然零触发，零干扰最终收敛精度</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>优化器范式转移：</strong>AdamW 用逐标量方差拉平每个参数的步长；Muon 用 5 步矩阵多项式拉平整个权重矩阵的奇异值谱；MuonClip 则在谱正交的高速公路旁装上精准的按头 Logit 护栏，彻底驯服万亿规模正交优化。</p>',
+    '</div>',
+
+    '<div class="compare-grid">',
+    '  <div class="compare-col" data-tone="info">',
+    '    <p class="compare-col-title">标量/二阶系：AdamW (β₂=0.95) &amp; SOAP</p>',
+    '    <ul>',
+    '      <li><strong>AdamW</strong>：<code>16Ψ</code> 状态，极度通用（适用 1D/Embedding/2D），但对角预处理忽略矩阵耦合曲率。</li>',
+    '      <li><strong>SOAP</strong>：在 Shampoo 特征基中跑 Adam，省 <code>35%–40%</code> 步数且超参稳健，但需额外维护左右协方差矩阵，显存与特征分解开销高于 Muon。</li>',
+    '    </ul>',
+    '  </div>',
+    '  <div class="compare-col" data-tone="ok">',
+    '    <p class="compare-col-title">谱正交系：Muon + Moonlight + MuonClip</p>',
+    '    <ul>',
+    '      <li><strong>2D 权重专属</strong>：仅需 <code>12Ψ</code> 状态（比 AdamW 省 <code>25%</code>），DP 分片 5 步 BF16 NS 计算开销 <code>&lt; 1%</code>，算力效率约 <code>~2×</code>。</li>',
+    '      <li><strong>万亿稳态闭环</strong>：1D/Embedding 保留 AdamW，2D 权重用 Moonlight <code>0.2·√max(A,B)</code> + Kimi K2 <code>QK-Clip (τ=100)</code> 根治 Logit 爆炸。</li>',
+    '    </ul>',
+    '  </div>',
+    '</div>',
+
+    '<figure class="diagram-figure">',
+    '  <div class="diagram-scroll">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 400" role="img" aria-label="图 B3-2：Muon 5 步五次 Newton-Schulz 奇异值压缩收敛与 Kimi K2 MuonClip QK-Clip MLA 非对称稳定闭环图">',
+    '      <defs>',
+    '        <marker id="b3-f2-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
+    '        </marker>',
+    '        <marker id="b3-f2-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
     '        </marker>',
     '      </defs>',
     '      <rect x="0" y="0" width="760" height="400" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">DeepSeek-V3 FP8 E4M3 分块量化与 WGMMA FP32 提升管线</text>',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">Muon 5 步 Newton-Schulz 谱压缩 与 Kimi K2 QK-Clip (τ=100) 闭环</text>',
 
-    '      <!-- Left: Quantized Inputs -->',
-    '      <rect x="20" y="52" width="212" height="84" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
-    '      <text x="126" y="78" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">激活张量 X（在线缩放）</text>',
-    '      <text x="126" y="102" text-anchor="middle" fill="var(--diag-ink)" font-size="14">1 × 128 Tile → E4M3</text>',
-    '      <text x="126" y="124" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">隔离离群通道（max = 448）</text>',
+    '      <rect x="18" y="48" width="350" height="314" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="193" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">① Muon 5 步 NS 奇异值拉平（64×64 实测）</text>',
 
-    '      <rect x="20" y="160" width="212" height="84" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
-    '      <text x="126" y="186" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">权重矩阵 W（在线缩放）</text>',
-    '      <text x="126" y="210" text-anchor="middle" fill="var(--diag-ink)" font-size="14">128 × 128 Block → E4M3</text>',
-    '      <text x="126" y="232" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">Fprop / Dgrad / Wgrad 统一</text>',
+    '      <rect x="34" y="88" width="318" height="62" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.4" />',
+    '      <text x="193" y="114" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">输入动量 X_0 = B_t / ‖B_t‖_F</text>',
+    '      <text x="193" y="136" text-anchor="middle" fill="var(--diag-ink)" font-size="13">σ ∈ [0.0042, 0.2391] · 条件数 κ = 56.9×</text>',
 
-    '      <!-- Middle: Hopper WGMMA -->',
-    '      <rect x="276" y="80" width="208" height="136" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.6" />',
-    '      <text x="380" y="108" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Hopper WGMMA</text>',
-    '      <text x="380" y="132" text-anchor="middle" fill="var(--diag-ink)" font-size="14">FP8 Tensor Core 乘加</text>',
-    '      <text x="380" y="158" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">硬件局限：内部累加仅</text>',
-    '      <text x="380" y="180" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">~14-bit 有效尾数精度</text>',
-    '      <text x="380" y="202" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">长 K 维度连续累加漂移</text>',
+    '      <rect x="34" y="170" width="318" height="72" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="193" y="196" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">5 步五次多项式迭代 (BF16 GEMM)</text>',
+    '      <text x="193" y="218" text-anchor="middle" fill="var(--diag-ink)" font-size="13">a=3.4445, b=-4.7750, c=2.0315</text>',
+    '      <text x="193" y="236" text-anchor="middle" fill="var(--diag-ink)" font-size="13">原点斜率 3.4445⁵ = 484.9× 抬升弱特征</text>',
 
-    '      <!-- Right: FP32 CUDA Core Promotion -->',
-    '      <rect x="528" y="80" width="212" height="136" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.8" />',
-    '      <text x="634" y="108" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">CUDA Core FP32 累加</text>',
-    '      <text x="634" y="132" text-anchor="middle" fill="var(--diag-ink)" font-size="14">每 N_C = 128 元素提升</text>',
-    '      <text x="634" y="156" text-anchor="middle" fill="var(--diag-ink)" font-size="14">acc += s_x · s_w · psum</text>',
-    '      <text x="634" y="180" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">全尾数 FP32 寄存器归约</text>',
-    '      <text x="634" y="202" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">相对 BF16 误差 &lt; 0.25%</text>',
+    '      <rect x="34" y="262" width="318" height="84" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="193" y="288" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">输出近正交 O_t + Moonlight 缩放</text>',
+    '      <text x="193" y="310" text-anchor="middle" fill="var(--diag-ink)" font-size="13">σ ∈ [0.6820, 1.2022] · κ 降至 1.76×</text>',
+    '      <text x="193" y="332" text-anchor="middle" fill="var(--diag-ink)" font-size="13">乘 0.2·√max(A,B) → RMS ≈ 0.176 (12Ψ)</text>',
 
-    '      <!-- Solid Data Arrows -->',
-    '      <path d="M232 94 L254 94 L254 126 L272 126" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d1-arrow-solid)" />',
-    '      <path d="M232 202 L254 202 L254 170 L272 170" fill="none" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d1-arrow-solid)" />',
-    '      <line x1="484" y1="148" x2="524" y2="148" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d1-arrow-solid)" />',
+    '      <line x1="193" y1="150" x2="193" y2="166" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f2-arrow)" />',
+    '      <line x1="193" y1="242" x2="193" y2="258" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f2-arrow)" />',
 
-    '      <!-- Control Trigger -->',
-    '      <path d="M380 216 L380 240 L634 240 L634 220" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b3-d1-arrow-dashed)" />',
-    '      <text x="507" y="264" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">每完成 N_C = 128 触发提升并清零 WGMMA 累加器</text>',
+    '      <rect x="392" y="48" width="350" height="314" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="567" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">② Kimi K2 QK-Clip MLA 非对称保护 (τ=100)</text>',
 
-    '      <!-- Preserved BF16/FP32 Strip -->',
-    '      <rect x="20" y="282" width="720" height="66" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
-    '      <text x="380" y="308" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">高精度保留区（BF16 / FP32，严禁盲目量化进 FP8）</text>',
-    '      <text x="380" y="332" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">Embeddings · LM Head · MoE Gate · RMSNorm · Attention 核心 · FP32 Master Weights</text>',
+    '      <rect x="408" y="88" width="318" height="58" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="567" y="112" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">监控单头最大得分 S_max^h（如 400 &gt; 100）</text>',
+    '      <text x="567" y="134" text-anchor="middle" fill="var(--diag-ink)" font-size="13">计算缩放因子 η_h = τ / S_max^h = 0.25</text>',
 
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="376" x2="68" y2="376" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d1-arrow-solid)" />',
-    '      <text x="78" y="381" fill="var(--diag-ink)" font-size="14">实线：FP8 分块张量与部分和流</text>',
-    '      <line x1="398" y1="376" x2="438" y2="376" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b3-d1-arrow-dashed)" />',
-    '      <text x="448" y="381" fill="var(--diag-ink-muted)" font-size="14">虚线：N_C=128 周期性提升控制</text>',
+    '      <rect x="408" y="166" width="152" height="96" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="484" y="189" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">独立内容 NoPE</text>',
+    '      <text x="484" y="211" text-anchor="middle" fill="var(--diag-ink)" font-size="13">W_h^UQ × √η = 0.50</text>',
+    '      <text x="484" y="233" text-anchor="middle" fill="var(--diag-ink)" font-size="13">W_h^UK × √η = 0.50</text>',
+    '      <text x="484" y="254" text-anchor="middle" fill="var(--diag-ink)" font-size="13">对称各半收缩</text>',
+
+    '      <rect x="574" y="166" width="152" height="96" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="650" y="189" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">共享解耦 RoPE</text>',
+    '      <text x="650" y="211" text-anchor="middle" fill="var(--diag-ink)" font-size="13">W_h^QR × η = 0.25</text>',
+    '      <text x="650" y="233" text-anchor="middle" fill="var(--diag-ink)" font-size="13">共享 W^KR × 1.00</text>',
+    '      <text x="650" y="254" text-anchor="middle" fill="var(--diag-ink)" font-size="13">零误伤另 127 头</text>',
+
+    '      <rect x="408" y="282" width="318" height="64" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="567" y="308" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">新峰值严格回落至 100.0 = τ</text>',
+    '      <text x="567" y="330" text-anchor="middle" fill="var(--diag-ink)" font-size="13">1.04T MoE · 15.5T tokens 全程零 Loss Spike</text>',
+
+    '      <line x1="484" y1="146" x2="484" y2="162" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f2-arrow)" />',
+    '      <line x1="650" y1="146" x2="650" y2="162" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f2-arrow)" />',
+    '      <line x1="484" y1="262" x2="484" y2="278" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f2-arrow)" />',
+    '      <line x1="650" y1="262" x2="650" y2="278" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f2-arrow)" />',
+
+    '      <text x="380" y="388" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">工程要点：1D/Embedding/LM Head 保留 AdamW，2D 矩阵启用 Muon + QK-Clip 组成万亿稳态最优组合</text>',
     '    </svg>',
     '  </div>',
-    '  <figcaption class="diagram-caption">图 B3-1：DeepSeek-V3 用在线 1×128 / 128×128 分块缩放与每 N_C=128 元素的 CUDA Core FP32 累加提升，绕过了 Hopper WGMMA 14-bit 精度瓶颈。</figcaption>',
+    '  <figcaption class="diagram-caption">图 B3-2：左为 Muon 5 步五次 Newton-Schulz 将 64×64 动量条件数从 56.9× 压至 1.76×，右为 Kimi K2 QK-Clip 针对 MLA 共享 RoPE 的非对称保护闭环。</figcaption>',
     '</figure>',
 
-    '<h3 id="mxfp8-nvfp4">2. Blackwell 时代演进：OCP MXFP8 与 NVFP4 预训练前沿</h3>',
-    '<p>Blackwell（SM100）在硬件指令层直接内建了微缩放（Microscaling）Tensor Core 支持，把原本需要在软件层手写分块反量化的工作收归硬件流水线：</p>',
-    '<ul>',
-    '  <li><strong>OCP MXFP8（生产级训练加速）</strong>：每 <strong><code>32</code> 个元素</strong>共享一个 8-bit 2 的整数次幂缩放因子 <strong><code>E8M0</code></strong>。相比软件层手动 <code>1×128</code> 提升，硬件原生 MXFP8 消除了额外 CUDA Core 乘加开销，已被迅速用于生产级 MoE 训练内核（例如 <strong>Cursor</strong> 定制的 MXFP8 MoE 内核在 Blackwell 上实现 <strong><code>1.5×</code></strong> 端到端加速）。</li>',
-    '  <li><strong>NVIDIA NVFP4（精准区分推理成熟度与预训练前沿）</strong>：NVFP4 采用 <code>E2M1</code> 4-bit 数值、更细的 <strong><code>block-16</code></strong> 分块以及<strong>两级缩放</strong>（块级 <code>FP8 E4M3</code> 小数缩放 + 张量级 <code>FP32</code> 缩放），解锁 Blackwell <code>9,000–15,000 TFLOPS</code> Dense FP4 算力（GB300 NVL72 单卡 Dense FP4 达到 FP8 的 3×！）。工程上必须严格区分：<strong>NVFP4 推理已经成熟落地</strong>，而 <strong>NVFP4 预训练在 2025–2026 年仍属活跃研究前沿</strong>（需配合随机舍入 Stochastic Rounding、2D 分块缩放与高精度 Wgrad 保护才能在长程预训练中收窄与 BF16 的损失差），切忌在生产选型中将其与成熟的 FP8/MXFP8 预训练混为一谈。</li>',
-    '</ul>',
+    '<h2 id="training-stability">三、Loss Spike 四类根因取证与大规模容错系统栈</h2>',
+    '<p>在百万美元级的万卡预训练任务中，“把模型跑起来”只占 20% 精力，真正决定成败的 80% 战场在于：<strong>突发 Loss Spike 时如何在半小时内准确切中根因，以及在集群每三小时挂一张卡的物理常态下如何保住 <code>&gt; 95%</code> 的有效训练时间（ETTR / Goodput）</strong>。</p>',
 
-    '<h2 id="muon-muonclip">二、下一代优化器：AdamW vs Muon 与 Kimi K2 MuonClip</h2>',
-    '<p>整整十年里，AdamW 几乎统治了所有大模型预训练。它为每个参数维护一阶矩 <code>m</code> 与二阶矩 <code>v</code>（合占 <code>8Ψ</code> FP32 显存，占全部 <code>16Ψ</code> 静态显存的一半），本质上把二维线性权重矩阵 <code>W ∈ R^(m×n)</code> 拍扁成一维独立标量数组做对角预处理——完全丢弃了矩阵行与列之间的谱几何结构。</p>',
+    '<h3 id="loss-spike-triage">1. Loss Spike 四类根因指纹与精确机理</h3>',
+    '<p>把工业界千卡万亿训练中出现过的所有 Loss Spike 归类复盘，99% 的突发发散都可以用以下四级取证链精准锁定，切忌盲目调低学习率或随意重启掩盖病灶：</p>',
 
-    '<h3 id="muon-ns">1. Muon：基于 5 步 Newton-Schulz 的矩阵正交动量</h3>',
-    '<p><strong>Muon（MomentUm Orthogonalized by Newton-Schulz）</strong>由 Keller Jordan 提出，经 Moonshot AI 的 <strong>Moonlight（<code>arXiv:2502.16982</code>）</strong>验证在大规模 LLM 预训练中可实现相对 AdamW 约 <strong><code>2×</code> 的计算效率提升</strong>，并已原生进入 <strong>PyTorch 2.9（<code>torch.optim.Muon</code>）</strong>。其核心思想极简而深刻：对二维隐藏权重矩阵的动量 <code>M_t</code> 做近似<strong>矩阵正交化</strong>，用最近的半正交极因子 <code>U Vᵀ</code>（把所有非零奇异值拉平到同一量级，防止少数主奇异方向霸占更新、冷落其余有效子空间）作为更新方向。</p>',
-    '<p>直接做 SVD 分解在 GPU 上慢到不可接受，Muon 改用仅由矩阵乘法构成的 <strong>5 步奇次多项式 Newton-Schulz 迭代</strong>：先按 Frobenius 范数归一化 <code>X_0 = M_t / (‖M_t‖_F + ε)</code>，再迭代 5 次 <code>X_(k+1) = a X_k + b (X_k X_kᵀ) X_k + c (X_k X_kᵀ)² X_k</code>（经典加速系数 <code>a = 3.4445, b = -4.7750, c = 2.0315</code>），全程跑在 BF16 Tensor Core 上，总计算开销不到单步训练 FLOPs 的 1%！</p>',
-    '<ul>',
-    '  <li><strong>作用域与显存账本</strong>：Muon <strong>严格只用于 2D 隐藏线性权重</strong>（Attention QKV/O 与 FFN/MoE 线性矩阵）；词表 Embedding、LM Head、1D RMSNorm 与偏置仍保留给 <strong>AdamW</strong>。由于不再需要保存 <code>4Ψ</code> 的 FP32 二阶矩 <code>v</code>，2D 权重的优化器状态从 <code>12Ψ</code> 降至 <strong><code>8Ψ</code></strong>，总静态显存从 <strong><code>16Ψ</code> 降至 <code>12Ψ</code></strong>（若动量存 BF16 还可进一步压至 <code>10Ψ</code>）。</li>',
-    '</ul>',
+    '<ol class="step-timeline">',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">01</span><span class="step-title">根因一：Attention Logit 爆炸与 Softmax 熵坍缩</span><span class="step-badge">指纹：单头 max_logit &gt; 200–1,000</span></div>',
+    '    <div class="step-body">个别注意力头 <code>W_Q, W_K</code> 谱范数协同漂移，使 Softmax 概率退化为 one-hot 脉冲并切断梯度回流。<strong>治理三选一</strong>：架构期加 <strong>QK-Norm</strong> 或 <strong>Logit Soft-Capping（<code>t = 50</code>）</strong>；高阶正交优化器下直接挂载 Kimi K2 <strong><code>QK-Clip (τ = 100)</code></strong>，无需修改模型结构。</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">02</span><span class="step-title">根因二：输出词表 Logits 与 MoE 路由器的 Z 漂移（Output &amp; Router z-loss）</span><span class="step-badge">指纹：log Z 漂移至 30–80</span></div>',
+    '    <div class="step-body">交叉熵损失对所有 Logits 同时加常数 <code>c</code> 完全不变，导致最终输出配分函数 <code>log Z = log Σ exp(z_i)</code> 在 BF16/FP8 下缓慢漂移到极大值引发数值下溢。<strong>PaLM Output z-loss（Chowdhery et al., 2022）</strong>与 MoE <strong>Router z-loss</strong> 追加极轻量二次正则 <code>L_z = c_z (log Z)²</code>（典型 <code>c_z = 10⁻⁴</code>），其精确梯度为 <strong><code>∂L_z / ∂z_i = 2 c_z (log Z) · p_i</code></strong>：正常态 <code>log Z = 2</code> 时梯度仅 <code>0.0004 p_i</code> 几乎零干扰；一旦失控漂移至 <code>log Z = 50</code>，梯度瞬间拉大 25 倍至 <strong><code>0.0100 p_i</code></strong> 把高概率 Logits 强力拉回原点！</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">03</span><span class="step-title">根因三：异常梯度尖峰、Adam β₂ 陈旧滞后与数据毒丸微批</span><span class="step-badge">指纹：grad_norm 突跳 &gt; 10× EMA</span></div>',
+    '    <div class="step-body">若使用 <code>β₂ = 0.999</code>（1,000 步陈旧窗口），单批损坏样本（如 128K 纯重复乱码或极低频异常 Unicode 序列）就会在二阶矩来不及响应前炸毁权重。<strong>标准防线</strong>：① 固定 <code>β₂ = 0.95</code>（20 步响应）；② 强制执行全局 <code>clip_grad_norm_(1.0)</code>；③ 部署 <strong>Loss / Grad-Norm EMA 熔断器</strong>，当单步梯度范数突破移动均值 <code>5×–10×</code> 或出现 <code>NaN/Inf</code> 时直接跳过该微批更新，并将该批次样本 ID 落盘送入数据清洗黑名单。</div>',
+    '  </li>',
+    '  <li class="step-item">',
+    '    <div class="step-head"><span class="step-num">04</span><span class="step-title">根因四：BF16 舍入死区停滞 与 硬件静默计算错误（SDC）</span><span class="step-badge">指纹：换机确定性回放无法复现</span></div>',
+    '    <div class="step-body">纯 BF16 权重或低精度梯度归约在退火低 LR 阶段容易陷入 <code>ULP/2</code> 舍入停滞（必须保证 FP32 主权重与 FP32 梯度归约或随机舍入）；而若同一组固定样本在同一批节点上触发尖峰、换另一组健康节点以确定性内核回放却完全平稳，则铁证指向 <strong>GPU 静默数据损坏（SDC，<code>arXiv:2502.12340</code> / <code>arXiv:2605.04213</code>）</strong>——需立即隔离故障卡并交由 <a class="cross-link" href="#a6">↗ A6 硬件排障与黄金 GEMM 探针</a> 处置！</div>',
+    '  </li>',
+    '</ol>',
 
-    '<details class="optional-deep">',
-    '  <summary>[可选深入] 为什么 5 步奇次多项式 Newton-Schulz 不需要 SVD 就能把奇异值推向 1？</summary>',
-    '  <div class="optional-deep-body">',
-    '    <p>设 <code>X_0 = U Σ Vᵀ</code> 且经 Frobenius 归一化后所有奇异值满足 <code>σ_i ∈ (0, 1]</code>。奇次多项式矩阵迭代 <code>g(X) = a X + b X Xᵀ X + c (X Xᵀ)² X</code> 保持左右奇异向量 <code>U, V</code> 严格不变，仅对每个奇异值标量施加映射 <code>σ ← a σ + b σ³ + c σ⁵</code>。在 <code>(a, b, c) = (3.4445, -4.7750, 2.0315)</code> 下，原点处斜率高达 <code>3.4445</code>，哪怕小至 <code>0.05</code> 的弱奇异值经过 5 步迭代也会迅速抬升到 <code>[0.7, 1.3]</code> 区间——既极大增强了小特征方向的更新力度，又无需精确收敛到 <code>1.000</code> 就能获得极佳泛化性能。配合 Moonlight 引入的 <strong>RMS 宽度缩放 <code>0.2 · sqrt(max(m, n))</code></strong>，即可与 AdamW 共享同一套学习率与 Weight Decay 超参！</p>',
+    '<h3 id="fault-tolerance">2. 万卡容错系统栈与 Young-Daly / Straggler 定量模型</h3>',
+    '<p>根据 Meta 公开的 <strong>Llama-3 405B 16,384×H100 54 天真实生产故障报告（<code>arXiv:2407.21783</code>）</strong>，集群在 54 天内共遭遇 <strong><code>419</code> 次非计划中断</strong>（约 78% 源自 GPU HBM ECC / NVLink / 网卡等硬件故障）——精确折算得集群平均无故障时间仅 <strong><code>MTBF_cluster = 54 × 1,440 / 419 = 185.58 min ≈ 186 min</code>（每 <code>3.09</code> 小时必挂一次！）</strong>，对应单卡物理 MTBF 约 <strong><code>2,111.5 GPU-days</code></strong>。与此同时，在全同步集合通信下，只要 <code>N</code> 张卡中有任意 <code>1</code> 张发生短暂降频或网络微抖动（单卡掉队概率 <code>p</code>），整套集群都必须空等这名 <strong>Straggler（掉队者）</strong>，其步级触发概率由阶次统计公式 <code>1 - (1 - p)^N</code> 统治！</p>',
+
+    '<div class="formula-card">',
+    '  <div class="formula-header">',
+    '    <span>Young-Daly 最优快照周期方程 与 万卡 Straggler 掉队者阶次统计</span>',
+    '    <span class="formula-tag">FAULT TOLERANCE MATH · B3</span>',
     '  </div>',
-    '</details>',
+    '  <div class="formula-expr">' +
+    '① Young-Daly 最优快照周期： T_opt = √(2 · C_ckpt · MTBF_cluster)\n' +
+    '② 理论最小算力浪费率：     W_min = √(2 · C_ckpt / MTBF_cluster)\n' +
+    '   • 同步 PFS (C=5.0 min, MTBF=185.58m)：T_opt = 43.08 min  →  浪费高达 23.21%（近 1/4 集群烧废!）\n' +
+    '   • 异步快照 (C=0.2 min = 12s)：        T_opt =  8.62 min  →  浪费骤降至 4.64%（开销直降 5.0×!）\n' +
+    '③ 万卡掉队概率 P(≥1 慢卡)： P_straggler = 1 - (1 - p)^N\n' +
+    '   • p = 10⁻⁴：N = 1,024 →  9.73%   |   N = 16,384 → 80.57%（超八成迭代步都在等最慢那张卡!）\n' +
+    '   • p = 10⁻³：N = 1,024 → 64.10%   |   N = 16,384 → 100.00%（每步必现掉队者）' +
+    '</div>',
+    '  <dl class="formula-legend">',
+    '    <div><dt>C_ckpt</dt><dd>每次打快照造成 GPU 停摆的有效阻塞时间；异步快照仅阻塞 <code>GPU → Host 锁页内存</code> 拷贝几秒至十余秒</dd></div>',
+    '    <div><dt>双重杠杆</dt><dd>把 <code>C_ckpt</code> 从 <code>5 min</code> 压到 <code>12 s</code> 带来 <code>25×</code> 加速，代入平方根直接砍掉 <code>5.0×</code> 集群有效算力损耗</dd></div>',
+    '  </dl>',
+    '  <p class="formula-intuition"><strong>系统可靠性法则：</strong>在 16,384 卡规模下，“企图靠挑出永不坏的硬件”在统计上已不可能；唯一解是通过异步内存快照把 <code>C_ckpt</code> 压到十秒级、把恢复从分钟级 PFS 拉回秒级 RDMA，并在副本级引入弹性接管。</p>',
+    '</div>',
 
-    '<h3 id="muonclip-qkclip">2. Kimi K2 MuonClip（QK-Clip τ = 100）：万亿规模零 Loss Spike</h3>',
-    '<p>把 Muon 从百亿推向万亿参数时，Moonshot AI 发现了致命瓶颈：正交化更新会把 <code>W_q</code> 和 <code>W_k</code> 的奇异谱持续拉高并沿相同方向对齐，导致前向注意力分数 <code>S_max^h = max(Q^h K^(h)ᵀ / sqrt(d_h))</code> 突破 <strong><code>&gt; 1,000</code></strong>，引发剧烈 Loss Spike 甚至发散（GLM-4.5 等同期万亿训练也观测到同类 Logit 增长风险）。</p>',
-    '<p>相比粗暴修改模型架构（会破坏已有 Checkpoint 兼容性），<strong>Kimi K2（<code>arXiv:2507.20534</code>）</strong>在优化器步末嵌入了一道极轻量的 <strong>QK-Clip</strong> 护栏，构成 <strong>MuonClip</strong>：</p>',
+    '<p>围绕“快存、快查、快恢复、抗掉队”四大目标，2024–2026 年的工业界容错体系已经形成四层清晰的标准组件栈：</p>',
     '<ul>',
-    '  <li><strong>逐头阈值监控与等比回缩</strong>：前向计算时顺带记录每个注意力头 <code>h</code> 的最大 Logit <code>S_max^h</code>。仅当某头越过安全阈值 <strong><code>τ = 100</code></strong> 时，在 Muon 更新完成后对该头的权重乘以缩放因子 <code>η = τ / S_max^h</code>：标准头对称缩放 <code>W_q^h ← sqrt(η) W_q^h, W_k^h ← sqrt(η) W_k^h</code>（对于 MLA 共享的 64 维 RoPE Key，则把全部缩放 <code>η</code> 加在每个头的独立 <code>W_q^(R,h)</code> 上以免误伤其他头！）。</li>',
-    '  <li><strong>自休眠零推理税</strong>：一旦训练进入中后期、最大 Logit 自然稳定在 <code>100</code> 以下，QK-Clip 自动休眠不再触发，且完全不改推理网络结构。借助 MuonClip，Kimi K2 将 <strong>1.04T MoE</strong> 在 <strong>15.5T tokens</strong> 上全程跑完实现了<strong>零 Loss Spike</strong>！</li>',
+    '  <li><strong>异步并行无关快照：ByteCheckpoint（NSDI 2025，<code>arXiv:2407.20143</code>）与 PyTorch DCP</strong>：传统 Megatron Checkpoint 把每个 Rank 的局部张量死绑在特定 <code>(TP, PP, DP)</code> 文件名下，一旦换拓扑扩容或坏卡缩容就必须运行耗时数小时的离线重分片脚本。<strong>ByteCheckpoint</strong> 与 PyTorch <code>torch.distributed.checkpoint</code>（DCP）引入了<strong>并行态无关的逻辑张量元数据表示 <code>(FQN, global_offset, length)</code></strong>——每个参数切片只记录自身在完整逻辑权重中的全局坐标，配合“GPU 瞬时拷贝至 Host 锁页内存 + 后台零拷贝流水落盘”与自动在线 <strong>Online Resharding</strong>，支持在任意新拓扑下秒级无损加载恢复。</li>',
+    '  <li><strong>内存级邻居 RDMA 热恢复：Gemini（Wang et al., SOSP 2023）</strong>：将每次检查点同时冗余镜像到拓扑相邻节点的 CPU 内存中，一旦某节点 GPU/主机宕机，替换节点直接通过高速 RDMA 从邻居节点主机内存拉取完整模型与优化器状态，绕开拥塞的远端并行文件系统（PFS），实测故障恢复速度比传统磁盘/对象存储快 <strong><code>&gt; 13×</code></strong>！</li>',
+    '  <li><strong>秒级故障精确定位与隔离：ByteRobust（<code>arXiv:2509.16293</code>，Sept 2025）</strong>：在万卡训练卡死（NCCL Hang）时，传统人工翻看一万份日志定位慢卡或坏链路往往耗去 <code>15–40</code> 分钟；ByteRobust 利用带外心跳、通信拓扑图诊断与轻量算子探针自动将故障精确隔离至单卡/单光模块级别，并在秒级完成节点摘除与热备拉起。</li>',
+    '  <li><strong>副本级弹性容错：PyTorch TorchFT（<code>github.com/meta-pytorch/torchft</code>）</strong>：面对单副本故障导致全局一万张卡同时停摆重连的放大效应，TorchFT 将大集群拆分为多个独立容错的 <strong>HSDP / LocalSGD / DiLoCo 副本组</strong>，由轻量级 <strong>Lighthouse 协调服务</strong> 监控各副本健康度——单台机器故障只需踢出对应小副本而不阻断其余 95% 正常副本继续训练，坏节点修好后直接通过副本间 Quorum 权重同步热插拔归队！</li>',
     '</ul>',
+
+    '<p>在把上述四层组件装配到真实万卡作业调度器时，还必须处理好两条极易引发“次生雪崩”的系统耦合问题：<strong>① 异步快照与训练集合通信的带宽隔离</strong>——即使把模型和优化器张量瞬时拷贝到了主机锁页内存（Pinned Host RAM），如果后台落盘线程不加限速地通过与 InfiniBand 共享 PCIe Root Complex 的通道猛刷并行文件系统，或占用与 NCCL 同一张 RDMA 网卡的队列，就会直接制造人为的跨机 Straggler 掉队抖动！成熟集群（如 ByteCheckpoint 生产部署）将快照刷盘严格绑定在独立存储网卡（Storage NIC / Frontend Ethernet）并对后台 I/O 施加令牌桶限速，同时通过 <code>pending_future.result()</code> 背压门控确保内存中至多同时驻留 1 份未落盘快照。<strong>② NCCL 挂死诊断与弱同步（DiLoCo / LocalSGD）爆炸半径收束</strong>——开启 PyTorch <code>TORCH_NCCL_TRACE_BUFFER_SIZE=2000</code> 保留环状 Flight Recorder 通信轨迹，一旦某张卡因为光模块丢包触发超时，ByteRobust 与调度器可在数秒内从环状轨迹中抓出唯一未发包的罪魁 Rank；而对于跨越多个数据中心或低稳定性算力池的训练，TorchFT 支持 <strong>LocalSGD / DiLoCo</strong>（各副本独立跑 <code>H = 50–500</code> 步内循环后再做一次外层伪梯度动量平均），将单次通信同步频率砍掉两个数量级，把单卡故障爆炸半径严格封锁在单个副本组内部。</p>',
 
     '<figure class="diagram-figure">',
     '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 396" role="img" aria-label="图 B3-2：Muon 5 步 Newton-Schulz 正交化与 Kimi K2 MuonClip（QK-Clip τ=100）稳定闭环图">',
+    '    <svg class="tech-diagram" viewBox="0 0 760 404" role="img" aria-label="图 B3-3：Loss Spike 确定性二分排障流与三级大规模训练弹性容错恢复架构图">',
     '      <defs>',
-    '        <marker id="b3-d2-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b3-f3-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
     '        </marker>',
-    '        <marker id="b3-d2-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
+    '        <marker id="b3-f3-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
     '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
     '        </marker>',
     '      </defs>',
-    '      <rect x="0" y="0" width="760" height="396" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">Muon 5 步 Newton-Schulz 与 Kimi K2 MuonClip（QK-Clip τ=100）闭环</text>',
+    '      <rect x="0" y="0" width="760" height="404" rx="6" fill="var(--diag-bg)" />',
+    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">Loss Spike 根因分诊流 与 万卡三级弹性容错恢复架构</text>',
 
-    '      <!-- Top Row: Optimizer Update -->',
-    '      <rect x="20" y="52" width="218" height="90" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
-    '      <text x="129" y="78" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">2D 隐藏权重动量 M_t</text>',
-    '      <text x="129" y="102" text-anchor="middle" fill="var(--diag-ink)" font-size="14">去掉 FP32 二阶矩 v</text>',
-    '      <text x="129" y="124" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">2D 显存 16Ψ → 12Ψ</text>',
+    '      <rect x="18" y="48" width="348" height="316" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="192" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">① Loss Spike 快速取证决策树</text>',
 
-    '      <rect x="274" y="52" width="212" height="90" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.6" />',
-    '      <text x="380" y="78" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">5 步 Newton-Schulz</text>',
-    '      <text x="380" y="102" text-anchor="middle" fill="var(--diag-ink)" font-size="14">BF16 近似正交化 UVᵀ</text>',
-    '      <text x="380" y="124" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">× RMS 宽度对齐系数</text>',
+    '      <rect x="34" y="88" width="316" height="44" rx="5" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
+    '      <text x="192" y="115" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">捕获尖峰：Loss / grad_norm &gt; 5× EMA</text>',
 
-    '      <rect x="522" y="52" width="218" height="90" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
-    '      <text x="631" y="78" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">参数步进 W_(t+1)</text>',
-    '      <text x="631" y="102" text-anchor="middle" fill="var(--diag-ink)" font-size="14">~2× 训练算力效率</text>',
-    '      <text x="631" y="124" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">(1D / Emb 保持 AdamW)</text>',
+    '      <rect x="34" y="150" width="150" height="70" rx="5" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="109" y="172" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">Logit / log Z 飙升</text>',
+    '      <text x="109" y="192" text-anchor="middle" fill="var(--diag-ink)" font-size="13">QK-Clip(τ=100)</text>',
+    '      <text x="109" y="212" text-anchor="middle" fill="var(--diag-ink)" font-size="13">z-loss 10⁻⁴ 护栏</text>',
 
-    '      <!-- Bottom Row: QK-Clip Control Loop -->',
-    '      <rect x="502" y="198" width="238" height="86" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
-    '      <text x="621" y="224" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">前向逐头 Logit 监测</text>',
-    '      <text x="621" y="248" text-anchor="middle" fill="var(--diag-ink)" font-size="14">S_max^h = max(Q^h K^(h)ᵀ/√d)</text>',
-    '      <text x="621" y="270" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">监控万亿规模爆炸趋势</text>',
+    '      <rect x="200" y="150" width="150" height="70" rx="5" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="275" y="172" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">换健康节点重放</text>',
+    '      <text x="275" y="192" text-anchor="middle" fill="var(--diag-ink)" font-size="13">确定性二分核验</text>',
+    '      <text x="275" y="212" text-anchor="middle" fill="var(--diag-ink)" font-size="13">剥离软/硬根因</text>',
 
-    '      <rect x="272" y="198" width="194" height="86" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
-    '      <text x="369" y="224" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">阈值触发判别</text>',
-    '      <text x="369" y="248" text-anchor="middle" fill="var(--diag-ink)" font-size="14">S_max^h &gt; τ (100) ?</text>',
-    '      <text x="369" y="270" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">稳定后自动休眠零开销</text>',
+    '      <rect x="34" y="240" width="150" height="106" rx="5" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
+    '      <text x="109" y="266" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">可复现 → 数据/数值</text>',
+    '      <text x="109" y="290" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 剔除毒丸微批</text>',
+    '      <text x="109" y="312" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 紧 β₂=0.95</text>',
+    '      <text x="109" y="334" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 查 FP8/SR 舍入</text>',
 
-    '      <rect x="20" y="198" width="216" height="86" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
-    '      <text x="128" y="224" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">QK-Clip 事后按头缩放</text>',
-    '      <text x="128" y="248" text-anchor="middle" fill="var(--diag-ink)" font-size="14">η = τ / S_max^h</text>',
-    '      <text x="128" y="270" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">W_q^h, W_k^h ← √η · W</text>',
+    '      <rect x="200" y="240" width="150" height="106" rx="5" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
+    '      <text x="275" y="266" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">不可复现 → 硬件 SDC</text>',
+    '      <text x="275" y="290" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 跑黄金 GEMM 探针</text>',
+    '      <text x="275" y="312" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 剔除静默坏卡</text>',
+    '      <text x="275" y="334" text-anchor="middle" fill="var(--diag-ink)" font-size="13">• 回滚最近快照</text>',
 
-    '      <!-- Result Banner -->',
-    '      <rect x="20" y="304" width="720" height="40" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.3" />',
-    '      <text x="380" y="329" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">Kimi K2 实测成果：1.04T MoE 在 15.5T tokens 全程零 Loss Spike，且推理零额外算子</text>',
+    '      <line x1="109" y1="132" x2="109" y2="146" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f3-arrow)" />',
+    '      <line x1="275" y1="132" x2="275" y2="146" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f3-arrow)" />',
+    '      <line x1="250" y1="220" x2="134" y2="238" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f3-arrow)" />',
+    '      <line x1="275" y1="220" x2="275" y2="236" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f3-arrow)" />',
 
-    '      <!-- Solid Data Arrows -->',
-    '      <line x1="238" y1="97" x2="270" y2="97" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d2-arrow-solid)" />',
-    '      <line x1="486" y1="97" x2="518" y2="97" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d2-arrow-solid)" />',
-    '      <line x1="631" y1="142" x2="631" y2="194" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d2-arrow-solid)" />',
+    '      <rect x="384" y="48" width="358" height="316" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
+    '      <text x="563" y="72" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">② 万卡三级弹性容错恢复体系 (ETTR &gt; 95%)</text>',
 
-    '      <!-- Dashed Control Arrows -->',
-    '      <line x1="502" y1="241" x2="470" y2="241" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b3-d2-arrow-dashed)" />',
-    '      <line x1="272" y1="241" x2="240" y2="241" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b3-d2-arrow-dashed)" />',
-    '      <path d="M128 198 L128 170 L580 170 L580 146" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b3-d2-arrow-dashed)" />',
+    '      <rect x="400" y="88" width="326" height="74" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
+    '      <text x="563" y="112" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">L1 异步快照：ByteCheckpoint / PyTorch DCP</text>',
+    '      <text x="563" y="133" text-anchor="middle" fill="var(--diag-ink)" font-size="13">(FQN, offset, len) 脱离拓扑 · C_ckpt ≈ 12s</text>',
+    '      <text x="563" y="154" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Young-Daly 浪费从 23.2% 骤降至 4.6%</text>',
 
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="372" x2="68" y2="372" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-d2-arrow-solid)" />',
-    '      <text x="78" y="377" fill="var(--diag-ink)" font-size="14">实线：梯度动量正交化与参数更新流</text>',
-    '      <line x1="414" y1="372" x2="454" y2="372" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b3-d2-arrow-dashed)" />',
-    '      <text x="464" y="377" fill="var(--diag-ink-muted)" font-size="14">虚线：QK-Clip 阈值监控与回缩控制</text>',
+    '      <rect x="400" y="178" width="326" height="74" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
+    '      <text x="563" y="202" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">L2 内存热恢复：Gemini RDMA + ByteRobust</text>',
+    '      <text x="563" y="223" text-anchor="middle" fill="var(--diag-ink)" font-size="13">邻居 CPU 内存 RDMA 直拉（快于 PFS &gt;13×）</text>',
+    '      <text x="563" y="244" text-anchor="middle" fill="var(--diag-ink)" font-size="13">秒级自动定界慢卡/坏链路并热替换节点</text>',
+
+    '      <rect x="400" y="268" width="326" height="78" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
+    '      <text x="563" y="294" text-anchor="middle" fill="var(--diag-ink)" font-size="13" font-weight="700">L3 副本弹性隔离：PyTorch TorchFT</text>',
+    '      <text x="563" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="13">Lighthouse 协调 HSDP / LocalSGD 独立副本</text>',
+    '      <text x="563" y="336" text-anchor="middle" fill="var(--diag-ink)" font-size="13">单卡挂机零阻断其余副本 · 坏卡修好热归队</text>',
+
+    '      <line x1="563" y1="162" x2="563" y2="174" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f3-arrow)" />',
+    '      <line x1="563" y1="252" x2="563" y2="264" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b3-f3-arrow)" />',
+
+    '      <text x="380" y="388" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="13">万卡生存法则（MTBF ≈ 186 min）：把不可避免的硬件单点故障压成对全局吞吐透明的常规后台事件</text>',
     '    </svg>',
     '  </div>',
-    '  <figcaption class="diagram-caption">图 B3-2：Muon 的 5 步 Newton-Schulz 正交更新叠加 Kimi K2 MuonClip（QK-Clip τ=100）后置护栏，在万亿参数下根治注意力 Logit 爆炸。</figcaption>',
+    '  <figcaption class="diagram-caption">图 B3-3：左为基于确定性二分回放的 Loss Spike 软/硬根因分诊决策树，右为 ByteCheckpoint → Gemini RDMA → TorchFT 三级容错恢复体系。</figcaption>',
     '</figure>',
 
-    '<h2 id="training-stability">三、大规模集群训练稳定性与容错体系</h2>',
-    '<p>算法公式完全正确，不代表 2,048 张 GPU 能平稳连跑两个月。大集群稳定性的工程核心分为“数值异常分诊”与“硬件故障/掉队者容错”两道防线。</p>',
+    '<details class="optional-deep deep-runbook">',
+    '  <summary>确定性二分回放 SOP：如何在 15 分钟内铁证区分“数据毒丸”与“硬件 SDC”？</summary>',
+    '  <div class="optional-deep-body">',
+    '    <p>半夜三点告警群弹出单步 Loss 从 <code>1.82</code> 跳到 <code>4.75</code>，值班工程师最怕误把硬件坏卡当成数据问题浪费几小时排查，或者误踢好卡放过毒丸样本。严格按以下四步确定性二分流程执行，15 分钟即可定性：</p>',
+    '    <ol>',
+    '      <li><strong>冻结现场与导出前后 <code>5</code> 步元数据</strong>：锁定触发尖峰前最近一次异步快照（<code>step = S - k</code>）与微批全局样本偏移表，同时抓取每层 <code>max_attn_logit</code>、<code>output_log_z</code>、<code>grad_norm</code> 与各 Rank 独立局部 Loss。</li>',
+    '      <li><strong>在原节点集开启确定性内核重放</strong>：设置环境变量 <code>CUBLAS_WORKSPACE_CONFIG=:4096:8</code> 与 <code>torch.use_deterministic_algorithms(True)</code>，关闭 FlashAttention 非确定性反向原子加，原位重跑 <code>[S - 2, S + 1]</code>：若原位重放<strong>完美复现完全一致的尖峰</strong>，说明不是瞬态随机宇宙射线位翻转，再进入第 3 步；若原位重放不再出现尖峰，立刻对触发局部高 Loss 的 Rank 执行 <strong>黄金参考 FP8/BF16 GEMM 校验探针</strong>（对比同一矩阵乘与 CPU/健康卡哈希值），检出不一致立即拉黑该卡报修硬件 SDC！</li>',
+    '      <li><strong>跨健康备用节点集异地重放</strong>：将相同快照与相同数据微批迁移到一组完全无重叠的备用健康节点重跑：若异地重放<strong>同样精确复现尖峰</strong>，则 100% 实锤为算法/数据问题（二分微批内的具体文档 ID 即可揪出毒丸样本，或检查 <code>QK-Clip / z-loss / FP8 scale</code>）；若异地完全平稳而原节点集复现，则 100% 实锤原节点集存在永久性硬件 SDC（如特定 Tensor Core 乘法器硅片缺陷），对原节点集做对半分组二分 <code>log₂(N)</code> 步即可精确锁死故障卡！</li>',
+    '      <li><strong>安全恢复与长期加固</strong>：毒丸样本加入数据过滤黑名单并从 <code>S - 1</code> 跳过该步续训；SDC 故障卡移出调度池并触发机房 ECC/RMA 巡检（完整集群监控体系见 <a class="cross-link" href="#a6">↗ A6</a>）。</li>',
+    '    </ol>',
+    '  </div>',
+    '</details>',
 
-    '<h3 id="loss-spike-triage">1. Loss Spike 三层排查手册：数据毒丸、数值尖峰与静默硬件故障（SDC）</h3>',
-    '<ol>',
-    '  <li><strong>第一层：数据毒丸（Data Poison）</strong>——最常见也最容易复现。某些爬取批次夹杂数万字符异常 Unicode、超长重复 Token 或损坏 JSON。排查动作：从最近 Checkpoint 用<strong>完全相同的随机种子重放（Replay）</strong>；若仍在同一步爆炸，跳过该微批次即可恢复。</li>',
-    '  <li><strong>第二层：优化与数值尖峰（LR / Logit Spike）</strong>——跳过数据后不久再次尖峰，通常是输出层 Softmax 配分函数漂移或深层注意力尖峰。工程标配三件套：<strong><code>z-loss</code></strong>（在交叉熵上叠加 <code>λ_z · (log Z)²</code>，<code>λ_z ≈ 10⁻⁴</code>，抑制输出 Logits 整体飘移）、<strong><code>QK-Norm</code></strong>（或 Muon 下的 <strong><code>QK-Clip</code></strong>）以及严格监控 <strong>Global Grad Norm</strong> 突增与逐层 Max Logit。</li>',
-    '  <li><strong>第三层：静默数据损坏（SDC，Silent Data Corruption）</strong>——万卡集群最阴险的幽灵：某一张 GPU 既不报 ECC 错误也不掉线，但在特定 Tensor Core 阵列上偶发位翻转吐出 NaN，且换卡重放完全无法复现！防线：在集群调度器中嵌入周期性确定性矩阵乘金丝雀（Canary）自检，自动隔离异常节点。</li>',
-    '</ol>',
-
-    '<h3 id="fault-tolerance">2. 异步非阻塞 Checkpoint、Straggler 阶次统计与弹性恢复</h3>',
-    '<ul>',
-    '  <li><strong>异步非阻塞 Checkpoint</strong>：同步写一次万亿模型 Checkpoint 到分布式文件系统可能阻塞全集群 5–15 分钟。现代框架（如 <strong>MegaScale / PyTorch DCP Async</strong>）先在 <code>&lt; 5</code> 秒内把 GPU 显存分片高速拷贝到本机 <strong>CPU Pinned Memory</strong>，GPU 立刻恢复下一步训练，后台进程再通过 RDMA 异步刷盘到对象存储，把 Checkpoint 停顿降到 1% 以下。</li>',
-    '  <li><strong>Straggler（掉队者）阶次统计陷阱</strong>：大规模同步训练的步长由 <code>W</code> 张卡中<strong>最慢的那一张</strong>决定（<code>T_step = max(T_1, ..., T_W)</code>）。哪怕单张 GPU 只有 <code>p = 1%</code> 的极小概率出现一次 2× 延迟抖动（降频、网络微拥塞或宿主机内核抢占），全集群 <code>W = 2,048</code> 张卡同一步<strong>全部不抖动</strong>的概率仅剩 <strong><code>(1 - 0.01)^2048 ≈ 1.15 × 10⁻⁹</code></strong>——也就是说，几乎<strong>每一步</strong>都会被一只掉队者拖慢一倍！</li>',
-    '  <li><strong>弹性容错（MegaScale / TorchFT）</strong>：结合心跳探针、慢节点毫秒级定位、热备节点秒级替换，以及 <strong>TorchFT</strong> 等容错复制组（单副本故障时剩余健康副本继续推进、坏节点重连后异步追平状态），将万卡有效训练时间比（Goodput / ETTR）从不到 70% 推升至 95%+。</li>',
-    '</ul>',
-
-    '<h2 id="b3-quant">四、数量级估算与实测对照：显存、算力与掉队者概率账本</h2>',
-    '<div class="math-block">',
-    '  <div><strong>① 2D 隐藏权重静态显存：AdamW vs Muon（每参数字节数）</strong></div>',
-    '  <div>AdamW：2 B (BF16 权) + 2 B (BF16 梯) + 4 B (FP32 主权) + 4 B (FP32 m) + 4 B (FP32 v) = 16Ψ 字节</div>',
-    '  <div>Muon ：2 B (BF16 权) + 2 B (BF16 梯) + 4 B (FP32 主权) + 4 B (FP32 m) + 0 B (无 v)     = 12Ψ 字节（-25%；BF16 动量 10Ψ）</div>',
-    '  <div><strong>② 2,048 卡同步训练无 Straggler 步概率 P_clean = (1 - p)^W</strong></div>',
-    '  <div>单卡抖动率 p = 1.00%  →  (0.99)^2048   = 1.15 × 10⁻⁹  （几乎 100% 步骤受拖累）</div>',
-    '  <div>单卡抖动率 p = 0.05%  →  (0.9995)^2048 = 35.9%        （仍有 64.1% 步骤遭遇掉队者！）</div>',
-    '  <div class="math-note">启示：千卡集群优化不能只看单卡平均延迟（Mean），必须用阶次统计盯着 <code>P99.9</code> 甚至 <code>P99.99</code> 尾延迟——这也是为什么硬件健康巡检、降频告警与非阻塞通信如此致命。</div>',
-    '</div>',
-
+    '<h2 id="b3-quant">四、数量级估算与实测对照：低精度、优化器与万卡可靠性总账</h2>',
+    '<p>把本章全部关键数值物理指标汇总至同一张对照账本，方便工程师在立项评审硬件选型、优化器显存与集群快照周期时直接查表验算：</p>',
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
     '    <thead>',
     '      <tr>',
-    '        <th scope="col">训练数值与优化配方</th>',
-    '        <th scope="col">精度与缩放粒度</th>',
-    '        <th scope="col" class="num">2D 静态显存</th>',
-    '        <th scope="col" class="num">Dense 算力增益</th>',
-    '        <th scope="col">核心稳定机制与成熟度</th>',
+    '        <th scope="col">核心物理机制</th>',
+    '        <th scope="col">对照基线</th>',
+    '        <th scope="col">前沿生产方案</th>',
+    '        <th scope="col" class="num">量化收益 / 精确差值</th>',
+    '        <th scope="col">硬工程约束条件</th>',
     '      </tr>',
     '    </thead>',
     '    <tbody>',
-    '      <tr>',
-    '        <td><strong>BF16 + AdamW</strong>（基线）</td>',
-    '        <td>BF16 计算 / FP32 累加</td>',
-    '        <td class="num">16Ψ B</td>',
-    '        <td class="num">1.0×</td>',
-    '        <td>成熟稳健，但算力与优化器显存成本最高</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>DeepSeek-V3 FP8 + AdamW</strong></td>',
-    '        <td>E4M3（<code>1×128</code> / <code>128×128</code>）</td>',
-    '        <td class="num">16Ψ B</td>',
-    '        <td class="num">~2.0× (H800/H100)</td>',
-    '        <td>每 <code>N_C=128</code> FP32 提升，相对损失差 <code>&lt;0.25%</code>（生产成熟）</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>Blackwell MXFP8 + Muon</strong></td>',
-    '        <td>OCP MXFP8（<code>block-32, E8M0</code>）</td>',
-    '        <td class="num"><strong>12Ψ B</strong></td>',
-    '        <td class="num">2.0× (硬件原生)</td>',
-    '        <td>Cursor MoE 实测 <code>1.5×</code> 加速；<code>torch.optim.Muon</code> 原生支持</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>Kimi K2 MuonClip</strong></td>',
-    '        <td>Muon + <code>QK-Clip (τ=100)</code></td>',
-    '        <td class="num"><strong>12Ψ B</strong></td>',
-    '        <td class="num">~2.0× 样本效率</td>',
-    '        <td>1.04T MoE 15.5T tokens <strong>零 Loss Spike</strong>（万亿生产验证）</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>Blackwell NVFP4 预训练</strong></td>',
-    '        <td>E2M1（<code>block-16</code> 两级缩放）</td>',
-    '        <td class="num">取决于优化器</td>',
-    '        <td class="num">4–6× (Dense)</td>',
-    '        <td><strong>推理成熟；预训练属 2025–2026 前沿研究</strong>（需随机舍入）</td>',
-    '      </tr>',
+    '      <tr><td><strong>BF16 vs FP32 权重累加</strong></td><td>纯 BF16 RTNE 死区 <code>|g|≤39.06</code></td><td>FP32 主权重 / 随机舍入 SR</td><td class="num"><code>65,536×</code> ULP / 1000 步 <code>1.0938 vs 1.0000</code></td><td><code>η=10⁻⁴</code> 时纯 BF16 RTNE 吞噬 100% 小梯度</td></tr>',
+    '      <tr><td><strong>Hopper FP8 WGMMA 修复</strong></td><td>TE 逐张量 Delayed Scaling</td><td>DS-V3 <code>1×128 / 128×128</code> + <code>N_C=128</code> 提升</td><td class="num">相对 BF16 损失差 <strong><code>&lt; 0.25%</code></strong></td><td>绕开 WGMMA <code>~14-bit</code> 累加器（<code>1,024×</code> 粗糙）</td></tr>',
+    '      <tr><td><strong>Blackwell 4-bit 预训练</strong></td><td>OCP MXFP4 (<code>0.53125 B</code>, <code>32</code> 元)</td><td>NVIDIA NVFP4 (<code>0.56250 B</code>, <code>16</code> 元)</td><td class="num"><strong><code>4×</code></strong> BF16 Dense 算力峰值</td><td>必配 2D <code>16×16</code> 权块 + Wgrad RHT + SR + 末层保精度</td></tr>',
+    '      <tr><td><strong>2D 矩阵优化器效率</strong></td><td>AdamW (<code>16Ψ</code>, <code>β₂=0.95</code>)</td><td>Muon + Moonlight + QK-Clip (<code>12Ψ</code>)</td><td class="num"><strong><code>~2×</code></strong> 算力效率 · 省 <code>24.25%</code> 静态显存</td><td>5 步 NS 压 <code>κ: 56.9×→1.76×</code>；MLA 共享 <code>W^{KR}</code> 不缩放</td></tr>',
+    '      <tr><td><strong>万卡快照损耗 (16K 卡)</strong></td><td>同步 PFS (<code>C_ckpt = 5.0 min</code>)</td><td>异步 ByteCheckpoint / Gemini (<code>12 s</code>)</td><td class="num">浪费 <code>23.21%</code> → <strong><code>4.64%</code> (<code>5.0×</code>)</strong></td><td>Gemini 邻节点内存 RDMA 恢复快于 PFS <strong><code>&gt; 13×</code></strong></td></tr>',
+    '      <tr><td><strong>万卡掉队者概率</strong></td><td><code>N = 1,024</code> 卡 (<code>p = 10⁻⁴</code>)</td><td><code>N = 16,384</code> 卡 (<code>p = 10⁻⁴</code>)</td><td class="num"><code>9.73%</code> → <strong><code>80.57%</code></strong></td><td>需配合 TorchFT 副本解耦与 ByteRobust 秒级剔除</td></tr>',
     '    </tbody>',
     '  </table>',
     '</div>',
 
-    '<h2 id="b3-code">五、核心机制代码骨架：5 步 Newton-Schulz Muon 与 QK-Clip（τ=100）</h2>',
-    '<p>以下 30 行精炼代码完整表达了 <strong>Muon 5 步正交化</strong> 与 <strong>Kimi K2 MuonClip（<code>τ = 100</code>）</strong> 的执行不变式——注意 <code>apply_qk_clip</code> 仅在某注意力头的最大 Logit 越界时按头缩放权重，稳定后零干预：</p>',
+    '<h2 id="b3-code">五、生产级 PyTorch 代码三联：MuonClip、NVFP4 RHT+SR 与 DCP 异步熔断循环</h2>',
+    '<p>下面三个可直接通过 Python AST 校验的生产级实现模块，精准还原了本章最核心的三项工程机制：<strong>① 完整 <code>MuonClip2DOptimizer</code></strong>（5 步 BF16 五次 Newton-Schulz + Moonlight <code>0.2·√max(A,B)</code> RMS 对齐 + Kimi K2 MLA 非对称 <code>QK-Clip τ=100</code>）；<strong>② NVFP4 两级微缩放（16 元素块缩放 + 张量 FP32）、Walsh-Hadamard 随机旋转（RHT）与无偏随机舍入（Stochastic Rounding）数值验证</strong>；<strong>③ PyTorch DCP 异步非阻塞快照 + 梯度范数/Loss EMA 毒丸微批熔断守卫</strong>。</p>',
 
-    '<pre class="code-block"><code data-lang="python">import torch\n' +
+    '<div class="code-tabs" data-code-tabs>',
+    '  <div class="code-tablist" role="tablist" aria-label="B3 数值、优化器与容错训练循环生产 PyTorch 实现切换">',
+    '    <button type="button" role="tab" aria-selected="true">Muon + QK-Clip (python)</button>',
+    '    <button type="button" role="tab" aria-selected="false">NVFP4 RHT + SR (python)</button>',
+    '    <button type="button" role="tab" aria-selected="false">DCP 异步 + 尖峰熔断 (python)</button>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel">',
+    '    <pre class="code-block" data-title="muon_qkclip.py"><code data-lang="python">import math\n' +
+    'import torch\n' +
     '\n' +
-    '@torch.no_grad()\n' +
-    'def newton_schulz_5(G, steps=5, eps=1e-7):\n' +
-    '    # 5 步奇次多项式正交化：全程 BF16 Tensor Core 执行\n' +
+    'def newton_schulz_quintic_5(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -&gt; torch.Tensor:\n' +
+    '    """Muon 5 步五次 Newton-Schulz 正交化：把 2D 动量条件数从 ~57x 压至 ~1.8x。"""\n' +
+    '    assert G.ndim == 2\n' +
     '    a, b, c = 3.4445, -4.7750, 2.0315\n' +
-    '    X = G.bfloat16()\n' +
+    '    X = G.to(torch.bfloat16)\n' +
     '    transposed = X.size(0) &gt; X.size(1)\n' +
-    '    if transposed: X = X.T\n' +
+    '    if transposed:\n' +
+    '        X = X.T\n' +
     '    X = X / (X.norm() + eps)\n' +
     '    for _ in range(steps):\n' +
     '        A = X @ X.T\n' +
-    '        X = a * X + (b * A + c * (A @ A)) @ X\n' +
+    '        B = b * A + c * (A @ A)\n' +
+    '        X = a * X + B @ X\n' +
     '    return X.T if transposed else X\n' +
     '\n' +
-    '@torch.no_grad()\n' +
-    'def muonclip_step(W, grad, M, lr, wd, beta=0.95):\n' +
-    '    # 仅对 2D 隐藏线性层使用 Muon；1D Norm/Embedding 走 AdamW\n' +
-    '    M.mul_(beta).add_(grad)\n' +
-    '    U = newton_schulz_5(M)\n' +
-    '    rms_scale = 0.2 * (max(W.shape) ** 0.5)   # 对齐 AdamW 更新 RMS\n' +
-    '    W.mul_(1.0 - lr * wd).add_(U.to(W.dtype), alpha=-lr * rms_scale)\n' +
+    'class MuonClip2DOptimizer(torch.optim.Optimizer):\n' +
+    '    """Moonlight RMS 对齐 Muon (12Ψ) + Kimi K2 MLA 非对称 QK-Clip (tau=100)。"""\n' +
+    '\n' +
+    '    def __init__(self, params, lr=3e-4, momentum=0.95, weight_decay=0.1, ns_steps=5):\n' +
+    '        super().__init__(params, dict(lr=lr, momentum=momentum, wd=weight_decay, ns_steps=ns_steps))\n' +
+    '\n' +
+    '    @torch.no_grad()\n' +
+    '    def step(self, closure=None):\n' +
+    '        for group in self.param_groups:\n' +
+    '            lr, mu, wd, ns = group["lr"], group["momentum"], group["wd"], group["ns_steps"]\n' +
+    '            for p in group["params"]:\n' +
+    '                if p.grad is None:\n' +
+    '                    continue\n' +
+    '                state = self.state[p]\n' +
+    '                buf = state.setdefault("momentum_buffer", torch.zeros_like(p, dtype=torch.float32))\n' +
+    '                buf.mul_(mu).add_(p.grad.float())                # 仅单份 FP32 动量 (12Ψ)\n' +
+    '                ortho = newton_schulz_quintic_5(buf, steps=ns)\n' +
+    '                # Moonlight RMS 缩放对齐 AdamW (~0.2)，直接兼容既有 LR / WD\n' +
+    '                rms_scale = 0.2 * math.sqrt(max(p.size(0), p.size(1)))\n' +
+    '                p.mul_(1.0 - lr * wd)\n' +
+    '                p.add_(ortho.to(p.dtype), alpha=-lr * rms_scale)\n' +
     '\n' +
     '@torch.no_grad()\n' +
-    'def apply_qk_clip(W_q, W_k, max_logits_per_head, tau=100.0):\n' +
-    '    # Kimi K2 QK-Clip：仅对 S_max^h &gt; 100 的注意力头事后等比回缩\n' +
-    '    for h, s_max in enumerate(max_logits_per_head):\n' +
-    '        if s_max &gt; tau:\n' +
-    '            scale = (tau / s_max) ** 0.5\n' +
-    '            W_q[h].mul_(scale); W_k[h].mul_(scale)</code></pre>',
+    'def apply_mla_qk_clip(w_uq, w_uk, w_qr, head_max_logits, tau: float = 100.0):\n' +
+    '    """Kimi K2 QK-Clip：对独立 W_uq/W_uk 乘 sqrt(eta)，对私有 W_qr 乘 eta，共享 W_kr 保持 1.0！\n' +
+    '    w_uq, w_uk: [H, d_hc, d_in]; w_qr: [H, d_hr, d_cq]; head_max_logits: [H].\n' +
+    '    """\n' +
+    '    eta = (tau / head_max_logits.clamp(min=tau)).clamp(max=1.0)  # [H]，未超限头严格为 1.0\n' +
+    '    if bool((eta &lt; 1.0).any()):\n' +
+    '        sqrt_eta = torch.sqrt(eta).view(-1, 1, 1)\n' +
+    '        full_eta = eta.view(-1, 1, 1)\n' +
+    '        w_uq.mul_(sqrt_eta)                                      # S_max=400 -&gt; x0.50\n' +
+    '        w_uk.mul_(sqrt_eta)                                      # S_max=400 -&gt; x0.50\n' +
+    '        w_qr.mul_(full_eta)                                      # S_max=400 -&gt; x0.25 (护共享 W_kr)</code></pre>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel" hidden>',
+    '    <pre class="code-block" data-title="nvfp4_rht_sr.py"><code data-lang="python">import math\n' +
+    'import torch\n' +
+    '\n' +
+    'E2M1_GRID = torch.tensor([-6.0, -4.0, -3.0, -2.0, -1.5, -1.0, -0.5,\n' +
+    '                          0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0])\n' +
+    '\n' +
+    'def apply_random_hadamard(x: torch.Tensor, signs: torch.Tensor) -&gt; torch.Tensor:\n' +
+    '    """对最后一维施加正交随机 Hadamard 变换 D_s H_d，平滑 Wgrad 极端通道离群尖峰。"""\n' +
+    '    d = x.size(-1)\n' +
+    '    assert (d &amp; (d - 1)) == 0, "Hadamard 块维必须是 2 的幂次"\n' +
+    '    y = x * signs\n' +
+    '    h = 1\n' +
+    '    while h &lt; d:\n' +
+    '        y = y.view(*x.shape[:-1], -1, 2, h)\n' +
+    '        a, b = y[..., 0, :], y[..., 1, :]\n' +
+    '        y = torch.stack((a + b, a - b), dim=-2).reshape_as(x)\n' +
+    '        h *= 2\n' +
+    '    return y / math.sqrt(d)\n' +
+    '\n' +
+    'def stochastic_round_to_grid(x: torch.Tensor, grid: torch.Tensor) -&gt; torch.Tensor:\n' +
+    '    """无偏随机舍入：E[SR(x)] = x, Var(SR(x)) &lt;= Delta^2 / 4，消除离散网格死区。"""\n' +
+    '    g = grid.to(device=x.device, dtype=x.dtype)\n' +
+    '    xc = x.clamp(min=float(g[0]), max=float(g[-1]))\n' +
+    '    hi_idx = torch.searchsorted(g, xc).clamp(min=1, max=g.numel() - 1)\n' +
+    '    lo_idx = hi_idx - 1\n' +
+    '    q_lo, q_hi = g[lo_idx], g[hi_idx]\n' +
+    '    prob_hi = (xc - q_lo) / (q_hi - q_lo).clamp(min=1e-12)\n' +
+    '    choose_hi = torch.rand_like(prob_hi) &lt; prob_hi\n' +
+    '    return torch.where(choose_hi, q_hi, q_lo)\n' +
+    '\n' +
+    'def nvfp4_two_level_quantize(x: torch.Tensor, block_size: int = 16, use_sr: bool = True):\n' +
+    '    """Blackwell NVFP4 两级微缩放（每 16 元素 E4M3 局部缩放 + 张量 FP32 全局缩放）。"""\n' +
+    '    orig_shape = x.shape\n' +
+    '    blocks = x.float().reshape(-1, block_size)\n' +
+    '    tensor_amax = blocks.abs().max().clamp(min=1e-12)\n' +
+    '    global_scale = tensor_amax / (6.0 * 448.0)                   # FP32 张量级缩放\n' +
+    '    blk_amax = blocks.abs().amax(dim=-1, keepdim=True).clamp(min=1e-12)\n' +
+    '    # 局部缩放因子对齐 FP8 E4M3 动态范围，等效总开销 4.50 bits/elem (0.5625 B)\n' +
+    '    local_scale = (blk_amax / (6.0 * global_scale)).clamp(max=448.0)\n' +
+    '    eff_scale = local_scale * global_scale\n' +
+    '    scaled = blocks / eff_scale\n' +
+    '    if use_sr:\n' +
+    '        q = stochastic_round_to_grid(scaled, E2M1_GRID)\n' +
+    '    else:\n' +
+    '        idx = (scaled.unsqueeze(-1) - E2M1_GRID.to(scaled.device)).abs().argmin(dim=-1)\n' +
+    '        q = E2M1_GRID.to(scaled.device)[idx]\n' +
+    '    return (q * eff_scale).reshape(orig_shape), local_scale, global_scale</code></pre>',
+    '  </div>',
+    '  <div class="code-tab-panel" role="tabpanel" hidden>',
+    '    <pre class="code-block" data-title="dcp_async_spike_guard.py"><code data-lang="python">from concurrent.futures import Future\n' +
+    'import torch\n' +
+    'import torch.distributed.checkpoint as dcp\n' +
+    'from torch.distributed.checkpoint.state_dict import get_state_dict\n' +
+    '\n' +
+    'class SpikeGuardAndAsyncCheckpointer:\n' +
+    '    """Loss / Grad-Norm EMA 毒丸熔断器 + PyTorch DCP 异步非阻塞快照调度。"""\n' +
+    '\n' +
+    '    def __init__(self, ckpt_dir: str, spike_ratio: float = 6.0, ema_decay: float = 0.98):\n' +
+    '        self.ckpt_dir = ckpt_dir\n' +
+    '        self.spike_ratio = spike_ratio\n' +
+    '        self.ema_decay = ema_decay\n' +
+    '        self.grad_ema = None\n' +
+    '        self.pending_future: Future | None = None\n' +
+    '        self.poison_steps: list[int] = []\n' +
+    '\n' +
+    '    def should_skip_poison_step(self, step: int, loss_val: float, grad_norm: float) -&gt; bool:\n' +
+    '        """拦截 NaN/Inf 或超过滑动均值 6x 的极端毒丸微批，阻止损坏权重与 v_t。"""\n' +
+    '        if not (torch.isfinite(torch.tensor(loss_val)) and torch.isfinite(torch.tensor(grad_norm))):\n' +
+    '            self.poison_steps.append(step)\n' +
+    '            return True\n' +
+    '        if self.grad_ema is None:\n' +
+    '            self.grad_ema = grad_norm\n' +
+    '            return False\n' +
+    '        if grad_norm &gt; self.spike_ratio * self.grad_ema:\n' +
+    '            self.poison_steps.append(step)\n' +
+    '            return True\n' +
+    '        self.grad_ema = self.ema_decay * self.grad_ema + (1.0 - self.ema_decay) * grad_norm\n' +
+    '        return False\n' +
+    '\n' +
+    '    def maybe_async_checkpoint(self, step: int, interval: int, model, optimizer):\n' +
+    '        """按 Young-Daly 周期触发 DCP 异步快照（并行无关元数据 + 背压保护防 Host OOM）。"""\n' +
+    '        if step % interval != 0:\n' +
+    '            return\n' +
+    '        # 背压门控：若上一笔后台落盘尚未写完，强制等待以防 Host 锁页内存爆仓\n' +
+    '        if self.pending_future is not None:\n' +
+    '            self.pending_future.result()\n' +
+    '        model_sd, optim_sd = get_state_dict(model, optimizer)\n' +
+    '        state = {"step": step, "model": model_sd, "optimizer": optim_sd}\n' +
+    '        # GPU -&gt; Host 锁页内存仅暂停数秒，随后立刻恢复训练由后台线程刷盘\n' +
+    '        self.pending_future = dcp.async_save(state, checkpoint_id=f"{self.ckpt_dir}/step_{step}")\n' +
+    '\n' +
+    'def compute_output_z_loss(logits: torch.Tensor, coeff: float = 1e-4) -&gt; torch.Tensor:\n' +
+    '    """PaLM 风格输出 z-loss：精确梯度 2 * c_z * (log Z) * p_i 抑制配分函数漂移。"""\n' +
+    '    log_z = torch.logsumexp(logits.float(), dim=-1)\n' +
+    '    return coeff * (log_z * log_z).mean()</code></pre>',
+    '  </div>',
+    '</div>',
 
-    '<h2 id="b3-evolution">六、演进脉络与工程权衡：稳定机制横向对比</h2>',
-    '<p>面对万亿参数训练中的数值失稳，架构级护栏（<code>QK-Norm</code>）、损失级正则（<code>z-loss</code>）与优化器级护栏（<code>MuonClip QK-Clip</code>）各司其职：</p>',
+    '<p><strong>三联代码在单步万卡训练循环中的精确串联顺序</strong>：要把低精度数值、MuonClip 优化器与弹性容错无缝咬合，单步主循环必须严守以下六拍确定性执行节拍——① <strong>前反向低精度计算</strong>：线性层走 DeepSeek-V3 FP8（<code>1×128 / 128×128 + N_C=128</code> FP32 提升）或 Blackwell NVFP4（2D 权块 + Wgrad RHT + SR），同时在注意力核片上顺手采集各头 <code>head_max_logits</code> 并累加 <code>compute_output_z_loss(logits, 1e-4)</code>；② <strong>FP32 梯度归约与范数核算</strong>：跨 DP 组以 FP32 精度完成 <code>ReduceScatter</code> 并计算全局 <code>grad_norm</code>；③ <strong>毒丸微批熔断</strong>：调用 <code>should_skip_poison_step</code>，一旦检出 <code>NaN/Inf</code> 或梯度突跳超过 <code>6× EMA</code> 立即清零梯度跳过更新并留档样本偏移；④ <strong>混合优化器更新</strong>：对拆分后的 2D 线性权重执行 <code>MuonClip2DOptimizer.step()</code>（5 步 NS + Moonlight <code>0.2·√max(A,B)</code>），对 Embedding / LM Head / 1D RMSNorm 执行 <code>AdamW (β₂=0.95)</code>；⑤ <strong>事后 QK-Clip 护栏</strong>：跨卡归约 <code>31 KB</code> 的 <code>head_max_logits</code> 后立即执行 <code>apply_mla_qk_clip(tau=100.0)</code>（对称缩 <code>W^{UQ}/W^{UK}</code>、单边缩 <code>W^{QR}</code>、保护共享 <code>W^{KR}</code>）；⑥ <strong>异步非阻塞快照</strong>：按 Young-Daly 周期调用 <code>maybe_async_checkpoint</code>，在背压门控保护下以 <code>~12 s</code> 极短停顿完成内存拷贝，把万卡有效训练时间稳稳锁在 <code>&gt; 95%</code>。</p>',
+
+    '<h2 id="b3-evolution">六、稳定性机制选型矩阵、值班排障 Runbook 与高频陷阱</h2>',
+    '<p>把低精度、优化器与稳定性防护组件按“算力代价、显存代价、可根治的问题”对齐成工程决策表，避免把不同层次的机制互相误用：</p>',
 
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
     '    <thead>',
     '      <tr>',
-    '        <th scope="col">稳定 / 优化机制</th>',
-    '        <th scope="col">治理目标</th>',
-    '        <th scope="col">额外推理开销</th>',
-    '        <th scope="col">是否改动模型架构</th>',
-    '        <th scope="col">对 MLA / MoE 适配要点</th>',
+    '        <th scope="col">稳定与提效原语</th>',
+    '        <th scope="col">主要治理靶点</th>',
+    '        <th scope="col">算力 / 显存开销</th>',
+    '        <th scope="col">适用架构与规模</th>',
+    '        <th scope="col">关键工程注意事项</th>',
     '      </tr>',
     '    </thead>',
     '    <tbody>',
-    '      <tr>',
-    '        <td><strong>z-loss</strong></td>',
-    '        <td>LM Head Softmax 配分函数漂移</td>',
-    '        <td>零（仅训练损失项）</td>',
-    '        <td>否</td>',
-    '        <td>通用必配，<code>λ_z ≈ 10⁻⁴</code></td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>QK-Norm</strong></td>',
-    '        <td>Attention Logit 发散与熵坍缩</td>',
-    '        <td>极小（每步 Q/K RMSNorm）</td>',
-    '        <td>是（新增 Norm 参数）</td>',
-    '        <td>对 MLA 需区分 NoPE 与解耦 RoPE 分量</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>MuonClip (QK-Clip)</strong></td>',
-    '        <td>Muon 万亿规模 <code>S_max &gt; 1000</code> 爆炸</td>',
-    '        <td><strong>零</strong>（纯权重事后缩放）</td>',
-    '        <td><strong>否</strong>（兼容已有架构）</td>',
-    '        <td>MLA 共享 RoPE Key 时将 <code>η</code> 全施加于 <code>W_q^R</code></td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>DeepSeek FP8 分块</strong></td>',
-    '        <td>激活离群截断 + Hopper 14-bit 累加误差</td>',
-    '        <td>零（FP8 推理天然友好）</td>',
-    '        <td>否（仅 GEMM 内核）</td>',
-    '        <td>MoE Gate / Attention / Emb 必须留 BF16</td>',
-    '      </tr>',
+    '      <tr><td><strong>DS-V3 FP8 (<code>1×128</code>)</strong></td><td>离群激活 + WGMMA 14-bit 截断</td><td><code>2×</code> BF16 算力 · <code>+3.1%</code> 缩放元数据</td><td>Hopper 100B–1T 预训练</td><td>必须每 <code>N_C=128</code> 元素提至 FP32 累加器</td></tr>',
+    '      <tr><td><strong>NVFP4 (2D+RHT+SR)</strong></td><td>4-bit <code>E2M1</code> 离群与舍入死区</td><td><code>4×</code> BF16 算力 · <code>0.5625 B/元</code></td><td>Blackwell 前沿预训练</td><td>末 15% 层与敏感算子保留 BF16/FP8</td></tr>',
+    '      <tr><td><strong>Muon + QK-Clip</strong></td><td>低效一阶收敛 + 万亿 Logit 爆炸</td><td><code>~2×</code> 效率 · <code>12Ψ</code> (-25% 显存)</td><td>16B–1T+ 稠密与 MoE</td><td>MLA 共享 <code>W^{KR}</code> 严禁缩放；1D 留 AdamW</td></tr>',
+    '      <tr><td><strong>Output/Router z-loss</strong></td><td>Softmax <code>log Z</code> 缓慢漂移溢出</td><td><code>&lt; 0.2%</code> 算力 · 零显存</td><td>全规模自回归与 MoE</td><td><code>c_z = 10⁻⁴</code>，与 QK-Clip 互补不互斥</td></tr>',
+    '      <tr><td><strong>ByteCheckpoint + Gemini</strong></td><td>万卡 <code>186 min</code> MTBF 停摆浪费</td><td>浪费从 <code>23.2%</code> 降至 <code>4.6%</code></td><td>1,024–16,384+ 卡集群</td><td>务必加背压门控防异步队列打爆 Host RAM</td></tr>',
     '    </tbody>',
     '  </table>',
+    '</div>',
+
+    '<h3 id="b3-runbook">1. 低精度与训练稳定性线上排障 Runbook</h3>',
+    '<div class="runbook-box">',
+    '  <p class="runbook-title">ON-CALL RUNBOOK · 训练 Loss Spike、低精度偏移与容错异常值班矩阵</p>',
+    '  <div class="data-table-wrap">',
+    '    <table class="data-table runbook-table">',
+    '      <thead>',
+    '        <tr><th scope="col">线上异常指纹</th><th scope="col">首步诊断指标与命令</th><th scope="col">根因定位与止血方案</th></tr>',
+    '      </thead>',
+    '      <tbody>',
+    '        <tr><td><strong>Attention Logit 飙破 &gt; 500</strong></td><td>监控逐层逐头 <code>max_attn_logit</code> 与 Q/K 权重谱范数</td><td>Muon/大 LR 诱发 Q/K 奇异值共振；立即开启 Kimi K2 <code>QK-Clip (τ=100)</code>（MLA 注意仅缩 <code>W^{QR}</code> 勿动共享 <code>W^{KR}</code>）或 QK-Norm</td></tr>',
+    '        <tr><td><strong>FP8 跑 10B tokens 后偏离 BF16 &gt; 0.5%</strong></td><td>核查 FP8 累加周期 <code>N_C</code>、缩放模式与敏感层白名单</td><td>Hopper WGMMA 14-bit 截断或误把 Gate/LM Head/Attention 压进 FP8；切换在线 <code>1×128 / 128×128</code> + <code>N_C=128</code> FP32 提升并恢复白名单</td></tr>',
+    '        <tr><td><strong>单步突发 Loss Spike 疑似毒丸或 SDC</strong></td><td>用 <code>CUBLAS_WORKSPACE_CONFIG=:4096:8</code> 在健康备机异地重放该微批</td><td>异地可复现 → 二分揪出毒丸样本拉黑并查 <code>β₂=0.95</code>；异地不复现 → 跑黄金 GEMM 探针隔离 SDC 坏卡并回滚快照</td></tr>',
+    '        <tr><td><strong>异步 Checkpoint 跑数小时后 Host OOM</strong></td><td>监控主机锁页内存使用率与 PFS 后台刷盘耗时 vs 快照间隔</td><td>后台落盘速度慢于 Young-Daly 触发频率导致多份 <code>pending_future</code> 堆积；立即给 <code>async_save</code> 加前序 <code>future.result()</code> 背压门控</td></tr>',
+    '        <tr><td><strong>退火末期纯 BF16 训练 Loss 停滞</strong></td><td>统计各层 <code>‖Δw‖ / ULP_BF16(w)</code> 分布与零更新参数占比</td><td>低学习率下梯度更新跌入 BF16 <code>3.91×10⁻³</code> RTNE 死区；恢复 FP32 主权重或开启无偏随机舍入（Stochastic Rounding）</td></tr>',
+    '      </tbody>',
+    '    </table>',
+    '  </div>',
     '</div>',
 
     '<h2 id="b3-pitfalls">七、谬误与陷阱（Fallacies &amp; Pitfalls）</h2>',
     '<div class="pitfall-box">',
-    '  <p class="callout-title">低精度预训练与优化器切换中最容易踩中的 4 个陷阱</p>',
+    '  <p class="callout-title">低精度数值、Muon 优化器与万卡稳定性中最易踩中的 5 个陷阱</p>',
     '  <ul>',
-    '    <li><strong>谬误 1：“Hopper FP8 训练不准，只是因为 E4M3 动态范围太小（max=448），换用更细的分块缩放就全解决了。”</strong><br>真相与实测：只做 <code>1×128 / 128×128</code> 细粒度缩放仍会出现可观测的损失偏移，因为 <strong>Hopper WGMMA 指令内部 FP8 累加尾数只有约 14-bit</strong>！必须每 <code>N_C = 128</code> 个内维元素将部分和回升至 FP32 CUDA Core 累加，才能把相对误差压进 <code>&lt; 0.25%</code>。</li>',
-    '    <li><strong>谬误 2：“既然 Muon 效率是 AdamW 的 2×，就把模型全部参数统统交给 <code>torch.optim.Muon</code>。”</strong><br>真相与实测：Newton-Schulz 正交化只对具备行列谱结构的 <strong>2D 隐藏线性矩阵</strong> 有效。若把 1D RMSNorm、Bias，甚至词表 Embedding 和 LM Head（每行/每列对应离散稀疏 Token，频次高度不均）强行正交化，会直接破坏词频统计结构导致困惑度恶化——生产中必须采用 <strong>2D 隐藏层 Muon + 1D/Embedding AdamW</strong> 的混合参数组。</li>',
-    '    <li><strong>谬误 3：“Blackwell GB300 宣传 15 PFLOPS 稠密（稀疏 20 PFLOPS，整柜 1,080 / 1,440 PFLOPS）FP4，所以现在就能直接零风险跑纯 NVFP4 万亿预训练。”</strong><br>真相与实测：这里叠了两个坑——第一，任何性能核算必须用 Dense 稠密值（<code>15 PFLOPS</code> / 整柜 <code>1,080 PFLOPS</code>）绝不能混用 2:4 稀疏值（<code>20 PFLOPS</code> / 整柜 <code>1,440 PFLOPS</code>，仅 Dense 的 <code>1.33×</code>）；第二，<strong>NVFP4 目前是生产成熟的推理格式</strong>，而端到端 NVFP4 预训练（尤其是反传梯度与 Wgrad）仍处于 2025–2026 研究前沿，大规模生产预训练当前主力仍是 DeepSeek-FP8 与 Blackwell 硬件原生 <strong>OCP MXFP8</strong>。</li>',
-    '    <li><strong>谬误 4：“单张 GPU 只有 0.5% 的步骤偶尔卡顿一下，放到 2,048 卡集群里忽略不计。”</strong><br>真相与实测：同步训练遵循最慢者木桶定律：<code>(1 - 0.005)^2048 ≈ 0.000035</code>，意味着 <strong><code>99.997%</code> 的训练步都会撞上掉队者</strong>！忽视长尾硬件健康检测与异步 Checkpoint，集群账单会白白蒸发三分之一。</li>',
+    '    <li><strong>谬误 1：“Hopper FP8 WGMMA 指令输出是 FP32，所以只要做好逐张量缩放就能和 BF16 一样准。”</strong><br>精确反驳：Hopper <code>WGMMA</code> 只是输出寄存器格式为 FP32，内部硬件累加器的有效尾数精度仅有约 <strong><code>14-bit</code></strong>（比真 FP32 粗糙 <strong><code>1,024×</code></strong>）。不采用 DeepSeek-V3 每 <strong><code>N_C = 128</code></strong> 元素提升到 CUDA Core FP32 寄存器累加与 <code>1×128 / 128×128</code> 在线细粒度分块，大模型跑过百亿 Token 必然出现不可接受的损失偏移。</li>',
+    '    <li><strong>谬误 2：“NVFP4 就是把 OCP MXFP4 换个商业名字，两者精度和位宽没区别。”</strong><br>精确反驳：OCP MXFP4 是每 <strong><code>32</code></strong> 元素配 1 个 2 次幂 <code>E8M0</code> 缩放（<code>4.25 b = 0.53125 B</code>），动态浪费严重且易受离群尖峰击穿；<strong>NVFP4</strong> 是每 <strong><code>16</code></strong> 元素配 1 个带尾数 <code>E4M3</code> + 张量级 FP32 两级缩放（<code>4.50 b = 0.56250 B</code>），且必须叠加 <code>16×16</code> 2D 权重块转置守恒、Wgrad RHT 与随机舍入，四者缺一都会在万亿 Token 尺度崩盘。</li>',
+    '    <li><strong>谬误 3：“Muon 可以直接替换模型里全部参数的 AdamW，而且直接沿用原始输出不用缩放。”</strong><br>精确反驳：两条全是雷区！① Embedding、LM Head 与 1D RMSNorm 不是 2D 线性变换矩阵，强跑牛顿-舒尔茨会直接毁掉收敛，必须保留 AdamW；② 原始正交矩阵 <code>O_t</code> 的 RMS 等于 <code>1/√max(A, B)</code> 随形状剧烈抖动，漏乘 Moonlight <strong><code>0.2 · √max(A, B)</code></strong> 对齐因子会让不同宽度层有效学习率差出数倍。</li>',
+    '    <li><strong>谬误 4：“在 MLA 模型上启用 QK-Clip 时，把 <code>W^{QR}</code> 和 <code>W^{KR}</code> 对称各乘 <code>√(τ/S_max)</code> 最公平。”</strong><br>精确反驳：MLA 的 <code>W^{KR}</code> 是全 128 个注意力头<strong>共享</strong>的！为了压制 1 个超限头（如 <code>S_max = 400</code>）而把共享 <code>W^{KR}</code> 缩小 <code>0.5×</code>，会同时把其余 127 个健康头的 RoPE 位置得分全部腰斩！正确做法是保持 <code>W^{KR} × 1.0</code> 不变，把全部 <code>τ / S_max = 0.25</code> 收缩施加在失控头私有的 <code>W_h^{QR}</code> 上。</li>',
+    '    <li><strong>谬误 5：“万卡集群挂卡时最稳妥的做法是每 10 分钟停下来做一次全同步 PFS Checkpoint。”</strong><br>精确反驳：代入 Young-Daly 方程与 Meta 16K H100 真实 <code>MTBF = 185.58 min</code>：单次同步 PFS 快照耗时 <code>5 min</code> 意味着即便按理论最优周期（<code>43.08 min</code>）打快照仍白烧 <strong><code>23.21%</code></strong> 集群算力，强行缩到 10 分钟更会把一半算力全浪费在写盘上！唯有切到异步内存快照（<code>C_ckpt ≈ 12 s</code>，浪费骤降至 <strong><code>4.64%</code></strong>）+ Gemini RDMA 热恢复，才能把万卡有效训练时间推过 <code>95%</code>。</li>',
     '  </ul>',
     '</div>',
 
     '<h2 id="b3-wrapup">八、本章速查、小结、思考题与参考文献</h2>',
     '<div class="cheatsheet-box">',
-    '  <h3 id="b3-cheatsheet">1. 本章核心参数与稳定性速查表</h3>',
+    '  <h3 id="b3-cheatsheet">1. 低精度、优化器与大规模训练稳定性速查表</h3>',
     '  <div class="data-table-wrap">',
     '    <table class="cheatsheet-table">',
     '      <thead>',
-    '        <tr><th scope="col">技术项</th><th scope="col">关键数字 / 阈值</th><th scope="col">工程铁律</th></tr>',
+    '        <tr><th scope="col">核心专题</th><th scope="col">关键公式 / 参数配方</th><th scope="col">黄金数值与工程红线</th></tr>',
     '      </thead>',
     '      <tbody>',
-    '        <tr><td><strong>DeepSeek-V3 FP8</strong></td><td>E4M3 (<code>max=448</code>)；激活 <code>1×128</code> / 权重 <code>128×128</code></td><td>每 <code>N_C=128</code> 回升 FP32 CUDA Core，误差 <code>&lt;0.25%</code></td></tr>',
-    '        <tr><td><strong>OCP MXFP8 / NVFP4</strong></td><td>MXFP8 <code>block-32 E8M0</code>；NVFP4 <code>block-16 E4M3+FP32</code></td><td>MXFP8 训练已落地（1.5×）；NVFP4 推理成熟、训练前沿</td></tr>',
-    '        <tr><td><strong>Muon 优化器</strong></td><td>5 步 NS 系数 <code>(3.4445, -4.7750, 2.0315)</code></td><td>仅用于 2D 隐藏权重，显存 <code>16Ψ→12Ψ</code>，~2× 效率</td></tr>',
-    '        <tr><td><strong>Kimi K2 MuonClip</strong></td><td><code>QK-Clip</code> 阈值 <code>τ = 100</code>，事后按头缩放 <code>η = τ/S_max^h</code></td><td>1.04T MoE 15.5T tokens 零 Loss Spike，零推理开销</td></tr>',
-    '        <tr><td><strong>Straggler 阶次规律</strong></td><td><code>P_clean = (1 - p)^W</code>；<code>p=1%, W=2048 ⇒ 1.15×10⁻⁹</code></td><td>同步写盘改 CPU Pinned 异步刷盘 + 弹性隔离（TorchFT）</td></tr>',
+    '        <tr><td><strong>BF16 舍入死区</strong></td><td><code>ULP(1.0)=2⁻⁷</code> · <code>|Δw|≤ULP/2</code></td><td><code>η=10⁻⁴</code> 下 <code>|g|≤39.0625</code> RTNE 归零；需 FP32 主权或 SR</td></tr>',
+    '        <tr><td><strong>DeepSeek-V3 FP8</strong></td><td>全链路 <code>E4M3</code> · <code>1×128</code> 活 / <code>128×128</code> 权</td><td>每 <code>N_C=128</code> 提至 FP32 绕开 14-bit WGMMA；误差 <code>&lt; 0.25%</code></td></tr>',
+    '        <tr><td><strong>Blackwell FP4/8</strong></td><td>MXFP8 <code>8.25 b</code> · NVFP4 <code>4.50 b (0.5625 B)</code></td><td>NVFP4 四支柱：<code>16×16</code> 2D 权 + Wgrad RHT + SR (<code>Var≤Δ²/4</code>) + 末层保精度</td></tr>',
+    '        <tr><td><strong>Muon + QK-Clip</strong></td><td>5 步 NS (<code>3.4445, -4.7750, 2.0315</code>) · <code>0.2√max(A,B)</code></td><td><code>κ: 56.9×→1.76×</code>；<code>12Ψ</code>；<code>S_max=400</code> 时 MLA <code>W^{QR}×0.25, W^{KR}×1.0</code></td></tr>',
+    '        <tr><td><strong>Loss Spike 护栏</strong></td><td><code>β₂=0.95</code> (20 步) · z-loss <code>10⁻⁴(log Z)²</code></td><td><code>∂L_z/∂z_i = 2 c_z (log Z) p_i</code>；确定性异地重放剥离毒丸 vs SDC</td></tr>',
+    '        <tr><td><strong>万卡容错栈</strong></td><td><code>T_opt=√(2·C·MTBF)</code> · <code>1-(1-p)^N</code></td><td>同步 <code>23.2%</code> → 异步 <code>4.6%</code>；Gemini RDMA <code>&gt;13×</code>；16K 卡掉队 <code>80.6%</code></td></tr>',
     '      </tbody>',
     '    </table>',
     '  </div>',
@@ -1357,523 +2510,45 @@
     '<div class="chapter-summary">',
     '  <h3 id="b3-summary">2. 本章小结</h3>',
     '  <ul>',
-    '    <li>DeepSeek-V3 用全链路 E4M3 <code>1×128 / 128×128</code> 细粒度在线缩放与每 <code>N_C=128</code> 元素 FP32 累加提升，攻克了离群值与 Hopper WGMMA 14-bit 硬件精度缺陷；Blackwell 则通过硬件原生 MXFP8 与两级微缩放 NVFP4 继续推进低精度边界。</li>',
-    '    <li>Muon 通过 5 步 Newton-Schulz 正交化重塑了 2D 权重更新的谱几何，带来 ~2× 训练效率并砍掉 25% 静态显存；Kimi K2 的 MuonClip（<code>QK-Clip τ = 100</code>）用零架构税的事后按头缩放彻底扫清了万亿规模 Logit 爆炸障碍。</li>',
-    '    <li>在数千卡同步集群上，数值稳态（<code>z-loss</code> / <code>QK-Norm</code> / <code>QK-Clip</code>）、数据毒丸重放分诊、SDC 巡检、异步 Checkpoint 与 Straggler 长尾治理缺一不可。</li>',
-    '    <li>当基础模型完成十万亿 Token 预训练后，如何把静态知识转化为多步推理与工具使用能力？下一章 <a href="#b4">B4 后训练对齐、推理 RLVR 与异步 RL 基础设施</a> 将展开完整演进链条。</li>',
+    '    <li>低精度预训练不是简单切换张量类型，而是与硬件累加器精度和舍入数学的深度博弈：Hopper 靠 DeepSeek-V3 <code>1×128 / 128×128</code> + <code>N_C=128</code> FP32 提升实现 <code>&lt; 0.25%</code> 无损 FP8；Blackwell 靠硬件原生 MXFP8 与 NVFP4（2D 块 + RHT + 无偏随机舍入）把训练推进 4-bit 前沿。</li>',
+    '    <li>下一代优化器正从标量对角预处理（AdamW <code>16Ψ</code>）演进至二阶特征基（SOAP）与谱正交动量（Muon <code>12Ψ</code>）：5 步 quintic NS + Moonlight RMS 对齐 + Kimi K2 <code>QK-Clip (τ=100)</code> MLA 非对称保护，已在万亿参数 15.5T tokens 上跑通零 Loss Spike。</li>',
+    '    <li>面对万卡集群 <code>186 min</code> 级 MTBF 与 <code>80.57%</code> 步级掉队概率，必须用四类 Loss Spike 确定性取证叠加 ByteCheckpoint/DCP、Gemini RDMA 内存热恢复、ByteRobust 与 TorchFT 构建端到端弹性防线。</li>',
+    '    <li>至此，Track B Part 1（架构 <code>B1</code> → 5D 并行 <code>B2</code> → 数值/优化/容错 <code>B3</code>）的预训练底座全部打通；下一站 <a class="cross-link" href="#b4">↗ B4 后训练对齐、推理强化学习（RLVR）与奖励验证</a> 将把基座推向思考链涌现与高阶推理能力！</li>',
     '  </ul>',
     '</div>',
 
     '<h3 id="b3-questions">3. 思考题</h3>',
     '<div class="thought-questions">',
     '  <ol>',
-    '    <li>',
-    '      <p><span class="badge-diff">★☆☆</span> <strong>在 DeepSeek-V3 的 FP8 训练中，如果一个线性层的权重维度是 <code>7168 × 7168</code>，采用 <code>128 × 128</code> 分块缩放（每块 1 个 FP32 缩放因子），缩放因子本身占多少字节？占该 FP8 权重矩阵总字节数的百分比是多少？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>总块数为 <code>(7168 / 128) × (7168 / 128) = 56 × 56 = 3,136</code> 块，每个 FP32 scale 占 4 B，缩放因子仅占 <code>12,544 B</code>（<code>12.54 KB</code> / <code>12.25 KiB</code>）；而 FP8 权重本身占 <code>7168 × 7168 × 1 B = 51,380,224 B</code>（<code>51.38 MB</code> / <code>49.00 MiB</code>）。缩放因子额外显存占比仅 <strong><code>0.024%</code></strong>（<code>4 / 16384</code>），几乎可以忽略不计，却换来了全网极高的量化保真度。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★☆</span> 假设某权重参数当前幅值为 <code>w = 4.0</code>（落在区间 <code>[4, 8)</code>），使用纯 BF16（7 位尾数）与确定性 RTNE 更新，学习率 <code>η = 2 × 10⁻⁴</code>。请计算此时 <code>ULP_BF16(4.0)</code> 以及会被静默清零的最大梯度幅度 <code>|g|_dead</code>；如果改用随机舍入，梯度 <code>g = +20.0</code> 在单步内向上跳升 1 个 ULP 的概率是多少？',
+    '      <details><summary>展开参考解答</summary><p>在 <code>w = 4.0 = 2²</code> 处，<code>ULP_BF16(4.0) = 2^(2 - 7) = 2⁻⁵ = 0.03125</code>，RTNE 吸收死区为 <code>ULP / 2 = 0.015625</code>。当 <code>η = 2 × 10⁻⁴</code> 时，所有满足 <code>|g| ≤ 0.015625 / (2 × 10⁻⁴) = 78.125</code> 的梯度都会被清零！改用随机舍入时，<code>g = +20.0</code> 对应步长 <code>Δw = 4 × 10⁻³</code>，单步向上跳升 1 个 ULP（<code>+0.03125</code>）的概率为 <code>p = 0.004 / 0.03125 = 0.128 = 12.8%</code>，数学期望精确等于 <code>0.128 × 0.03125 = +0.004 = Δw</code>，彻底消除死区。</p></details>',
     '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★☆</span> <strong>在使用 MLA 架构（如 Kimi K2）配合 MuonClip 时，如果某一个注意力头 <code>h</code> 的最大 Logit <code>S_max^h &gt; 100</code>，为什么不能把 <code>sqrt(η)</code> 直接乘到共享的 64 维解耦 RoPE Key 权重 <code>W^KR</code> 上？应该怎么缩放？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>MLA 的 <code>W^KR</code> 生成的 64 维 RoPE Key 是<strong>全部注意力头共享</strong>的！如果为了压低单个异常头 <code>h</code> 而把 <code>W^KR</code> 缩小，会连带压扁其余 127 个正常头的位置编码分数。正确做法（Kimi K2 论文方案）是对该头独立的 <code>W_q^(C,h)</code> 与 <code>W_k^(C,h)</code> 对称乘以 <code>sqrt(η)</code>，而对共享 RoPE 分支则把完整缩放因子 <strong><code>η</code>（而非 <code>sqrt(η)</code>）全部施加在该头独占的 <code>W_q^(R,h)</code> 上</strong>，保持共享 <code>W^KR</code> 不动。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★☆</span> 某工程师把 DeepSeek-V3 的 MLA 模型接入 MuonClip（<code>τ = 100</code>），在某步观测到第 17 号注意力头的最大注意力分数飙升至 <code>S_max^(17) = 625</code>。请精确算出该步应施加在 <code>W_17^{UQ}</code>、<code>W_17^{UK}</code>、<code>W_17^{QR}</code> 与跨头共享矩阵 <code>W^{KR}</code> 上的缩放系数。',
+    '      <details><summary>展开参考解答</summary><p>总缩放比 <code>η_17 = τ / S_max^(17) = 100 / 625 = 0.16</code>。对于每头独立的 NoPE 内容投影矩阵，对称施加平方根缩放：<code>W_17^{UQ} × √0.16 = 0.40</code>、<code>W_17^{UK} × 0.40</code>（乘积缩小 <code>0.16×</code>）。对于跨全部 128 头共享的 RoPE 键矩阵，必须保持 <strong><code>W^{KR} × 1.00</code></strong> 不动以保护其余 127 个头，把全部 <strong><code>η_17 = 0.16</code></strong> 单独乘在私有矩阵 <code>W_17^{QR}</code> 上。操作完成后，第 17 号头内容与 RoPE 两路点积同步缩放 <code>0.16×</code>，峰值精确回落至 <code>625 × 0.16 = 100.0 = τ</code>。</p></details>',
     '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★★</span> <strong>某 1,024 卡预训练任务每步平均耗 2.0 s，开启每 500 步一次同步落盘（每次停顿 180 s）后，计算仅 Checkpoint 造成的有效算力损失占比；如果改成 CPU Pinned 异步非阻塞拷贝（GPU 仅停顿 3 s，后台落盘 210 s），算力损失降为多少？需注意什么背压风险？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>每 500 步有效计算耗时 <code>500 × 2.0 = 1,000 s</code>。同步落盘每周期总耗时 <code>1,180 s</code>，损失占比 <code>180 / 1,180 = 15.25%</code>；异步非阻塞下 GPU 仅停顿 3 s，损失骤降至 <code>3 / 1,003 = 0.30%</code>！但必须监控背压条件：后台刷盘时间（<code>210 s</code>）必须严格小于两次 Checkpoint 间隔（<code>1,000 s</code>），否则队列堆积会导致主机 CPU 内存 OOM 或被迫退化回同步阻塞。</p></div>',
-    '      </details>',
+    '    <li><span class="badge-diff">★★★</span> 在 NVFP4 预训练的 <code>Wgrad = dYᵀ X</code> 计算前，为什么随机 Hadamard 变换（RHT）不会改变最终精确矩阵乘积，且为何能够大幅降低 <code>E2M1</code> 4-bit 量化信噪比误差？',
+    '      <details><summary>展开参考解答</summary><p>设 <code>dY ∈ R^(T × d_out)</code>、<code>X ∈ R^(T × d_in)</code>，权重梯度 <code>Wgrad = dYᵀ X</code> 的内积归约轴是 Token 维 <code>T</code>（行维）。构造随机正交矩阵 <code>Q = H_d D_s</code>（归一化 Walsh-Hadamard 阵乘以随机 <code>±1</code> 符号对角阵，满足 <code>Qᵀ Q = I</code>），沿归约维对两张输入同时左乘 <code>Q</code>，立刻有代数恒等式 <strong><code>(Q dY)ᵀ (Q X) = dYᵀ (Qᵀ Q) X = dYᵀ X</code></strong>，精确结果严格零误差！在数值物理上，正交旋转将极少数极端离群 Token 或梯度尖峰的能量均匀分散到 16 元素量化块内的全部位置，大幅压缩块内峰值因子（<code>max / rms</code>），从而避免粗糙的 <code>E2M1</code> 4-bit 网格被单个离群极值撑爆导致其余元素集体塌陷归零。</p></details>',
+    '    </li>',
+    '    <li><span class="badge-diff">★★☆</span> 假设某 <code>8,192</code> 卡集群实测 <code>MTBF_cluster = 360 min</code>（6 小时）。如果从同步 PFS 快照（<code>C_ckpt = 4.5 min</code>）升级到异步内存快照（<code>C_ckpt = 0.18 min = 10.8 s</code>），根据 Young-Daly 模型，最优快照周期 <code>T_opt</code> 与理论最小算力浪费率 <code>W_min</code> 分别如何变化？每天能为这 8,192 张卡多挽回多少 GPU 小时？',
+    '      <details><summary>展开参考解答</summary><p>同步 PFS：<code>T_opt = √(2 × 4.5 × 360) = √3240 = 56.92 min</code>，浪费率 <code>W_min = √(9 / 360) = 15.81%</code>。升级异步快照（<code>0.18 min</code>）后：<code>T_opt = √(2 × 0.18 × 360) = √129.6 = 11.38 min</code>，浪费率暴跌 <code>5.0×</code> 至 <strong><code>3.16%</code></strong>！净挽回集群算力占比 <code>15.81% - 3.16% = 12.65%</code>，折合 8,192 张卡每天（<code>196,608 GPU·h</code>）多挽回高达 <strong><code>24,871 GPU 小时/天</code></strong>——相当于白白多出一千多张满载算力卡！</p></details>',
     '    </li>',
     '  </ol>',
     '</div>',
 
     '<h3 id="b3-refs">4. 参考文献</h3>',
     '<ol class="ref-list">',
-    '  <li><strong>方法论参考（李博杰）</strong>：《深入理解 AI Infra：量化分析与系统设计》（Apache-2.0，2026），<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a>（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
-    '  <li><strong>DeepSeek-V3 FP8 Training</strong>: DeepSeek-AI. <em>DeepSeek-V3 Technical Report</em> (2024). <a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a></li>',
-    '  <li><strong>Moonlight (Muon Scaling)</strong>: Jingyuan Liu et al. <em>Muon is Scalable for LLM Training</em> (2025). <a href="https://arxiv.org/abs/2502.16982" target="_blank" rel="noopener noreferrer">arXiv:2502.16982</a></li>',
-    '  <li><strong>Kimi K2 (MuonClip / QK-Clip)</strong>: Moonshot AI. <em>Kimi K2: Open Agentic Intelligence</em> (2025). <a href="https://arxiv.org/abs/2507.20534" target="_blank" rel="noopener noreferrer">arXiv:2507.20534</a></li>',
-    '  <li><strong>GLM-4.5</strong>: Zhipu AI. <em>GLM-4.5: Agentic, Reasoning, and Coding (ARC) Foundation Models</em> (2025). <a href="https://arxiv.org/abs/2508.06471" target="_blank" rel="noopener noreferrer">arXiv:2508.06471</a></li>',
-    '  <li><strong>Blackwell MXFP8 &amp; NVFP4</strong>: Cursor Engineering <a href="https://cursor.com/blog/kernels" target="_blank" rel="noopener noreferrer">Custom MXFP8 MoE Kernels Blog</a>; NVIDIA Technical Blog <a href="https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/" target="_blank" rel="noopener noreferrer">Introducing NVFP4</a>.</li>',
-    '</ol>'
-  ].join('\n');
-
-  /* ------------------------------------------------------------------------
-     Chapter B4: 后训练对齐、推理强化学习（RLVR）与异步 RL 基础设施
-     ------------------------------------------------------------------------ */
-  var b4Html = [
-    '<div class="reading-guide">',
-    '  <p class="reading-guide-title">阅读指引 · 适用读者、前置知识与学习路线</p>',
-    '  <p><strong>适用读者</strong>：训练 / 算法工程师、AI Infra / 系统工程师、应用 / Agent 开发者。建议熟悉交叉熵损失、自回归 Decode（<a href="#a3">A3</a>）、MoE 稀疏路由（<a href="#b1/moe-routing">B1</a>）与 5D 并行重分片（<a href="#b2">B2</a>）。</p>',
-    '  <ul>',
-    '    <li><strong>核心主线</strong>：贯通“预训练 → Mid-training → SFT（记忆）→ RL（探索与泛化）”四阶段，用精确数学与同一组黄金数值对比 <strong>GRPO → DAPO → Dr.GRPO → GSPO</strong> 的演化逻辑，并剖析 RL 训练基础设施如何从同步混部转向异步分离。</li>',
-    '    <li><strong>跨柱桥梁</strong>：本章末尾的 <strong>Agentic RL（ARLT）</strong> 直接连接 <a href="#c1">Track C · Agent 机制</a>，解释多轮工具调用沙箱如何反塑后训练基础设施。</li>',
-    '  </ul>',
-    '</div>',
-
-    '<div class="problem-opener">',
-    '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇工程问题</p>',
-    '  <p>2025 年初，无数团队满怀热情复现 DeepSeek-R1-Zero 的纯强化学习（GRPO）推理涌现，却接连撞上三个匪夷所思的工程诡异现象：</p>',
-    '  <ul>',
-    '    <li><strong>诡异一（越错越啰嗦）</strong>：训练几百步后，答对的思维链干净利落，答错的回答却疯狂膨胀到数千 Token 的车轱辘废话——把公式展开算一遍才惊觉：原版 GRPO 在 <code>1/|o_i|</code> 归一化下，对 <code>1,000</code>-token 错答施加的每 Token 梯度惩罚（<code>-0.000577</code>），竟然比 <code>100</code>-token 错答（<code>-0.005774</code>）整整<strong>轻了 <code>10.0×</code></strong>！模型通过“拉长错答稀释单步惩罚”钻了数学空子。</li>',
-    '    <li><strong>诡异二（MoE RL 突然崩盘）</strong>：同样一套 GRPO 代码在 32B 稠密模型上跑得稳稳当当，一换成稀疏 MoE 却在两百步内突然奖励清零——因为极微小的权重更新就会让 MoE 路由器在个别 Token 上切换专家，导致 Token 级重要性采样比率 <code>ρ_(i,t)</code> 剧烈爆炸！</li>',
-    '    <li><strong>诡异三（GPU 80% 时间在发呆）</strong>：一条 <code>32K</code> 超长推理轨迹卡住整批 Rollout，同组其余 63 张卡空等掉队者，Rollout 吃掉了整步墙钟时间的 <strong><code>70–90%</code></strong>！</li>',
-    '  </ul>',
-    '</div>',
-
-    '<h2 id="post-training-stages">一、后训练四阶段全景与经典对齐（PPO / DPO / SimPO）</h2>',
-
-    '<h3 id="four-stage-panorama">1. 四阶段分工：预训练 → Mid-training → SFT 记忆 vs RL 泛化</h3>',
-    '<p>现代前沿模型的训练早已不是简单的“预训练 + 微调”两步走，而是清晰拆分为四个职责互补的阶段：</p>',
-    '<ol>',
-    '  <li><strong>Pre-training（预训练）</strong>：在 15T–36T tokens 上压缩世界知识、语言统计与通用表征，目标函数为全局下一个 Token 交叉熵。</li>',
-    '  <li><strong>Mid-training / 退火（中期持续训练）</strong>：在 WSD 衰减阶段（见 <a href="#b2/data-pipeline">B2</a>）集中注入高密度数学、代码、多跳推理、长上下文（32K–256K）与合成轨迹，为后续 RL 奠定高质量先验基座。</li>',
-    '  <li><strong>SFT（监督微调，记忆示范）</strong>：在精选对话、工具调用与思维链示范轨迹上训练，严格开启 <strong>Assistant-Only Loss Masking</strong>（只对助手输出 Token 算损失，不拟合用户输入与工具观测）。如李博杰在《深入理解 AI Agent》第 8 章所强调的本质对照——<strong>“SFT 擅长记忆与对齐格式，RL 擅长探索与泛化”</strong>：SFT 教会模型“按规范说话与调用工具”，但在未见过的复杂难题上容易死记硬背表面模板。</li>',
-    '  <li><strong>RL（强化学习，探索与泛化）</strong>：让模型基于自身当前策略自主采样多条推理或工具轨迹（On-Policy Rollout），根据真实成败信号强化正确路径、抑制幻觉路径，从而突破人类标注示范的上限。</li>',
-    '</ol>',
-
-    '<h3 id="ppo-dpo-simpo">2. 经典偏好对齐：RLHF/PPO vs 离线 DPO 与 SimPO</h3>',
-    '<ul>',
-    '  <li><strong>RLHF / PPO</strong>：经典在线对齐算法需在集群中同时驻留 <strong>4 个大模型</strong>——可训练策略 <code>π_θ</code>、冻结参考模型 <code>π_ref</code>（计算 KL 散度防模型漂移崩坏）、奖励模型 <code>r_φ</code>、以及与策略同体量的价值评论家 <code>V_ψ</code>（用于估计每步 GAE 优势 <code>A_t</code>）。优化裁剪代理目标 <code>min(ρ_t A_t, clip(ρ_t, 1-ε, 1+ε) A_t)</code>，显存与调参成本极高。</li>',
-    '  <li><strong>DPO（Direct Preference Optimization，<code>arXiv:2305.18290</code>）</strong>：利用 KL 约束最优策略的闭式解将隐式奖励表示为 <code>r(x, y) = β log(π_θ(y|x) / π_ref(y|x))</code>，彻底省掉独立 Reward Model 与 Critic，直接在离线成对偏好数据 <code>(y_w, y_l)</code> 上做二元交叉熵分类：<code>L_DPO = -E[log σ(β log(π_θ(y_w)/π_ref(y_w)) - β log(π_θ(y_l)/π_ref(y_l)))]</code>。短板在于离线静态数据无法随策略更新动态探索（易受分布偏移制约）。</li>',
-    '  <li><strong>SimPO（<code>arXiv:2405.14734</code>）</strong>：进一步移除参考模型 <code>π_ref</code>，改用长度归一化的平均对数似然 <code>(β / |y|) log π_θ(y|x)</code> 并引入目标奖励间隔 <code>γ</code>，既对齐了推理期的长度归一化生成，又把显存和计算开销压缩到极致。</li>',
-    '</ul>',
-
-    '<h2 id="rlvr">二、推理强化学习（RLVR）算法演进：GRPO → DAPO / Dr.GRPO → GSPO</h2>',
-    '<p>2025 年引爆推理模型（OpenAI o1/o3、DeepSeek-R1、Qwen3）的范式革命是 <strong>RLVR（Reinforcement Learning with Verifiable Rewards，可验证奖励强化学习）</strong>：在数学、代码、SQL 与逻辑验证领域，放弃极易被模型钻空子（Reward Hacking）的神经网络打分器，直接接入<strong>确定性程序验证器</strong>（符号等价检验、单元测试、沙箱执行），返回硬核结果奖励 <code>r_i ∈ {0, 1}</code>。围绕如何稳定高效地把这 1 bit 序列级成败信号转化为梯度更新，算法在半年内经历了四次关键迭代：</p>',
-
-    '<h3 id="grpo">1. GRPO：去掉 Critic 的组内相对优势与 Schulman K3 KL</h3>',
-    '<p><strong>GRPO（Group Relative Policy Optimization，DeepSeekMath / DeepSeek-R1）</strong>的核心洞察是：既然我们不再需要逐 Token 的密集价值估计，就可以直接砍掉占用半壁显存的 Critic 网络 <code>V_ψ</code>！对同一道题 <code>q</code> 从旧策略采样一组 <code>G</code> 条完整回答 <code>{o_1, ..., o_G}</code>，拿本组的奖励均值和标准差当作基线，计算组内相对优势：</p>',
-    '<div class="math-block">',
-    '  <div>Â_i = (r_i - mean(r)) / (std(r) + δ)     （注：按总体标准差 ddof=0 计算，即 PyTorch 的 unbiased=False）</div>',
-    '  <div>L_GRPO = (1/G) Σ_i (1/|o_i|) Σ_t min(ρ_(i,t) Â_i, clip(ρ_(i,t), 1-ε, 1+ε) Â_i) - β · D_KL(π_θ ‖ π_ref)</div>',
-    '  <div>Schulman K3 无偏非负 KL 估计：D_KL ≈ (π_ref / π_θ) - log(π_ref / π_θ) - 1 &ge; 0</div>',
-    '  <div class="math-note">记号提醒：此处每个 Token 的比率为 <code>ρ_(i,t) = π_θ(o_(i,t) | q, o_(i,&lt;t)) / π_old(o_(i,t) | q, o_(i,&lt;t))</code>。</div>',
-    '</div>',
-
-    '<h3 id="dapo-drgrpo">2. DAPO 与 Dr.GRPO：破解熵坍缩、零梯度与 10× 长度偏差</h3>',
-    '<p>GRPO 虽简洁，但在大规模开放复现中迅速暴露出四类退化缺陷，<strong>DAPO（ByteDance Seed，<code>arXiv:2503.14476</code>）</strong>与 <strong>Dr.GRPO（Sea AI Lab，<code>arXiv:2503.20783</code>）</strong>分别对其做了外科手术式修复：</p>',
-    '<ul>',
-    '  <li><strong>DAPO（Qwen2.5-32B 在 AIME 2024 冲上 <code>50%</code>，仅用 R1-Zero-Qwen-32B <code>47%</code> 一半的训练步数）</strong>提出四项精准改进：',
-    '    <br>① <strong>Clip-Higher（非对称裁剪 <code>ε_low = 0.20, ε_high = 0.28</code>）</strong>：原版对称上界 <code>1.20</code> 把低概率探索性“灵感 Token”（如“Wait, let me double-check”）死死按住，导致策略迅速过早收敛（<strong>熵坍缩</strong>）；放宽上界至 <code>0.28</code> 立刻解放探索多样性。',
-    '    <br>② <strong>Dynamic Sampling（动态采样过滤）</strong>：若某题 <code>G</code> 条 Rollout 全对（<code>r=[1,1,1,1]</code>）或全错（<code>r=[0,0,0,0]</code>），则 <code>Â_i = 0</code> 产生纯零梯度空转；动态持续重采直到每组严格满足 <code>0 &lt; 正确条数 &lt; G</code>，保障有效梯度密度。',
-    '    <br>③ <strong>Token-Level Policy Gradient Loss</strong>：把样本级均权 <code>(1/G) Σ_i (1/|o_i|) Σ_t</code> 改为组内全部 Token 统一加权 <strong><code>(1 / Σ_j |o_j|) Σ_i Σ_t</code></strong>，防止长推理链中的关键逻辑步被稀释，同时让冗长废话受到与长度成正比的完整惩罚。',
-    '    <br>④ <strong>Soft Overlong Reward Shaping</strong>：在接近最大生成长度的缓冲区间施加平滑线性惩罚，避免硬截断注入剧烈噪声。</li>',
-    '  <li><strong>Dr.GRPO（“GRPO Done Right”）</strong>从无偏估计理论出发指出 GRPO 内嵌了两种系统性偏差：',
-    '    <br>① <strong>回复长度偏差（Response-Length Bias）</strong>：除以 <code>|o_i|</code> 使长错答的每 Token 惩罚远小于短错答，激励模型在不会做时拼命写废话！修复：把 <code>1/|o_i|</code> 替换为固定常数 <strong><code>1 / C</code></strong>（如最大上下文常数 <code>C = 1,000</code>）。',
-    '    <br>② <strong>题目难度偏差（Question-Difficulty Bias）</strong>：除以组标准差 <code>σ_r</code> 会给极简单或极困难题目（<code>σ_r</code> 极小）放大数倍梯度权重！修复：直接<strong>去掉 <code>σ_r</code> 除法</strong>，令 <strong><code>Â_i = r_i - mean(r)</code></strong>。</li>',
-    '</ul>',
-
-    '<h3 id="gspo">3. GSPO：序列级几何平均重要性比率破解 MoE RL 崩溃</h3>',
-    '<p>即便套上 DAPO 和 Dr.GRPO，把 RLVR 推到稀疏 <strong>MoE 模型</strong>（如 Qwen3 系列）上依然会频繁崩盘。<strong>GSPO（Group Sequence Policy Optimization，Qwen 团队，<code>arXiv:2507.18071</code>）</strong>一针见血地指出病根在于<strong>粒度失配（Granularity Mismatch）</strong>：</p>',
-    '<p>RLVR 的奖励是<strong>整条序列级别</strong>的，但 PPO/GRPO 却在<strong>单个 Token 级别</strong>计算并裁剪重要性比率 <code>ρ_(i,t)</code>。对于 MoE 模型，哪怕一次很小的梯度更新，也会让某些边界 Token 的 Top-K 专家路由发生跳变（Routing Drift），导致这几个 Token 的概率比 <code>ρ_(i,t)</code> 突然飙到 <code>1.80</code> 甚至更高；在 Token 级裁剪下，这些高方差离群噪声不断累积最终撕裂训练。传统补丁只能靠复杂的 Routing Replay 强行锁死旧路由，大幅拖慢系统。</p>',
-    '<p>GSPO 回归重要性采样第一性原理——既然奖励在序列级，重要性比率也必须定义在<strong>长度归一化的序列级（即全部 Token 比率的几何平均）</strong>，并直接在序列级执行裁剪与优化：</p>',
-    '<div class="math-block">',
-    '  <div><strong>GSPO 序列级几何平均重要性比率（Geometric Mean）</strong></div>',
-    '  <div>s_i(θ) = ( π_θ(y_i | x) / π_old(y_i | x) )^(1/|y_i|) = exp( (1/|y_i|) Σ_(t=1..|y_i|) log ρ_(i,t) )</div>',
-    '  <div>L_GSPO = (1/G) Σ_i min( s_i(θ) Â_i,  clip(s_i(θ), 1 - ε_seq, 1 + ε_seq) Â_i )</div>',
-    '  <div class="math-note">关键细节：由于几何平均把整条序列的对数似然差摊平到了每 Token 量级，序列比率 <code>s_i(θ)</code> 的自然波动比单个 Token <code>ρ_(i,t)</code> 小两个数量级，因此 GSPO 必须使用远比 PPO（<code>0.20</code>）紧凑的序列裁剪区间 <strong><code>ε_seq ≈ 3×10⁻⁴ – 4×10⁻⁴</code></strong>！</div>',
-    '</div>',
-
-    '<details class="optional-deep">',
-    '  <summary>[可选深入] 为什么 GSPO 必须是几何平均（1.02290）而不是算术平均（1.02390）？</summary>',
-    '  <div class="optional-deep-body">',
-    '    <p>整条序列的联合概率是各 Token 条件概率的<strong>连乘</strong>：<code>π_θ(y_i|x) = ∏_t π_θ(y_(i,t)|x, y_(i,&lt;t))</code>。因此序列级真实重要性比率的 <code>1/|y_i|</code> 次方根在数学上严格等于对数概率比均值的指数——即<strong>几何平均</strong>。代入算例：一条 1,000-token 轨迹含 995 个平稳 Token（<code>ρ = 1.02</code>）与 5 个 MoE 路由漂移离群 Token（<code>ρ = 1.80</code>）：</p>',
-    '    <div class="math-block">',
-    '      <div>GSPO 几何平均：s_i = exp((995 · ln(1.02) + 5 · ln(1.80)) / 1000) = exp(0.022643) = 1.022901 ≈ 1.02290</div>',
-    '      <div>错误算术平均：     (995 × 1.02 + 5 × 1.80) / 1000 = 1023.9 / 1000 = 1.02390（违背联合似然且放大离群尖峰！）</div>',
-    '    </div>',
-    '  </div>',
-    '</details>',
-
-    '<figure class="diagram-figure">',
-    '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 404" role="img" aria-label="图 B4-1：推理 RLVR 算法演进图谱（GRPO 到 DAPO、Dr.GRPO 与 GSPO）">',
-    '      <defs>',
-    '        <marker id="b4-d1-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
-    '        </marker>',
-    '        <marker id="b4-d1-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
-    '        </marker>',
-    '      </defs>',
-    '      <rect x="0" y="0" width="760" height="404" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">推理 RLVR 算法演进：精准外科手术修复 GRPO 三大痛点</text>',
-
-    '      <!-- Left Root: Vanilla GRPO -->',
-    '      <rect x="20" y="128" width="184" height="148" rx="6" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.6" />',
-    '      <text x="112" y="156" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Vanilla GRPO</text>',
-    '      <text x="112" y="182" text-anchor="middle" fill="var(--diag-ink)" font-size="14">无 Critic 组内基线</text>',
-    '      <text x="112" y="206" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">Â_i = (r_i - μ) / σ</text>',
-    '      <text x="112" y="230" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">样本均权 1/|o_i|</text>',
-    '      <text x="112" y="254" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">Token 级比率 ρ_(i,t)</text>',
-
-    '      <!-- Middle Column: 3 Failure Modes -->',
-    '      <rect x="242" y="50" width="224" height="84" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
-    '      <text x="354" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">痛点 1：熵坍缩 + 零梯度</text>',
-    '      <text x="354" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="14">上界 1.20 压死探索 Token</text>',
-    '      <text x="354" y="122" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">全对 / 全错组 σ = 0 空转</text>',
-
-    '      <rect x="242" y="158" width="224" height="84" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
-    '      <text x="354" y="184" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">痛点 2：长度与难度偏差</text>',
-    '      <text x="354" y="208" text-anchor="middle" fill="var(--diag-ink)" font-size="14">1/|o_i| 轻罚长错答 10×</text>',
-    '      <text x="354" y="230" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">÷σ 过度放大极易/极难题</text>',
-
-    '      <rect x="242" y="266" width="224" height="84" rx="6" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.5" />',
-    '      <text x="354" y="292" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">痛点 3：MoE 路由漂移崩溃</text>',
-    '      <text x="354" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="14">个别 Token 切专家引爆 ρ</text>',
-    '      <text x="354" y="338" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">序列奖励 vs Token 裁剪失配</text>',
-
-    '      <!-- Right Column: 3 Fixes -->',
-    '      <rect x="504" y="50" width="236" height="84" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.6" />',
-    '      <text x="622" y="76" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">DAPO（AIME24 50%）</text>',
-    '      <text x="622" y="100" text-anchor="middle" fill="var(--diag-ink)" font-size="14">Clip-Higher (0.20 / 0.28)</text>',
-    '      <text x="622" y="122" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">动态采样 + Token 级 Loss</text>',
-
-    '      <rect x="504" y="158" width="236" height="84" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
-    '      <text x="622" y="184" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">Dr.GRPO（无偏修正）</text>',
-    '      <text x="622" y="208" text-anchor="middle" fill="var(--diag-ink)" font-size="14">1/|o_i| → 固定常数 1/C</text>',
-    '      <text x="622" y="230" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">去 ÷σ：Â_i = r_i - μ</text>',
-
-    '      <rect x="504" y="266" width="236" height="84" rx="6" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.8" />',
-    '      <text x="622" y="292" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">GSPO（Qwen3 MoE 稳态）</text>',
-    '      <text x="622" y="316" text-anchor="middle" fill="var(--diag-ink)" font-size="14">序列几何均值 s_i = 1.0229</text>',
-    '      <text x="622" y="338" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">紧裁剪 ε_seq ≈ 3–4×10⁻⁴</text>',
-
-    '      <!-- Dashed Diagnostic Arrows (GRPO -> Faults) -->',
-    '      <path d="M204 170 L222 170 L222 92 L238 92" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b4-d1-arrow-dashed)" />',
-    '      <line x1="204" y1="200" x2="238" y2="200" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b4-d1-arrow-dashed)" />',
-    '      <path d="M204 232 L222 232 L222 308 L238 308" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b4-d1-arrow-dashed)" />',
-
-    '      <!-- Solid Evolution Arrows (Faults -> Fixes) -->',
-    '      <line x1="466" y1="92" x2="500" y2="92" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d1-arrow-solid)" />',
-    '      <line x1="466" y1="200" x2="500" y2="200" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d1-arrow-solid)" />',
-    '      <line x1="466" y1="308" x2="500" y2="308" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d1-arrow-solid)" />',
-
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="380" x2="68" y2="380" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d1-arrow-solid)" />',
-    '      <text x="78" y="385" fill="var(--diag-ink)" font-size="14">实线：目标函数演进与机制替换</text>',
-    '      <line x1="398" y1="380" x2="438" y2="380" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b4-d1-arrow-dashed)" />',
-    '      <text x="448" y="385" fill="var(--diag-ink-muted)" font-size="14">虚线：实验暴露的失效模式诊断</text>',
-    '    </svg>',
-    '  </div>',
-    '  <figcaption class="diagram-caption">图 B4-1：从 GRPO 到 DAPO、Dr.GRPO 与 GSPO 的算法演进脉络，逐一攻克熵坍缩、长度/难度偏差与 MoE 路由漂移。</figcaption>',
-    '</figure>',
-
-    '<h3 id="r1-distillation">4. DeepSeek-R1 四阶段管线、PRM vs ORM 与推理蒸馏</h3>',
-    '<ul>',
-    '  <li><strong>DeepSeek-R1 四阶段生产管线（<code>arXiv:2501.12948</code>）</strong>：纯 RL 探索版 R1-Zero 虽自发涌现出反思与回溯，但存在中英混杂与可读性差的问题；正式版 DeepSeek-R1 采用四阶段配方——<strong>① 冷启动 SFT（Cold-Start SFT）</strong>用数千条可读长思维链定调格式 → <strong>② 面向推理的大规模 RLVR</strong>（叠加语言一致性奖励）→ <strong>③ 拒绝采样 + 通用非推理 SFT</strong>（汇总约 <strong><code>800k</code></strong> 条涵盖推理、写作、问答的高质量样本）→ <strong>④ 全场景 RL 对齐</strong>（兼顾推理正确性与通用安全性/有用性）。</li>',
-    '  <li><strong>推理蒸馏（Distillation）与在轨蒸馏（On-Policy Distillation）</strong>：DeepSeek-R1 揭示了一个颠覆直觉的结论——将上述 <code>~800k</code> 条强教师推理轨迹直接 SFT 蒸馏到 <code>1.5B–70B</code> 小基座上，其推理基准成绩<strong>远超直接对小基座从零跑 RLVR</strong>！原因在于小模型自身探索能力弱，很难靠随机采样撞出高难解题路径；进一步结合<strong>在轨蒸馏</strong>（由学生模型自己采样轨迹、强教师仅对学生轨迹打逐 Token 软概率标签），还能补齐离线 SFT 的暴露偏差（Exposure Bias）。</li>',
-    '  <li><strong>PRM vs ORM/RLVR 与 GenRMs</strong>：过程奖励模型（PRM）试图给推理每一步打分，但存在中间步难以客观切分、标注昂贵且极易被策略钻漏洞刷分（Reward Hacking）三大硬伤；因此大规模推理训练以结果验证 <strong>ORM / RLVR</strong> 为主力，并向<strong>生成式奖励模型（GenRMs）</strong>演化——让裁判模型自身先写出诊断推理链再给出 rubric 评判，覆盖无法写单元测试的开放式任务。</li>',
-    '</ul>',
-
-    '<h2 id="rl-infra">三、RL 训练基础设施：同步混部、异步分离与 Agentic RL</h2>',
-    '<p>算法公式搞定之后，真正在集群上烧钱的瓶颈立刻切回 <strong>AI Infra 系统工程</strong>。在长思维链（16K–32K）RLVR 训练中，<strong>自回归 Rollout 生成吃掉了整步墙钟时间的 <code>70–90%</code></strong>，并且面临三重系统级冲突：① <strong>长尾掉队者气泡</strong>（单条 32K 样本卡死全批同步屏障）；② <strong>训推并行拓扑割裂</strong>（Trainer 用 Megatron/FSDP 的 5D 切分，Rollout 用 vLLM/SGLang 的 TP/DP 切分）；③ <strong>训推数值精度失配</strong>（Trainer 用 BF16，Rollout 为提速跑 FP8，两者算出的对数概率存在微小系统性偏移）。</p>',
-    '<ul>',
-    '  <li><strong>同步混部范式（veRL / OpenRLHF）</strong>：<strong>veRL（HybridFlow，EuroSys 2025）</strong>采用单控制器 + 多执行流混合编程模型，配合 <strong>3D-HybridEngine</strong> 在同一批 GPU 上完成 Megatron/FSDP 训练态与 vLLM/SGLang 推理态的零冗余权重重分片（Resharding），避免维护双份权重；<strong>OpenRLHF</strong> 则基于 Ray 将 Actor/Critic/Ref/vLLM 灵活解耦编排。两者共同短板是仍受同步批次屏障制约，长尾 Rollout 气泡居高不下。</li>',
-    '  <li><strong>异步分离范式（AReaL 与 slime + APRIL）</strong>：2025–2026 前沿 RL 基础设施全面转向训推解耦——<strong>AReaL（蚂蚁 + 清华，<code>arXiv:2505.24298</code>）</strong>把 Rollout 集群与 Trainer 集群彻底物理分离，Rollout 节点持续流式生成、永不空等，Trainer 消费经验池并采用<strong>有界陈旧度（Bounded Staleness）解耦 PPO</strong> 控制离策略漂移，相对同步 veRL 在同等乃至更高精度下取得高达 <strong><code>2.77×</code> 的端到端加速</strong>；智谱开源的 <strong>slime（Megatron + SGLang）</strong>结合 <strong>APRIL（Active Partial Rollouts，<code>arXiv:2509.18521</code>）</strong>，主动在步末中断未完结的超长尾轨迹并把半成品 KV/Token 留给下一步续推，直接把 Rollout 吞吐再拉高 <strong><code>+20%</code></strong>！</li>',
-    '  <li><strong>TIS（Truncated Importance Sampling，截断重要性采样）</strong>：当 Rollout 引擎用 FP8（<code>π_rollout</code>）采样而 Trainer 用 BF16（<code>π_train_old</code>）反传时，即便权重版本号完全相同，两者输出的 <code>log π</code> 仍存在量化微差。引入 <strong>TIS 权重 <code>min(π_train_old / π_rollout, C_tis)</code></strong> 即可在数学上消除训推精度失配带来的梯度偏置。</li>',
-    '  <li><strong>Agentic RL with Tool Use（ARLT）</strong>：2025–2026 的最新浪潮把单轮纯文本推理推进到<strong>多轮沙箱工具交互 RL</strong>（如 <strong>SWE-smith</strong> 代码仓库修复、<strong>WebRL</strong> 浏览器交互）：Rollout 内部嵌套高并发 MicroVM 代码编译/单测/网页执行，环境 I/O 等待比纯 Decode 更具长尾不确定性——这让异步分离架构（AReaL / slime）与 <a href="#c3">C3 安全沙箱池</a> 成为密不可分的工程底座。</li>',
-    '</ul>',
-
-    '<figure class="diagram-figure">',
-    '  <div class="diagram-scroll">',
-    '    <svg class="tech-diagram" viewBox="0 0 760 416" role="img" aria-label="图 B4-2：同步混部（veRL）与异步分离（AReaL / slime+APRIL）RL 基础设施时序对比图">',
-    '      <defs>',
-    '        <marker id="b4-d2-arrow-solid" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-ink)" />',
-    '        </marker>',
-    '        <marker id="b4-d2-arrow-dashed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">',
-    '          <path d="M1 1.5 L8.5 5 L1 8.5 z" fill="var(--diag-line)" />',
-    '        </marker>',
-    '      </defs>',
-    '      <rect x="0" y="0" width="760" height="416" rx="6" fill="var(--diag-bg)" />',
-    '      <text x="380" y="28" text-anchor="middle" fill="var(--diag-ink)" font-size="15" font-weight="700">RL 基础设施演进：同步混部（veRL）vs 异步分离（AReaL / slime+APRIL）</text>',
-
-    '      <!-- Upper Panel: Sync Colocated -->',
-    '      <rect x="20" y="46" width="720" height="136" rx="8" fill="var(--diag-slate)" stroke="var(--diag-slate-stroke)" stroke-width="1.4" />',
-    '      <text x="36" y="70" fill="var(--diag-ink)" font-size="14" font-weight="700">同步混部（veRL / OpenRLHF）：70–90% 耗时在 Rollout，长尾 32K 拖垮全集群</text>',
-
-    '      <text x="36" y="106" fill="var(--diag-ink)" font-size="14" font-weight="600">短轨迹卡</text>',
-    '      <rect x="114" y="84" width="142" height="34" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.2" />',
-    '      <text x="185" y="106" text-anchor="middle" fill="var(--diag-ink)" font-size="14">短 Rollout</text>',
-    '      <rect x="260" y="84" width="234" height="34" rx="4" fill="var(--diag-coral)" stroke="var(--diag-coral-stroke)" stroke-width="1.3" />',
-    '      <text x="377" y="106" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">同步屏障气泡（空等 32K）</text>',
-    '      <rect x="498" y="84" width="82" height="34" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.2" />',
-    '      <text x="539" y="106" text-anchor="middle" fill="var(--diag-ink)" font-size="14">重分片</text>',
-    '      <rect x="584" y="84" width="140" height="34" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.2" />',
-    '      <text x="654" y="106" text-anchor="middle" fill="var(--diag-ink)" font-size="14">Trainer 更新</text>',
-
-    '      <text x="36" y="154" fill="var(--diag-ink)" font-size="14" font-weight="600">长尾卡</text>',
-    '      <rect x="114" y="132" width="380" height="34" rx="4" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.4" />',
-    '      <text x="304" y="154" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="600">超长 32K 思维链 / 慢沙箱 Rollout（决定步长）</text>',
-    '      <rect x="498" y="132" width="82" height="34" rx="4" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.2" />',
-    '      <text x="539" y="154" text-anchor="middle" fill="var(--diag-ink)" font-size="14">重分片</text>',
-    '      <rect x="584" y="132" width="140" height="34" rx="4" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.2" />',
-    '      <text x="654" y="154" text-anchor="middle" fill="var(--diag-ink)" font-size="14">Trainer 更新</text>',
-
-    '      <!-- Lower Panel: Async Disaggregated -->',
-    '      <rect x="20" y="198" width="720" height="168" rx="8" fill="var(--diag-green)" stroke="var(--diag-green-stroke)" stroke-width="1.5" />',
-    '      <text x="36" y="222" fill="var(--diag-ink)" font-size="14" font-weight="700">异步分离（AReaL 2.77× 加速 · slime + APRIL 主动部分续推 +20% 吞吐）</text>',
-
-    '      <rect x="36" y="238" width="222" height="96" rx="6" fill="var(--diag-blue)" stroke="var(--diag-blue-stroke)" stroke-width="1.5" />',
-    '      <text x="147" y="264" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">独立 Rollout 池 (FP8)</text>',
-    '      <text x="147" y="288" text-anchor="middle" fill="var(--diag-ink)" font-size="14">vLLM / SGLang 流式生成</text>',
-    '      <text x="147" y="312" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">APRIL 截断长尾下步续推</text>',
-
-    '      <rect x="294" y="244" width="168" height="84" rx="6" fill="var(--diag-amber)" stroke="var(--diag-amber-stroke)" stroke-width="1.5" />',
-    '      <text x="378" y="270" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">经验池 + TIS</text>',
-    '      <text x="378" y="294" text-anchor="middle" fill="var(--diag-ink)" font-size="14">有界陈旧度控制 η</text>',
-    '      <text x="378" y="316" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">校正 FP8/BF16 偏置</text>',
-
-    '      <rect x="498" y="238" width="226" height="96" rx="6" fill="var(--diag-bg)" stroke="var(--diag-green-stroke)" stroke-width="1.6" />',
-    '      <text x="611" y="264" text-anchor="middle" fill="var(--diag-ink)" font-size="14" font-weight="700">独立 Trainer 池 (BF16)</text>',
-    '      <text x="611" y="288" text-anchor="middle" fill="var(--diag-ink)" font-size="14">Megatron / FSDP2 满载</text>',
-    '      <text x="611" y="312" text-anchor="middle" fill="var(--diag-ink-muted)" font-size="14">GSPO / 解耦 PPO 持续更新</text>',
-
-    '      <!-- Async Arrows -->',
-    '      <line x1="258" y1="286" x2="290" y2="286" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d2-arrow-solid)" />',
-    '      <line x1="462" y1="286" x2="494" y2="286" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d2-arrow-solid)" />',
-    '      <path d="M611 334 L611 354 L147 354 L147 338" fill="none" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b4-d2-arrow-dashed)" />',
-
-    '      <!-- Legend -->',
-    '      <line x1="28" y1="392" x2="68" y2="392" stroke="var(--diag-ink)" stroke-width="2" marker-end="url(#b4-d2-arrow-solid)" />',
-    '      <text x="78" y="397" fill="var(--diag-ink)" font-size="14">实线：轨迹、奖励与 Logprob 数据流</text>',
-    '      <line x1="406" y1="392" x2="446" y2="392" stroke="var(--diag-line)" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#b4-d2-arrow-dashed)" />',
-    '      <text x="456" y="397" fill="var(--diag-ink-muted)" font-size="14">虚线：异步权重版本广播控制</text>',
-    '    </svg>',
-    '  </div>',
-    '  <figcaption class="diagram-caption">图 B4-2：同步混部 RL 受限于长尾 Rollout 屏障气泡；异步分离池（AReaL / slime+APRIL）配合有界陈旧度与 TIS 实现全集群高利用率。</figcaption>',
-    '</figure>',
-
-    '<h2 id="b4-quant">四、数量级估算与实测对照：GRPO / Dr.GRPO / DAPO / GSPO 黄金算例</h2>',
-    '<p>设定同一道数学题的 <code>G = 4</code> 条 Rollout：奖励 <strong><code>r = [1, 0, 0, 0]</code></strong>，输出长度 <strong><code>len = [200, 100, 500, 1000]</code></strong>（组内总 Token 数 <code>Σ|o_j| = 1,800</code>），Dr.GRPO 固定定长常数 <strong><code>C = 1,000</code></strong>。下面精确核对每一个数字：</p>',
-
-    '<div class="math-block">',
-    '  <div><strong>① 组统计量（严守总体标准差 ddof = 0 口径！）</strong></div>',
-    '  <div>mean(r) = (1 + 0 + 0 + 0) / 4 = 0.25</div>',
-    '  <div>std(r, ddof=0) = sqrt((0.75² + 3 × 0.25²) / 4) = sqrt(3/16) = 0.433013 ≈ 0.4330</div>',
-    '  <div>（警示：若误用 PyTorch 默认 torch.std(r) 即 ddof=1，会算出 0.5000，导致优势偏小 13.4%！）</div>',
-    '  <div><strong>② 优势与偏差定量对照</strong></div>',
-    '  <div>GRPO 优势 Â_i = (r_i - 0.25) / 0.433013 = [+1.7321, -0.5774, -0.5774, -0.5774]</div>',
-    '  <div>Dr.GRPO 优势 Â_i = r_i - 0.25           = [+0.7500, -0.2500, -0.2500, -0.2500]</div>',
-    '  <div>GSPO 离群压缩（995 tok @ 1.02 + 5 tok @ 1.80）：s_i = exp((995·ln 1.02 + 5·ln 1.80)/1000) = 1.02290（算术平均 1.02390 错）</div>',
-    '</div>',
-
-    '<div class="data-table-wrap">',
-    '  <table class="data-table">',
-    '    <thead>',
-    '      <tr>',
-    '        <th scope="col">轨迹与结果</th>',
-    '        <th scope="col" class="num">长度 |o_i|</th>',
-    '        <th scope="col" class="num">GRPO 优势 Â_i</th>',
-    '        <th scope="col" class="num">GRPO 每 Token 权重<br>Â_i / |o_i| (未乘 1/G)</th>',
-    '        <th scope="col" class="num">Dr.GRPO 每 Token 权重<br>Â_i / C (未乘 1/G)</th>',
-    '        <th scope="col" class="num">DAPO 每 Token 权重<br>Â_i / Σ|o_j|</th>',
-    '      </tr>',
-    '    </thead>',
-    '    <tbody>',
-    '      <tr>',
-    '        <td><code>o1</code>（答对，<code>r = 1</code>）</td>',
-    '        <td class="num">200</td>',
-    '        <td class="num">+1.7321</td>',
-    '        <td class="num">+0.008660</td>',
-    '        <td class="num">+0.000750</td>',
-    '        <td class="num">+0.000962</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><code>o2</code>（短错答，<code>r = 0</code>）</td>',
-    '        <td class="num">100</td>',
-    '        <td class="num">-0.5774</td>',
-    '        <td class="num"><strong>-0.005774</strong></td>',
-    '        <td class="num"><strong>-0.000250</strong></td>',
-    '        <td class="num">-0.000321</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><code>o3</code>（中错答，<code>r = 0</code>）</td>',
-    '        <td class="num">500</td>',
-    '        <td class="num">-0.5774</td>',
-    '        <td class="num">-0.001155</td>',
-    '        <td class="num"><strong>-0.000250</strong></td>',
-    '        <td class="num">-0.000321</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><code>o4</code>（长废话错答，<code>r = 0</code>）</td>',
-    '        <td class="num">1,000</td>',
-    '        <td class="num">-0.5774</td>',
-    '        <td class="num"><strong>-0.000577 (轻 10.0×!)</strong></td>',
-    '        <td class="num"><strong>-0.000250 (零偏差)</strong></td>',
-    '        <td class="num">-0.000321</td>',
-    '      </tr>',
-    '    </tbody>',
-    '  </table>',
-    '</div>',
-    '<p class="table-note">*注：表中 GRPO 与 Dr.GRPO 列严格展示<strong>组内单条轨迹的每 Token 梯度权重 <code>Â_i / |o_i|</code> 与 <code>Â_i / C</code>（未乘外层组均值系数 <code>1/G = 1/4</code>）</strong>，与 Calc 5 实验室口径逐位一致；对比 <code>o2</code> 与 <code>o4</code> 可一眼看出 GRPO 的 <strong><code>10.0×</code> 长度惩罚失真</strong>，而 Dr.GRPO 与 DAPO 对三条错答施加完全均匀的每 Token 惩罚。</p>',
-
-    '<p>在下方推理 RL 动力学实验室中，你可以自由编辑每条 Rollout 的对错与长度、制造全 0 / 全 1 退化组或注入 MoE 离群 Token，亲手验证 GRPO、Dr.GRPO、DAPO 与 GSPO 的实时数值差异：</p>',
-    '<div class="lab-mount" data-lab="calc-5"></div>',
-
-    '<h2 id="b4-code">五、核心机制代码骨架：GRPO vs Dr.GRPO vs GSPO 损失函数对照</h2>',
-    '<p>以下 26 行代码把三大推理 RL 目标函数的核心区别摊开对比——请特别留意第 7 行 <code>unbiased=False</code>（<code>ddof=0</code>）与第 22 行 GSPO 的序列级几何平均（配合第 3 / 24 行的紧裁剪区间 <code>eps_seq=4e-4</code>）：</p>',
-
-    '<pre class="code-block"><code data-lang="python">import torch\n' +
-    '\n' +
-    'def rlvr_losses(logp_new, logp_old, mask, rewards, C=1000.0, eps=0.2, eps_seq=4e-4):\n' +
-    '    # logp_*:[G, T], mask:[G, T] (1=有效输出 Token), rewards:[G]\n' +
-    '    lengths = mask.sum(dim=-1).clamp_min(1.0)               # [G]\n' +
-    '    mu = rewards.mean()\n' +
-    '    sigma = rewards.std(unbiased=False)                     # 总体标准差 ddof=0!\n' +
-    '    log_ratio = (logp_new - logp_old) * mask                # [G, T]\n' +
-    '    rho_tok = torch.exp(log_ratio)                          # Token 级比率\n' +
-    '\n' +
-    '    # 1) Vanilla GRPO：÷sigma 且 ÷|o_i|（长错答惩罚轻 10x）\n' +
-    '    adv_grpo = ((rewards - mu) / (sigma + 1e-8))[:, None]\n' +
-    '    surr_g = torch.minimum(rho_tok * adv_grpo, rho_tok.clamp(1 - eps, 1 + eps) * adv_grpo)\n' +
-    '    loss_grpo = -((surr_g * mask).sum(dim=-1) / lengths).mean()\n' +
-    '\n' +
-    '    # 2) Dr.GRPO：去 ÷sigma 且 ÷固定常数 C（零长度偏差 &amp; 零难度偏差）\n' +
-    '    adv_dr = (rewards - mu)[:, None]\n' +
-    '    surr_d = torch.minimum(rho_tok * adv_dr, rho_tok.clamp(1 - eps, 1 + eps) * adv_dr)\n' +
-    '    loss_drgrpo = -((surr_d * mask).sum(dim=-1) / C).mean()\n' +
-    '\n' +
-    '    # 3) GSPO：序列级几何平均重要性比率 s_i + 紧裁剪 eps_seq（稳态 MoE RL）\n' +
-    '    s_seq = torch.exp(log_ratio.sum(dim=-1) / lengths)      # [G] 几何平均!\n' +
-    '    adv_seq = (rewards - mu) / (sigma + 1e-8)\n' +
-    '    surr_s = torch.minimum(s_seq * adv_seq, s_seq.clamp(1 - eps_seq, 1 + eps_seq) * adv_seq)\n' +
-    '    loss_gspo = -surr_s.mean()\n' +
-    '    return loss_grpo, loss_drgrpo, loss_gspo</code></pre>',
-
-    '<h2 id="b4-evolution">六、演进脉络与工程权衡：对齐算法与 RL 基础设施选型</h2>',
-    '<div class="data-table-wrap">',
-    '  <table class="data-table">',
-    '    <thead>',
-    '      <tr>',
-    '        <th scope="col">算法 / 基础设施</th>',
-    '        <th scope="col">在线 / 离线</th>',
-    '        <th scope="col">显存 / 吞吐特征</th>',
-    '        <th scope="col">核心优势</th>',
-    '        <th scope="col">适用边界</th>',
-    '      </tr>',
-    '    </thead>',
-    '    <tbody>',
-    '      <tr>',
-    '        <td><strong>DPO / SimPO</strong></td>',
-    '        <td>离线偏好</td>',
-    '        <td>最省显存（无 Rollout / Critic）</td>',
-    '        <td>实现简单、收敛快</td>',
-    '        <td>对话风格与安全偏好对齐，不适合高难推理探索</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>DAPO / Dr.GRPO</strong></td>',
-    '        <td>在线 RLVR</td>',
-    '        <td>无 Critic（省 ~50% 训练显存）</td>',
-    '        <td>消熵坍缩、零梯度与 10× 长度偏差</td>',
-    '        <td>稠密推理模型数学/代码 RLVR 首选</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>GSPO</strong></td>',
-    '        <td>在线 RLVR</td>',
-    '        <td>序列级裁剪（无路由重放税）</td>',
-    '        <td>根治 MoE 路由漂移崩溃</td>',
-    '        <td><strong>稀疏 MoE 模型大规模 RLVR / Agentic RL 必选</strong></td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>veRL / OpenRLHF</strong></td>',
-    '        <td>同步混部</td>',
-    '        <td>零冗余重分片，易受长尾拖累</td>',
-    '        <td>严格 On-Policy，调试直观</td>',
-    '        <td>中小集群、短上下文（≤8K）快速验证</td>',
-    '      </tr>',
-    '      <tr>',
-    '        <td><strong>AReaL / slime+APRIL</strong></td>',
-    '        <td>异步分离</td>',
-    '        <td>2.77× 加速 / +20% Rollout 吞吐</td>',
-    '        <td>彻底消除 32K 与沙箱长尾气泡</td>',
-    '        <td>大规模长思维链推理 RL 与多轮工具 Agentic RL</td>',
-    '      </tr>',
-    '    </tbody>',
-    '  </table>',
-    '</div>',
-
-    '<h2 id="b4-pitfalls">七、谬误与陷阱（Fallacies &amp; Pitfalls）</h2>',
-    '<div class="pitfall-box">',
-    '  <p class="callout-title">推理 RL 算法复现与集群工程中最容易踩中的 4 个陷阱</p>',
-    '  <ul>',
-    '    <li><strong>谬误 1：“实现 GRPO 时随手调 <code>torch.std(r)</code>，而且觉得按样本长度平均 <code>1/|o_i|</code> 很公平。”</strong><br>真相与实测：<code>torch.std(r)</code> 默认 <code>unbiased=True</code>（<code>ddof=1</code>），在 <code>G=4</code> 下算出 <code>0.5000</code> 而非总体标准差 <code>0.4330</code>，静默改变优势幅值；更严重的是 <code>1/|o_i|</code> 让 1,000-token 错答的每 Token 惩罚比 100-token 错答轻了 <strong><code>10.0×</code></strong>，直接诱导模型在不会做时胡言乱语拉长输出！</li>',
-    '    <li><strong>谬误 2：“给 GSPO 套用算术平均比率，或者沿用 PPO 的裁剪阈值 <code>ε = 0.20</code>。”</strong><br>真相与实测：算术平均（<code>1.02390</code>）违背联合概率乘法并放纵 MoE 离群尖峰，必须用几何平均 <code>exp(mean(log ρ))</code>（<code>1.02290</code>）；同时因为序列几何均值平滑了单 Token 波动，继续用 <code>ε = 0.20</code> 会令裁剪门完全形同虚设，GSPO 裁剪范围必须收紧到 <strong><code>3×10⁻⁴ – 4×10⁻⁴</code></strong>。</li>',
-    '    <li><strong>谬误 3：“Rollout 用 FP8 vLLM/SGLang、Trainer 用 BF16 Megatron 都是同一份权重，直接当纯 On-Policy 算就行。”</strong><br>真相与实测：FP8 与 BF16 在长序列（16K–32K）上累积的对数概率差异足以使 <code>π_train_old / π_rollout</code> 显著偏离 1.0，不加 <strong>TIS（截断重要性采样）</strong>校正就会把量化噪声当成策略偏移灌进梯度，诱发后期莫名掉点。</li>',
-    '    <li><strong>谬误 4：“既然 R1-Zero 纯 RL 很神奇，直接拿 7B 基座模型从零跑 RLVR 也能超越蒸馏。”</strong><br>真相与实测：DeepSeek-R1 消融实验明确证实，对于 <code>1.5B–7B</code> 小基座模型，用强教师的 <code>~800k</code> 条验证轨迹做 SFT 蒸馏在数学与代码基准上大幅碾压从零纯 RL。正确工程路径是<strong>强模型靠 RLVR 破上限，小模型先蒸馏再辅以轻量在轨 RL</strong>。</li>',
-    '  </ul>',
-    '</div>',
-
-    '<h2 id="b4-wrapup">八、本章速查、小结、思考题与参考文献</h2>',
-    '<div class="cheatsheet-box">',
-    '  <h3 id="b4-cheatsheet">1. 本章核心算法与系统指标速查表</h3>',
-    '  <div class="data-table-wrap">',
-    '    <table class="cheatsheet-table">',
-    '      <thead>',
-    '        <tr><th scope="col">方法 / 系统</th><th scope="col">核心公式 / 关键参数</th><th scope="col">实测标杆效果</th></tr>',
-    '      </thead>',
-    '      <tbody>',
-    '        <tr><td><strong>GRPO</strong></td><td><code>Â_i=(r_i-μ)/σ (ddof=0)</code> + Schulman K3 KL</td><td>砍掉 Critic 网络；但存在 10× 长度偏差与 MoE 不稳</td></tr>',
-    '        <tr><td><strong>DAPO</strong></td><td><code>ε_low=0.20, ε_high=0.28</code> + 动态采样 + Token 级 Loss</td><td>Qwen2.5-32B 达 <strong>50% AIME 2024</strong>（步数减半）</td></tr>',
-    '        <tr><td><strong>Dr.GRPO</strong></td><td><code>Â_i = r_i - μ</code>，长度归一改为固定常数 <code>1/C</code></td><td>彻底消除回复长度偏差与题目难度偏差</td></tr>',
-    '        <tr><td><strong>GSPO</strong></td><td><code>s_i = exp((1/|y_i|) Σ log ρ_(i,t))</code>，<code>ε_seq ≈ 3–4×10⁻⁴</code></td><td>稳态训练 Qwen3 稀疏 MoE RL，零路由重放开销</td></tr>',
-    '        <tr><td><strong>DeepSeek-R1 蒸馏</strong></td><td>R1 四阶段产出 <code>~800k</code> 轨迹 SFT 至 1.5B–70B</td><td>小模型蒸馏显著优于从零直接 RLVR</td></tr>',
-    '        <tr><td><strong>异步 RL 基础设施</strong></td><td>AReaL（有界陈旧度）· slime + APRIL · TIS 校正</td><td>Rollout 占 70–90%；AReaL <strong>2.77×</strong> 加速、APRIL <strong>+20%</strong> 吞吐</td></tr>',
-    '      </tbody>',
-    '    </table>',
-    '  </div>',
-    '</div>',
-
-    '<div class="chapter-summary">',
-    '  <h3 id="b4-summary">2. 本章小结</h3>',
-    '  <ul>',
-    '    <li>现代后训练通过“Mid-training 补能力 → SFT 记格式 → RLVR 探上限”分工协作，用可验证程序裁判替代易被刷分的 Reward Model。</li>',
-    '    <li>2025 推理 RL 算法演进精准修复了 GRPO 的三大数学软肋：DAPO 治熵坍缩与零梯度、Dr.GRPO 治 10× 长度偏差与难度偏差、GSPO 用序列级几何平均重要性比率彻底驯服 MoE RL 路由漂移崩溃。</li>',
-    '    <li>RL 基础设施的本质瓶颈是 70–90% 的 Rollout 长尾延迟与训推精度割裂；行业正从同步混部（veRL/OpenRLHF）全面转向异步分离（AReaL / slime+APRIL + TIS），并向多轮工具调用的 Agentic RL（ARLT）演进。</li>',
-    '    <li>至此，模型训练（Track B）与底层系统（Track A）已全部打通；进入 <a href="#c1">Track C · Agent 机制（C1）</a>，看这些强推理模型如何在生产级 Harness、上下文工程与安全沙箱中化为可控的自主智能体。</li>',
-    '  </ul>',
-    '</div>',
-
-    '<h3 id="b4-questions">3. 思考题</h3>',
-    '<div class="thought-questions">',
-    '  <ol>',
-    '    <li>',
-    '      <p><span class="badge-diff">★☆☆</span> <strong>在 <code>r = [1, 0, 0, 0]</code> 的 4 条 Rollout 算例中，如果我们把正确回答的长度也拉长（<code>len = [1000, 100, 500, 1000]</code>），GRPO 的 <code>1/|o_i|</code> 会如何扭曲对“长正确思维链”的激励？Dr.GRPO 与 DAPO 又表现如何？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>在 GRPO 下，长正确回答 <code>o1</code>（1,000 tokens）每个 Token 拿到的正激励变成 <code>+1.7321 / 1000 = +0.001732</code>，比 200-token 短正确回答（<code>+0.008660</code>）小了 5×——也就是 GRPO 同时<strong>偏爱短的正确回答、纵容长的错误回答</strong>！而 Dr.GRPO（固定 <code>/ C</code>）和 DAPO（统一 <code>/ Σ|o_j|</code>）让长正确轨迹的每个推理 Token 获得与短轨迹完全相同的单位激励，公平鼓励深度思考。</p></div>',
-    '      </details>',
-    '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★☆</span> <strong>假设一条 <code>500</code>-token 的 MoE 轨迹中，498 个 Token 的比率为 <code>1.00</code>，仅 2 个 Token 因专家路由切换跳到了 <code>3.00</code>。请计算 GSPO 序列级几何平均 <code>s_i</code>，并与简单算术平均对比；若裁剪阈值为 <code>ε_seq = 4×10⁻⁴</code>，该轨迹是否会被裁剪？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>几何平均：<code>s_i = exp((498·ln(1.00) + 2·ln(3.00)) / 500) = exp(2.1972 / 500) = exp(0.004394) = 1.00440</code>；而算术平均为 <code>(498 + 6) / 500 = 1.00800</code>（偏差接近几何平均的两倍！）。由于 <code>1.00440 &gt; 1 + 0.0004 = 1.0004</code>，在 <code>ε_seq = 4×10⁻⁴</code> 紧裁剪下该轨迹会被干净稳妥地截断，防止单次路由剧变冲击整步梯度。</p></div>',
-    '      </details>',
-    '    </li>',
-    '    <li>',
-    '      <p><span class="badge-diff">★★★</span> <strong>在异步分离 RL 系统（如 AReaL）中，如果把最大允许策略陈旧度（Max Staleness <code>η</code>）设得非常大（例如允许消费 30 步以前的旧权重生成的轨迹），集群 Rollout 利用率可以逼近 100%，为什么实际生产中却必须严格限制 <code>η</code>？</strong></p>',
-    '      <details>',
-    '        <summary>查看参考思路</summary>',
-    '        <div><p>随着策略版本差距拉大，旧轨迹与当前策略 <code>π_θ</code> 的分布散度迅速扩大，导致重要性采样比率 <code>s_i(θ)</code>（或 <code>ρ_(i,t)</code>）大面积撞上裁剪边界而被零梯度截断，看似吞吐拉满实则<strong>有效样本效率（Effective Sample Size）断崖下跌</strong>甚至引发离策略不稳定；因此异步 RL 必须在“消除气泡的系统吞吐”与“保持近 On-Policy 的算法收敛率”之间通过有界陈旧度 <code>η</code>（通常 1–4 步）与动态 P:T 池配比取得帕累托最优。</p></div>',
-    '      </details>',
-    '    </li>',
-    '  </ol>',
-    '</div>',
-
-    '<h3 id="b4-refs">4. 参考文献</h3>',
-    '<ol class="ref-list">',
-    '  <li><strong>方法论参考（李博杰）</strong>：《深入理解 AI Infra：量化分析与系统设计》（<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a>）与《深入理解 AI Agent：设计原理与工程实践》（<a href="https://github.com/bojieli/ai-agent-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-agent-book</a>）（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
-    '  <li><strong>DPO &amp; SimPO</strong>: Rafael Rafailov et al. <em>DPO</em> (<a href="https://arxiv.org/abs/2305.18290" target="_blank" rel="noopener noreferrer">arXiv:2305.18290</a>); Yu Meng et al. <em>SimPO</em> (<a href="https://arxiv.org/abs/2405.14734" target="_blank" rel="noopener noreferrer">arXiv:2405.14734</a>).</li>',
-    '  <li><strong>GRPO &amp; DeepSeek-R1</strong>: Zhihong Shao et al. <em>DeepSeekMath / GRPO</em> (<a href="https://arxiv.org/abs/2402.03300" target="_blank" rel="noopener noreferrer">arXiv:2402.03300</a>); DeepSeek-AI <em>DeepSeek-R1</em> (<a href="https://arxiv.org/abs/2501.12948" target="_blank" rel="noopener noreferrer">arXiv:2501.12948</a>).</li>',
-    '  <li><strong>DAPO / Dr.GRPO / GSPO</strong>: ByteDance Seed <em>DAPO</em> (<a href="https://arxiv.org/abs/2503.14476" target="_blank" rel="noopener noreferrer">arXiv:2503.14476</a>); Zichen Liu et al. <em>Dr.GRPO</em> (<a href="https://arxiv.org/abs/2503.20783" target="_blank" rel="noopener noreferrer">arXiv:2503.20783</a>); Chujie Zheng et al. <em>GSPO</em> (<a href="https://arxiv.org/abs/2507.18071" target="_blank" rel="noopener noreferrer">arXiv:2507.18071</a> · <a href="https://qwenlm.github.io/blog/gspo/" target="_blank" rel="noopener noreferrer">Qwen GSPO Blog</a>).</li>',
-    '  <li><strong>RL 基础设施与 Agentic RL</strong>: HybridFlow / veRL (<a href="https://arxiv.org/abs/2409.19256" target="_blank" rel="noopener noreferrer">arXiv:2409.19256</a>); AReaL (<a href="https://arxiv.org/abs/2505.24298" target="_blank" rel="noopener noreferrer">arXiv:2505.24298</a>); slime (<a href="https://github.com/THUDM/slime" target="_blank" rel="noopener noreferrer">github.com/THUDM/slime</a>); APRIL (<a href="https://arxiv.org/abs/2509.18521" target="_blank" rel="noopener noreferrer">arXiv:2509.18521</a>); SWE-smith (<a href="https://arxiv.org/abs/2504.21798" target="_blank" rel="noopener noreferrer">arXiv:2504.21798</a>); WebRL (<a href="https://arxiv.org/abs/2411.02337" target="_blank" rel="noopener noreferrer">arXiv:2411.02337</a>).</li>',
+    '  <li><span class="ref-venue">Apache-2.0 · 2026</span><strong>李博杰 (Bojie Li)</strong>：《深入理解 AI Infra：量化分析与系统设计》（低精度硬件数值与大规模训练系统稳定性分析），<a href="https://github.com/bojieli/ai-infra-book" target="_blank" rel="noopener noreferrer">github.com/bojieli/ai-infra-book</a> · <a href="https://bojieli.github.io/ai-infra-book/" target="_blank" rel="noopener noreferrer">在线版</a>（完整致谢见 <a href="#references">参考文献与原著致谢</a>）。</li>',
+    '  <li><span class="ref-venue">DeepSeek 2024–2025</span><strong>DeepSeek-V3 FP8 &amp; DeepGEMM</strong>: DeepSeek-AI. <em>DeepSeek-V3 Technical Report</em> (<a href="https://arxiv.org/abs/2412.19437" target="_blank" rel="noopener noreferrer">arXiv:2412.19437</a>) · <em>DeepGEMM FP8 Kernels</em> (<a href="https://github.com/deepseek-ai/DeepGEMM" target="_blank" rel="noopener noreferrer">github.com/deepseek-ai/DeepGEMM</a>).</li>',
+    '  <li><span class="ref-venue">NVIDIA Sept 2025</span><strong>NVIDIA NVFP4 Pretraining &amp; Architecture</strong>: NVIDIA Research. <em>Pretraining Large Language Models with NVFP4</em> (<a href="https://arxiv.org/abs/2509.25149" target="_blank" rel="noopener noreferrer">arXiv:2509.25149</a>) · <em>NVFP4 Technical Blog</em> (<a href="https://developer.nvidia.com/blog/introducing-nvfp4-for-efficient-and-accurate-low-precision-inference/" target="_blank" rel="noopener noreferrer">developer.nvidia.com/blog/introducing-nvfp4...</a>).</li>',
+    '  <li><span class="ref-venue">Cursor 2025</span><strong>Cursor Engineering — Custom MXFP8 MoE Kernels</strong>: Production Blackwell OCP MXFP8 (<code>block-32 E8M0</code>) <code>1.5×</code> MoE Training Speedup. <a href="https://cursor.com/blog/kernels" target="_blank" rel="noopener noreferrer">cursor.com/blog/kernels</a></li>',
+    '  <li><span class="ref-venue">ICLR 2025 / Oct 2026</span><strong>Scaling Laws for Precision &amp; Mixed-Precision Cliffs</strong>: Tanishq Kumar et al. (<a href="https://arxiv.org/abs/2411.04330" target="_blank" rel="noopener noreferrer">arXiv:2411.04330</a>) · 2026 Extension (<a href="https://arxiv.org/abs/2610.17637" target="_blank" rel="noopener noreferrer">arXiv:2610.17637</a>).</li>',
+    '  <li><span class="ref-venue">arXiv 2025</span><strong>Moonlight (Muon Scaling)</strong>: Jingyuan Liu et al. <em>Muon is Scalable for LLM Training</em>. <a href="https://arxiv.org/abs/2502.16982" target="_blank" rel="noopener noreferrer">arXiv:2502.16982</a></li>',
+    '  <li><span class="ref-venue">Moonshot AI 2025</span><strong>Kimi K2 (MuonClip &amp; QK-Clip τ=100)</strong>: Moonshot AI. <em>Kimi K2: Open Agentic Intelligence</em>. <a href="https://arxiv.org/abs/2507.20534" target="_blank" rel="noopener noreferrer">arXiv:2507.20534</a></li>',
+    '  <li><span class="ref-venue">arXiv 2024</span><strong>SOAP (Shampoo + Adam in Eigenbasis)</strong>: Nikhil Vyas et al. <em>SOAP: Improving and Stabilizing Shampoo using Adam</em>. <a href="https://arxiv.org/abs/2409.11321" target="_blank" rel="noopener noreferrer">arXiv:2409.11321</a></li>',
+    '  <li><span class="ref-venue">Zhipu AI 2025</span><strong>GLM-4.5 (Large-Scale Muon + FP8 Stability)</strong>: Zhipu AI. <em>GLM-4.5: Agentic, Reasoning, and Coding (ARC) Foundation Models</em>. <a href="https://arxiv.org/abs/2508.06471" target="_blank" rel="noopener noreferrer">arXiv:2508.06471</a></li>',
+    '  <li><span class="ref-venue">NSDI 2025</span><strong>ByteCheckpoint</strong>: Borui Wan et al. <em>ByteCheckpoint: A Unified Checkpointing System for Large Foundation Model Development</em>. <a href="https://arxiv.org/abs/2407.20143" target="_blank" rel="noopener noreferrer">arXiv:2407.20143</a></li>',
+    '  <li><span class="ref-venue">arXiv Sept 2025 / Meta PyTorch</span><strong>ByteRobust &amp; PyTorch TorchFT</strong>: ByteDance <em>ByteRobust</em> (<a href="https://arxiv.org/abs/2509.16293" target="_blank" rel="noopener noreferrer">arXiv:2509.16293</a>) · Meta PyTorch <em>TorchFT</em> (<a href="https://github.com/meta-pytorch/torchft" target="_blank" rel="noopener noreferrer">github.com/meta-pytorch/torchft</a>).</li>',
+    '  <li><span class="ref-venue">Meta 2024 / arXiv 2025–2026</span><strong>Meta Llama-3 16K H100 Failure Taxonomy &amp; GPU SDC Forensics</strong>: Llama-3 (<a href="https://arxiv.org/abs/2407.21783" target="_blank" rel="noopener noreferrer">arXiv:2407.21783</a>) · GPU SDC 2025 (<a href="https://arxiv.org/abs/2502.12340" target="_blank" rel="noopener noreferrer">arXiv:2502.12340</a>) · GPU SDC 2026 (<a href="https://arxiv.org/abs/2605.04213" target="_blank" rel="noopener noreferrer">arXiv:2605.04213</a>).</li>',
     '</ol>'
   ].join('\n');
 
@@ -1882,20 +2557,21 @@
       id: 'b1',
       track: 'training',
       code: 'B1',
-      title: '现代大模型架构演进：MLA、原生稀疏与混合线性注意力',
-      subtitle: 'Modern LLM Architecture Frontiers: MLA, Sparse & Hybrid Attention',
+      title: '现代大模型架构深度解析：MLA、稀疏/混合线性、MoE 与 MTP',
+      subtitle: 'Modern LLM Architecture Deep Mechanics: MLA, Sparse/Hybrid, MoE & MTP',
       difficulty: 3,
-      readMinutes: 22,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师'],
+      readMinutes: 34,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
       prerequisites: [
         '熟悉标准 Transformer Self-Attention 与 FFN 矩阵维度变换',
-        '已了解 GPU HBM 带宽墙与 KV Cache 基本概念（建议先读 A1 / A3）'
+        '已了解 GPU HBM 带宽墙、屋顶线模型与 KV Cache 显存账本（建议先读 A1 / A3）',
+        '理解基础混合精度（BF16 / FP8）与稀疏条件计算概念'
       ],
       keyTakeaways: [
-        '现代大模型架构演进本质上是对 HBM 显存容量墙、带宽墙与深层数值稳定性的算法级回应',
-        'DeepSeek MLA 通过 512 维联合潜变量压缩、解耦共享 64 维 RoPE 键与解码权重吸收，BF16 比 MHA 压缩 56.89×（-98.24%），FlashMLA FP8 仅 40,016 B/tok（128K 上下文 5.24 GB / 4.88 GiB）',
-        '原生可训练稀疏（NSA/MoBA/DSA）与 3:1 混合线性注意力（Gated DeltaNet + Full GQA）将超长上下文推向亚二次与 O(1) 常量状态区',
-        '无辅助损失动态偏置 MoE 路由（s+b 仅用于 Top-K 选人，门控归一化只用原始 s）在不污染 LM 梯度下实现零丢弃负载均衡'
+        '现代 Transformer 块通过 Zero-Centered RMSNorm、QK-Norm、ResFormer 值残差、Soft-Capping 与 SwiGLU 8/3 参数守恒，在 100+ 层深度与 20T+ tokens 训练中维持高秩稳态',
+        'DeepSeek-V3 MLA 以 512+64 维潜变量压缩与解耦共享 RoPE 将 BF16 KV 压至 70,272 B/tok（缩小 56.89×），FlashMLA FP8 为 656 B/层（128K 仅 5.24 GB）；但必须区分 Prefill 解压（规避 4.00× NoPE / 3.40× 总核 FLOP 陷阱）与 Decode 吸收（AI 1.00→424.59 FLOPs/B）',
+        '256K–1M+ 超长上下文已收敛为两条正交路线：原生可训练稀疏（NSA 组共享、MoBA、DeepSeek-V3.2 DSA FP8 闪电索引器）与混合线性（Qwen3-Next 3:1 GDN 仅 3.26 GB@128K、Kimi Linear 3:1 KDA+MLA -75% KV 且 1M TPOT 提速 6.3×）',
+        '细粒度共享 MoE 结合 MegaBlocks Dropless Grouped GEMM（0.00% 丢弃）、无辅助损失动态偏置路由（s+b 选人与原始 s 加权解耦）及因果顺序 MTP，实现训练表征与推理原生投机解码双赢'
       ],
       html: b1Html
     },
@@ -1903,20 +2579,21 @@
       id: 'b2',
       track: 'training',
       code: 'B2',
-      title: '预训练数据工程、缩放定律与 5D 分布式并行',
-      subtitle: 'Pre-training Data, Scaling Laws & 5D Distributed Parallelism',
+      title: '5D 分布式并行、激活重算与集群显存精确建模',
+      subtitle: '5D Distributed Parallelism, Activation Checkpointing & Exact Memory',
       difficulty: 3,
-      readMinutes: 24,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师'],
+      readMinutes: 32,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
       prerequisites: [
-        '理解反向传播计算图与集合通信原语（AllReduce / AllGather / ReduceScatter / All-to-All）',
-        '已了解机内 NVLink 与跨机 InfiniBand 的带宽层级差异（参考 A1）'
+        '理解反向传播前向激活保存机制与集合通信原语（AllReduce / AllGather / ReduceScatter / All-to-All）',
+        '已掌握机内 NVLink 与跨机 InfiniBand 的带宽层级差异及屋顶线建模（参考 A1 / A5）',
+        '熟悉现代 Transformer 与 MoE 层矩阵结构（参考 B1）'
       ],
       keyTakeaways: [
-        '现代预训练已从 Chinchilla（~20 tok/param）全面转向推理最优过训练（100–2,000+ tok/param），MoE 算力必须按激活参数 N_active 计算 C ≈ 6 N_active D',
-        '5D 并行的物理铁律是将 TP+SP / Ulysses / 局部 EP 锁在机内 NVLink 域，跨机 IB 仅承载 PP / Ring CP / DP / 节点限制 EP',
-        'AdamW 混合精度静态显存为 16Ψ 字节，ZeRO-3/FSDP2 通信量为 3Ψ 个 BF16 元素即 6((N_d-1)/N_d)Ψ 字节；FSDP2 逐参数 DTensor 消除 FlatParameter 碎片',
-        '在固定设备数 d=PP=8, M=32（B=B_in+W=2）下，DualPipe 将流水线气泡从 1F1B 的 17.9% 压至 5.9%（2× 权重）并掩盖 EP 通信；DualPipeV 将权重降回 1×（气泡 6.8%、峰值激活 8.5、2× P2P 通信）'
+        '混合精度训练的静态状态显存为 AdamW 16Ψ（Llama-3 70B 全集群 1,128.86 GB）vs Muon 12Ψ（理想 846.64 GB / 混合 855.06 GB）；单卡常因激活而非权重 OOM——Korthikanti 精确公式揭示 8K 序列无重算高达 237.57 GB（90.40% 来自注意力），开启 SP + 选择性注意力重算以 +4.76% FLOPs 压回 22.82 GB',
+        'ZeRO-1/2 每步跨机通信 2Ψ BF16 元素（4Ψ 字节 = 4.13 GB），ZeRO-3 / FSDP2 为 3Ψ 元素（6Ψ 字节 = 6.20 GB，1.5×）；FSDP2 逐参数 DTensor 消除 FSDP1 FlatParameter 碎片并原生组合 2D/3D DeviceMesh',
+        'Megatron TP+SP 将 4 次 AllReduce 拆为 4 次 AllGather + 4 次 ReduceScatter，通信量严格守恒在 8((t-1)/t)bsh BF16 元素（16((t-1)/t)bsh 字节 = 939.52 MB/层）同时切分 10 sbh 激活并严锁机内 NVLink 域',
+        '在 PP=8, M=32, F=1, B_tot=2(B_in=1, W=1) 标尺下，流水线气泡从 1F1B 的 17.9% 演化至 ZB1P 6.8%、ZB2P/ZBV 0.0%（ZBV 通过 Optimizer Post-Validation 消除全局梯度范数同步）；DualPipe 以 5.9% 气泡（2×权重）掩盖 EP 通信，DualPipeV 以 6.8% 气泡将权重降回 1×'
       ],
       html: b2Html
     },
@@ -1924,43 +2601,23 @@
       id: 'b3',
       track: 'training',
       code: 'B3',
-      title: '低精度预训练、Muon/MuonClip 优化器与训练稳定性',
-      subtitle: 'Low-Precision Training, Muon/MuonClip & Cluster Stability',
+      title: '低精度数值、下一代优化器与大规模训练稳定性',
+      subtitle: 'Low-Precision Numerics, Next-Gen Optimizers & Training Stability',
       difficulty: 3,
-      readMinutes: 20,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师'],
+      readMinutes: 30,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
       prerequisites: [
-        '理解 BF16/FP8 浮点尾数动态范围与 GPU Dense vs 2:4 Sparse 算力口径',
-        '熟悉 AdamW 16Ψ 优化器静态显存账本（参考 B2）与 Attention Logit 缩放'
+        '理解 IEEE-754 浮点尾数、指数动态范围与 GPU Dense 算力口径（参考 A1）',
+        '已掌握 AdamW 16Ψ 静态显存账本与 5D 并行分布式训练通信基础（参考 B2）',
+        '熟悉 MLA 解耦 RoPE 维度与注意力 Logit 缩放机制（参考 B1）'
       ],
       keyTakeaways: [
-        'DeepSeek-V3 用全链路 E4M3 在线 1×128 / 128×128 分块缩放叠加每 N_C=128 元素 FP32 CUDA Core 提升，绕过 Hopper WGMMA ~14-bit 尾数缺陷，相对 BF16 损失差 <0.25%',
-        'Blackwell 硬件原生支持 OCP MXFP8（block-32 E8M0，已用于生产 MoE 训练 1.5× 加速）与 NVFP4（block-16 两级缩放；推理成熟，预训练属 2025–2026 前沿研究）',
-        'Muon 5 步 Newton-Schulz 正交化带来 ~2× 算力效率并把 2D 权重静态显存从 16Ψ 降至 12Ψ（1D/Embedding 保持 AdamW）',
-        'Kimi K2 MuonClip（QK-Clip τ=100）事后按头缩放 W_q/W_k，彻底消除万亿规模 Logit 爆炸，1.04T MoE 训练 15.5T tokens 实现零 Loss Spike'
+        'BF16 在 1.0 处的 ULP 为 2⁻⁷ = 0.0078125，η=10⁻⁴ 时 |g| ≤ 39.0625 的更新会被 RTNE 静默清零；DeepSeek-V3 用全链路 E4M3 在线 1×128 / 128×128 分块与每 N_C=128 元素 FP32 CUDA Core 提升修复 Hopper WGMMA ~14-bit 累加缺陷，相对 BF16 损失差 <0.25%',
+        'Blackwell 时代推进至 OCP MXFP8（8.25 b/elem）与 NVIDIA NVFP4 预训练（0.5625 B 两级 16 元素 E4M3+FP32 缩放、2D 权重块转置一致性、Wgrad 随机 Hadamard 变换与无偏随机舍入 Var ≤ Δ²/4）',
+        'Muon 通过 5 步五次 Newton-Schulz 将 2D 动量矩阵条件数从 56.9× 压至 1.76× 并以 0.2·√max(A,B) 对齐 AdamW RMS（静态状态 16Ψ→12Ψ）；Kimi K2 MuonClip（QK-Clip τ=100）按头缩放并对 MLA 共享 k^R 做非对称切分，1.04T MoE 15.5T tokens 零 Loss Spike',
+        '面对万卡 186 min 级群 MTBF 与 80.57% Straggler 概率，必须以四类 Loss Spike 取证（Logit 爆炸、z-loss、β₂ 滞后、BF16 死区/SDC）配合异步 ByteCheckpoint、Gemini RDMA 热恢复（>13×）、ByteRobust 与 TorchFT 构建端到端容错闭环'
       ],
       html: b3Html
-    },
-    {
-      id: 'b4',
-      track: 'training',
-      code: 'B4',
-      title: '后训练对齐、推理强化学习（RLVR）与异步 RL 基础设施',
-      subtitle: 'Post-Training, Reasoning RL (RLVR) & Async RL Infrastructure',
-      difficulty: 3,
-      readMinutes: 25,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师', '应用 / Agent 开发者'],
-      prerequisites: [
-        '理解交叉熵损失、策略梯度与自回归解码（参考 A3）',
-        '了解 MoE 稀疏路由机制（参考 B1）与分布式并行重分片开销（参考 B2）'
-      ],
-      keyTakeaways: [
-        '现代后训练按预训练→Mid-training→SFT（记忆）→RL（探索与泛化）四阶段协作，RLVR 用可验证程序裁判规避 Reward Hacking',
-        'DAPO 修复熵坍缩与零梯度（AIME24 50%），Dr.GRPO 消除 10× 长度偏差与难度偏差，GSPO 用序列级几何平均重要性比率 s_i(θ) 彻底稳定 MoE RL',
-        '在 r=[1,0,0,0]、len=[200,100,500,1000] 算例下，GRPO（ddof=0 = 0.4330）对长错答惩罚轻 10.0×；GSPO 将 5 个 1.80 离群 Token 压缩为 s_i = 1.02290',
-        'RL 训练 70–90% 耗时在 Rollout 且受 32K 长尾拖累；基础设施正从同步混部（veRL）转向异步分离（AReaL 2.77× 加速、slime+APRIL +20%）并配 TIS 消除训推精度失配'
-      ],
-      html: b4Html
     }
   ]);
 })(typeof window !== 'undefined' ? window : globalThis);

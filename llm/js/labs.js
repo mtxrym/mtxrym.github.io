@@ -1,8 +1,8 @@
 /* ==========================================================================
-   LLM Engineering Guide — Interactive Engineering Labs & #labs Hub
+   LLM Engineering Guide v2 — Interactive Engineering Labs & #labs Hub
    Registers calc-1..calc-6, react-stepper, and window.LLMGuide.renderLabsHub
-   synchronously (before app.js boots). 100% flat token-based styling,
-   theme-reactive inline SVG charts, WAI-ARIA tabs, zero horizontal overflow.
+   synchronously (calc-7..calc-9 registered by labs-v2.js). 100% flat token
+   styling, theme-reactive inline SVG charts, WAI-ARIA tabs, zero overflow.
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -211,7 +211,10 @@
       { id: 'dsv3_h200', label: 'DeepSeek-V3 · 8×H200 FP8', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 8, promptLen: 4096, seqLen: 131072, batchSize: 32 } },
       { id: 'qwen_h200', label: 'Qwen3-Next 80B · 1×H200 FP8', patch: { gpu: 'h200_sxm', model: 'qwen3_next_80b', weightPrecision: 'fp8', kvPrecision: 'bf16', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 131072, batchSize: 8 } },
       { id: 'dsv3_gb200', label: 'DeepSeek-V3 · 8×GB200 NVFP4', patch: { gpu: 'gb200_gpu', model: 'deepseek_v3', weightPrecision: 'nvfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 8, promptLen: 8192, seqLen: 131072, batchSize: 64 } },
-      { id: 'hopper_fp4', label: 'Hopper FP4 边界测试', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'nvfp4', kvPrecision: 'bf16', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 8192, batchSize: 16 } }
+      { id: 'hopper_fp4', label: 'Hopper FP4 边界测试', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'nvfp4', kvPrecision: 'bf16', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 8192, batchSize: 16 } },
+      { id: 'rubin_dsv3', label: 'DeepSeek-V3 · 8×Vera Rubin NVFP4', patch: { gpu: 'vera_rubin_gpu', model: 'deepseek_v3', weightPrecision: 'nvfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 8, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
+      { id: 'kimi_lin_h200', label: 'Kimi Linear 48B · 1×H200 (KDA+MLA)', patch: { gpu: 'h200_sxm', model: 'kimi_linear_48b', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 131072, batchSize: 32 } },
+      { id: 'gemma3_nvfp4', label: 'Gemma 3 27B · 1×GB200 NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'gemma3_27b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 131072, batchSize: 64 } }
     ];
 
     container.innerHTML =
@@ -220,17 +223,17 @@
           '<p class="lab-title"><span class="lab-badge">LAB 1</span><span>显存、KV Cache 与屋顶线估算器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-1', 'a1', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('Dense TFLOPS 基准 · 128K = 131,072 tokens · GB (10⁹) vs GiB (2³⁰)') +
-        '<div class="lab-tabs" role="tablist" aria-label="计算器视图切换" data-role="calc1-tablist">' +
-          '<button type="button" role="tab" id="' + uid + '-tab-roofline" data-submode="roofline" aria-selected="' + (state.mode === 'roofline' ? 'true' : 'false') + '" aria-controls="' + uid + '-panel" tabindex="' + (state.mode === 'roofline' ? '0' : '-1') + '">屋顶线与推理延迟 (Roofline)</button>' +
-          '<button type="button" role="tab" id="' + uid + '-tab-kv" data-submode="kv" aria-selected="' + (state.mode === 'kv' ? 'true' : 'false') + '" aria-controls="' + uid + '-panel" tabindex="' + (state.mode === 'kv' ? '0' : '-1') + '">KV Cache 与显存账本 (HBM)</button>' +
+        renderDisclaimerBar('Dense TFLOPS 基准 · H100→Vera Rubin HBM4 · 128K = 131,072 tokens · GB vs GiB') +
+        '<div class="lab-subtabs" role="tablist" aria-label="计算器视图切换" data-role="calc1-tablist" style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);">' +
+          '<button type="button" role="tab" class="lab-btn' + (state.mode === 'roofline' ? ' is-active' : '') + '" id="' + uid + '-tab-roofline" data-submode="roofline" aria-selected="' + (state.mode === 'roofline' ? 'true' : 'false') + '" aria-controls="' + uid + '-panel" tabindex="' + (state.mode === 'roofline' ? '0' : '-1') + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">屋顶线与推理延迟 (Roofline)</button>' +
+          '<button type="button" role="tab" class="lab-btn' + (state.mode === 'kv' ? ' is-active' : '') + '" id="' + uid + '-tab-kv" data-submode="kv" aria-selected="' + (state.mode === 'kv' ? 'true' : 'false') + '" aria-controls="' + uid + '-panel" tabindex="' + (state.mode === 'kv' ? '0' : '-1') + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">KV Cache 与显存账本 (HBM)</button>' +
         '</div>' +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>典型部署预设</span><span class="lab-value" data-out="gpu-arch"></span></div>' +
             '<div class="lab-presets" data-role="presets">' +
               presets.map(function (pr) {
-                return '<button type="button" class="lab-btn" data-preset="' + esc(pr.id) + '">' + esc(pr.label) + '</button>';
+                return '<button type="button" class="lab-btn" data-preset="' + esc(pr.id) + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">' + esc(pr.label) + '</button>';
               }).join('') +
             '</div>' +
           '</div>' +
@@ -242,6 +245,7 @@
               '<option value="hgx_b200">HGX/DGX B200 (180GB · 8.0 TB/s)</option>' +
               '<option value="gb200_gpu">GB200 NVL72 单卡 (186GB · 8.0 TB/s)</option>' +
               '<option value="gb300_gpu">GB300 NVL72 单卡 (279GB · 8.0 TB/s)</option>' +
+              '<option value="vera_rubin_gpu">Vera Rubin NVL72 单卡 (288GB HBM4 · 19.2 TB/s)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -251,6 +255,8 @@
               '<option value="deepseek_v3">DeepSeek-V3 (671B-A37B · MLA)</option>' +
               '<option value="qwen3_next_80b">Qwen3-Next (80B-A3B · Hybrid GDN)</option>' +
               '<option value="kimi_k2">Kimi K2 (1.04T-A32B · MLA)</option>' +
+              '<option value="kimi_linear_48b">Kimi Linear (48B-A3B · 3:1 KDA+MLA)</option>' +
+              '<option value="gemma3_27b">Gemma 3 27B (Dense · 5:1 SWA W=1024)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -258,8 +264,8 @@
             '<select id="' + uid + '-wprec" data-control="weightPrecision">' +
               '<option value="bf16">BF16 (2.0 B/param)</option>' +
               '<option value="fp8">FP8 E4M3 (1.0 B/param)</option>' +
-              '<option value="nvfp4">NVFP4 (0.5625 B/param · Blackwell)</option>' +
-              '<option value="mxfp4">MXFP4 (0.53125 B/param · Blackwell)</option>' +
+              '<option value="nvfp4">NVFP4 (0.5625 B/param · Blackwell/Rubin)</option>' +
+              '<option value="mxfp4">MXFP4 (0.53125 B/param · Blackwell/Rubin)</option>' +
               '<option value="int4">INT4 W4A16 (0.5625 B/param)</option>' +
             '</select>' +
           '</div>' +
@@ -267,8 +273,10 @@
             '<div class="lab-field-head"><label for="' + uid + '-kvprec">KV Cache 精度 / 机制</label></div>' +
             '<div style="display:flex;gap:6px;">' +
               '<select id="' + uid + '-kvprec" data-control="kvPrecision" aria-label="KV 精度" style="flex:1;">' +
-                '<option value="bf16">KV BF16</option>' +
-                '<option value="fp8">KV FP8</option>' +
+                '<option value="bf16">KV BF16 (2.0 B)</option>' +
+                '<option value="fp8">KV FP8 (1.0 B)</option>' +
+                '<option value="nvfp4">KV NVFP4 (0.5625 B)</option>' +
+                '<option value="int4_g64">KV INT4-g64 (0.5625 B)</option>' +
               '</select>' +
               '<label for="' + uid + '-attn" class="sr-only">Attention 机制覆盖</label>' +
               '<select id="' + uid + '-attn" data-control="attentionOverride" aria-label="Attention 机制覆盖" style="flex:1.4;">' +
@@ -279,6 +287,8 @@
                 '<option value="mla">MLA (BF16)</option>' +
                 '<option value="flashmla_fp8">FlashMLA FP8</option>' +
                 '<option value="hybrid_gdn">Hybrid GDN</option>' +
+                '<option value="hybrid_kda_mla">Kimi 3:1 KDA+MLA</option>' +
+                '<option value="swa_5_1">Gemma 5:1 SWA (W=1024)</option>' +
               '</select>' +
             '</div>' +
           '</div>' +
@@ -350,6 +360,7 @@
         var isSel = tabs[i].getAttribute('data-submode') === state.mode;
         tabs[i].setAttribute('aria-selected', isSel ? 'true' : 'false');
         tabs[i].setAttribute('tabindex', isSel ? '0' : '-1');
+        tabs[i].classList.toggle('is-active', isSel);
       }
       if (panelEl) {
         panelEl.setAttribute('aria-labelledby', uid + '-tab-' + state.mode);
@@ -381,15 +392,13 @@
 
       var ridgeX = xOf(res.hardware.ridgePoint);
       var peakY = yOf(res.hardware.peakDenseTflopsPerGpu);
-      var effPeakY = yOf(res.hardware.peakDenseTflopsPerGpu * res.inputs.computeUtil);
+      var effPeakTf = res.hardware.peakDenseTflopsPerGpu * res.inputs.computeUtil;
+      var effRidgeAi = res.hardware.ridgePoint * (res.inputs.computeUtil / Math.max(1e-6, res.inputs.memBwUtil));
+      var effLeft = xOf(minAi).toFixed(1) + ',' + yOf(minAi * res.hardware.hbmBwTBps * res.inputs.memBwUtil).toFixed(1);
+      var effKnee = xOf(effRidgeAi).toFixed(1) + ',' + yOf(effPeakTf).toFixed(1);
+      var effRight = xOf(maxAi).toFixed(1) + ',' + yOf(effPeakTf).toFixed(1);
+      var effLinePts = effLeft + ' ' + effKnee + ' ' + effRight;
 
-      var peakPts = [];
-      var effPts = [];
-      for (var i = 0; i < res.rooflineCurve.length; i++) {
-        var pt = res.rooflineCurve[i];
-        peakPts.push(xOf(pt.ai).toFixed(1) + ',' + yOf(pt.peakTflops).toFixed(1));
-        effPts.push(xOf(pt.ai).toFixed(1) + ',' + yOf(pt.effectiveTflops).toFixed(1));
-      }
       /* Ensure exact knee point appears on roofline polyline */
       var kneePeak = xOf(res.hardware.ridgePoint).toFixed(1) + ',' + peakY.toFixed(1);
       var leftPeak = xOf(minAi).toFixed(1) + ',' + yOf(minAi * res.hardware.hbmBwTBps).toFixed(1);
@@ -401,7 +410,7 @@
       var decY = yOf(res.decode.achievedPerGpuTflops);
 
       var xTicks = [1, 4, 16, 64, 256, 1024, 4096];
-      var yTicks = [10, 100, 1000, 10000];
+      var yTicks = [10, 100, 1000, 10000, 50000];
       var grid = '';
       for (var xi = 0; xi < xTicks.length; xi++) {
         var gx = xOf(xTicks[xi]);
@@ -411,8 +420,9 @@
       for (var yi = 0; yi < yTicks.length; yi++) {
         if (yTicks[yi] <= maxTf) {
           var gy = yOf(yTicks[yi]);
+          var yLbl = yTicks[yi] >= 10000 ? ((yTicks[yi] / 1000) + 'K') : String(yTicks[yi]);
           grid += '<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-width="1"/>' +
-            '<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">' + yTicks[yi] + '</text>';
+            '<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">' + yLbl + '</text>';
         }
       }
 
@@ -481,7 +491,7 @@
         var frac = (xPos - padL) / plotW;
         var ai = minAi * Math.pow(maxAi / minAi, Math.max(0, Math.min(1, frac)));
         var tf = isEff
-          ? Math.min(ai * res.hardware.hbmBwTBps * res.inputs.memUtil, res.hardware.peakDenseTflopsPerGpu * res.inputs.computeUtil)
+          ? Math.min(ai * res.hardware.hbmBwTBps * res.inputs.memBwUtil, res.hardware.peakDenseTflopsPerGpu * res.inputs.computeUtil)
           : Math.min(ai * res.hardware.hbmBwTBps, res.hardware.peakDenseTflopsPerGpu);
         return yOf(tf);
       }
@@ -595,7 +605,7 @@
         '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (padT + plotH) + '" stroke="var(--diag-line)" stroke-width="1.5"/>' +
         '<line x1="' + ridgeX.toFixed(1) + '" y1="' + padT + '" x2="' + ridgeX.toFixed(1) + '" y2="' + (padT + plotH) + '" stroke="var(--diag-amber-stroke)" stroke-width="1.5" stroke-dasharray="5,4"/>' +
         '<polyline fill="none" stroke="var(--diag-blue-stroke)" stroke-width="2.5" points="' + leftPeak + ' ' + kneePeak + ' ' + rightPeak + '"/>' +
-        '<polyline fill="none" stroke="var(--diag-line)" stroke-width="1.5" stroke-dasharray="4,4" points="' + effPts.join(' ') + '"/>' +
+        '<polyline fill="none" stroke="var(--diag-line)" stroke-width="1.5" stroke-dasharray="4,4" points="' + effLinePts + '"/>' +
         '<circle cx="' + ridgeX.toFixed(1) + '" cy="' + peakY.toFixed(1) + '" r="4.5" fill="var(--diag-amber-stroke)"/>' +
         '<text x="' + ridgeLabelX.toFixed(1) + '" y="' + (padT + 18) + '" text-anchor="' + ridgeAnchor + '" font-size="12.5" font-weight="600" fill="var(--warn)">' + ridgeStr + '</text>' +
         '<text x="' + (padL + 10) + '" y="' + memBoundY + '" font-size="12.5" font-weight="600" fill="var(--track-agent)">' + memBoundStr + '</text>' +
@@ -637,7 +647,7 @@
         var fill = r.isActive ? 'var(--diag-green-stroke)' : 'var(--diag-blue-stroke)';
         barRowsSvg +=
           '<text x="16" y="' + (ry + 13) + '" font-size="12.5" font-weight="' + (r.isActive ? '700' : '500') + '" fill="var(--diag-ink)">' + esc(r.label) + '</text>' +
-          '<rect x="176" y="' + ry + '" width="' + rw.toFixed(1) + '" height="16" rx="3" fill="' + fill + '" opacity="' + (r.isActive ? '0.92' : '0.58') + '"/>' +
+          '<rect x="204" y="' + ry + '" width="' + rw.toFixed(1) + '" height="16" rx="3" fill="' + fill + '" opacity="' + (r.isActive ? '0.92' : '0.58') + '"/>' +
           '<text x="664" y="' + (ry + 13) + '" text-anchor="end" font-size="12.5" font-family="var(--font-mono)" fill="var(--diag-ink)">' + fmtInt(r.bytesPerToken) + ' B/tok (' + fmtNum(r.at128KGB, 2) + ' GB @128K)</text>';
       }
       var dynamicH = Math.max(H, 138 + rows.length * 24 + 18);
@@ -654,7 +664,15 @@
         '<text x="16" y="128" font-size="13" font-weight="700" fill="var(--diag-ink)">同模型不同 Attention 机制 KV 开销对比（对数长度条，128K = 131,072 tokens）</text>' +
         barRowsSvg +
         '</svg>';
-      return wrapSvg(svg, res.kv.stateBytesPerSeq > 0 ? ('Hybrid GDN 额外占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列（与上下文长度无关）。') : '所有 KV 字节均按精确整数公式核算；当前选中机制以绿色高亮。');
+      var kvCapNote = '所有 KV 字节均按精确整数公式核算；当前选中机制以绿色高亮。';
+      if (res.kv.mode === 'hybrid_kda_mla') {
+        kvCapNote = 'Kimi Linear 3:1 KDA+MLA：仅 1/4 MLA 层随上下文线性增长，3/4 KDA 层占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。';
+      } else if (res.kv.mode === 'swa_5_1') {
+        kvCapNote = 'Gemma 3 5:1 SWA：仅 1/6 全局层随上下文线性增长，5/6 局部层锁定 W=1024 窗口上限（固定 ' + fmtNum(res.kv.stateMiBPerSeq, 1) + ' MiB/序列）。';
+      } else if (res.kv.stateBytesPerSeq > 0) {
+        kvCapNote = 'Hybrid GDN 额外占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列（与上下文长度无关）。';
+      }
+      return wrapSvg(svg, kvCapNote);
     }
 
     function update() {
@@ -671,7 +689,7 @@
         batchSize: state.batchSize
       });
 
-      root.querySelector('[data-out="gpu-arch"]').textContent = res.hardware.arch + ' · ' + fmtNum(res.hardware.hbmBwTBps, 2) + ' TB/s';
+      root.querySelector('[data-out="gpu-arch"]').textContent = res.hardware.arch + ' · ' + fmtNum(res.hardware.hbmBwTBps, 2) + ' TB/s · Sweep ' + fmtNum((res.hardware.hbmBwTBps * 1000) / Math.max(1, res.hardware.hbmGB), 1) + '/s';
 
       var metrics;
       if (state.mode === 'roofline') {
@@ -717,7 +735,7 @@
           {
             label: '单 Token KV 开销',
             value: fmtInt(res.kv.bytesPerToken) + ' B/tok',
-            sub: fmtNum(res.kv.kibPerToken, 1) + ' KiB/tok' + (res.kv.stateBytesPerSeq > 0 ? (' + ' + fmtNum(res.kv.stateMiBPerSeq, 1) + ' MiB 状态') : ''),
+            sub: (res.kv.mode === 'flashmla_fp8' ? 'FP8' : state.kvPrecision.toUpperCase()) + ' · ' + fmtNum(res.kv.kibPerToken, 1) + ' KiB/tok' + (res.kv.mode === 'swa_5_1' ? ' (1/6 全局 + W=1024 局部)' : (res.kv.stateBytesPerSeq > 0 ? (' + ' + fmtNum(res.kv.stateMiBPerSeq, 1) + ' MiB 状态') : '')),
             tone: 'ok',
             attr: 'data-metric="kv-per-tok"'
           },
@@ -832,17 +850,23 @@
       cp: 1,
       ep: 1,
       microbatches: 32,
+      seqLen: 4096,
       zeroStage: 1,
       optimizer: 'adamw',
       ppSchedule: '1f1b',
-      cpMode: 'ring'
+      cpMode: 'ring',
+      activationCheckpointing: 'legacy',
+      useSP: true
     };
 
     var presets = [
-      { id: 'll70_1f1b', label: 'Llama-3 70B · 1F1B (PP=8, M=32)', patch: { model: 'llama3_70b', gpu: 'h100_sxm', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, zeroStage: 1, optimizer: 'adamw', ppSchedule: '1f1b', cpMode: 'ring' } },
-      { id: 'dsv3_dual', label: 'DeepSeek-V3 · DualPipe + EP64', patch: { model: 'deepseek_v3', gpu: 'h200_sxm', worldSize: 512, tp: 1, pp: 8, cp: 1, ep: 64, microbatches: 32, zeroStage: 1, optimizer: 'adamw', ppSchedule: 'dualpipe', cpMode: 'ring' } },
-      { id: 'gb200_dpv', label: 'Llama-3 70B · GB200 DualPipeV + Muon', patch: { model: 'llama3_70b', gpu: 'gb200_gpu', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, zeroStage: 3, optimizer: 'muon', ppSchedule: 'dualpipev', cpMode: 'ring' } },
-      { id: 'ulysses_trap', label: 'Ulysses 越界警告 (CP=16 > n_kv=8)', patch: { model: 'llama3_70b', gpu: 'h100_sxm', worldSize: 128, tp: 4, pp: 2, cp: 16, ep: 1, microbatches: 16, zeroStage: 3, optimizer: 'adamw', ppSchedule: 'zb1p', cpMode: 'ulysses' } }
+      { id: 'll70_1f1b', label: 'Llama-3 70B · 1F1B (PP=8, M=32)', patch: { model: 'llama3_70b', gpu: 'h100_sxm', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, seqLen: 4096, zeroStage: 1, optimizer: 'adamw', ppSchedule: '1f1b', cpMode: 'ring', activationCheckpointing: 'legacy', useSP: true } },
+      { id: 'dsv3_dual', label: 'DeepSeek-V3 · DualPipe + EP64', patch: { model: 'deepseek_v3', gpu: 'h200_sxm', worldSize: 512, tp: 1, pp: 8, cp: 1, ep: 64, microbatches: 32, seqLen: 4096, zeroStage: 1, optimizer: 'adamw', ppSchedule: 'dualpipe', cpMode: 'ring', activationCheckpointing: 'legacy', useSP: true } },
+      { id: 'gb200_dpv', label: 'Llama-3 70B · GB200 DualPipeV + Muon', patch: { model: 'llama3_70b', gpu: 'gb200_gpu', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, seqLen: 4096, zeroStage: 3, optimizer: 'muon', ppSchedule: 'dualpipev', cpMode: 'ring', activationCheckpointing: 'legacy', useSP: true } },
+      { id: 'ulysses_trap', label: 'Ulysses 越界警告 (CP=16 > n_kv=8)', patch: { model: 'llama3_70b', gpu: 'h100_sxm', worldSize: 128, tp: 4, pp: 2, cp: 16, ep: 1, microbatches: 16, seqLen: 4096, zeroStage: 3, optimizer: 'adamw', ppSchedule: 'zb1p', cpMode: 'ulysses', activationCheckpointing: 'legacy', useSP: true } },
+      { id: 'korthikanti_sel', label: 'Korthikanti 选择性重算 (s=8192)', patch: { model: 'llama3_70b', gpu: 'h100_sxm', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, seqLen: 8192, zeroStage: 1, optimizer: 'adamw', ppSchedule: '1f1b', cpMode: 'ring', activationCheckpointing: 'selective_attn', useSP: true } },
+      { id: 'zb2p_zero', label: 'ZB2P 零气泡 (2×激活)', patch: { model: 'llama3_70b', gpu: 'h200_sxm', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, seqLen: 4096, zeroStage: 1, optimizer: 'adamw', ppSchedule: 'zb2p', cpMode: 'ring', activationCheckpointing: 'selective_attn', useSP: true } },
+      { id: 'zbv_zero', label: 'ZBV 零气泡 (1×激活 · 2×P2P)', patch: { model: 'llama3_70b', gpu: 'h200_sxm', worldSize: 64, tp: 8, pp: 8, cp: 1, ep: 1, microbatches: 32, seqLen: 4096, zeroStage: 1, optimizer: 'adamw', ppSchedule: 'zbv', cpMode: 'ring', activationCheckpointing: 'selective_attn', useSP: true } }
     ];
 
     container.innerHTML =
@@ -851,13 +875,13 @@
           '<p class="lab-title"><span class="lab-badge">LAB 2</span><span>5D 分布式并行拓扑、显存与通信计算器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-2', 'b2', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('ZeRO/FSDP2 · AdamW (16Ψ) vs Muon (12Ψ) · 5 种 PP 气泡公式精确对比') +
+        renderDisclaimerBar('ZeRO/FSDP2 · AdamW (16Ψ) vs Muon (12Ψ) · Korthikanti 激活重算 · 7 种 PP 气泡与 MFU 拆解') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>典型训练拓扑预设</span><span class="lab-value" data-out="nvlink-info"></span></div>' +
             '<div class="lab-presets">' +
               presets.map(function (pr) {
-                return '<button type="button" class="lab-btn" data-preset="' + esc(pr.id) + '">' + esc(pr.label) + '</button>';
+                return '<button type="button" class="lab-btn" data-preset="' + esc(pr.id) + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">' + esc(pr.label) + '</button>';
               }).join('') +
             '</div>' +
           '</div>' +
@@ -877,6 +901,7 @@
               '<option value="hgx_b200">HGX B200 (180GB · NVLink 8)</option>' +
               '<option value="gb200_gpu">GB200 NVL72 (186GB · NVLink 72)</option>' +
               '<option value="gb300_gpu">GB300 NVL72 (279GB · NVLink 72)</option>' +
+              '<option value="vera_rubin_gpu">Vera Rubin NVL72 (288GB · NVLink 72)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -909,6 +934,8 @@
               '<option value="1f1b">1F1B (Megatron)</option>' +
               '<option value="interleaved">Interleaved 1F1B (v=2)</option>' +
               '<option value="zb1p">Zero-Bubble ZB1P</option>' +
+              '<option value="zb2p">Zero-Bubble ZB2P (0% 气泡 · 2× 激活)</option>' +
+              '<option value="zbv">Zero-Bubble ZBV (0% 气泡 · 1× 激活 · 2× P2P)</option>' +
               '<option value="dualpipe">DualPipe (双向 2× 权重)</option>' +
               '<option value="dualpipev">DualPipeV (V形 1× 权重)</option>' +
             '</select>' +
@@ -932,6 +959,31 @@
               '<option value="ulysses">DeepSpeed Ulysses</option>' +
               '<option value="usp">Hybrid USP (Ulysses × Ring)</option>' +
             '</select>' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-actck">激活重算模式 (Korthikanti)</label></div>' +
+            '<select id="' + uid + '-actck" data-control="activationCheckpointing">' +
+              '<option value="legacy" selected>兼容默认 (Legacy 10·sbh/t)</option>' +
+              '<option value="none">无重算 None (34/t + 5as/ht)</option>' +
+              '<option value="selective_attn">选择性注意力重算 Selective Attn (34/t)</option>' +
+              '<option value="selective_attn_swiglu">选择性 Attn+SwiGLU (20/t)</option>' +
+              '<option value="full">全量激活重算 Full (2/t · +33% FLOP)</option>' +
+              '<option value="cpu_offload">异步 CPU 激活卸载 (CPU Offload)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-seq2">训练序列长度 S</label></div>' +
+            '<select id="' + uid + '-seq2" data-control="seqLen">' +
+              '<option value="2048">2K (2,048)</option>' +
+              '<option value="4096" selected>4K (4,096)</option>' +
+              '<option value="8192">8K (8,192)</option>' +
+              '<option value="16384">16K (16,384)</option>' +
+              '<option value="32768">32K (32,768)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><span>序列并行 Sequence Parallel</span></div>' +
+            '<button type="button" id="' + uid + '-sp" class="lab-btn" data-toggle="useSP" aria-pressed="true">Sequence Parallel (SP): 开启</button>' +
           '</div>' +
         '</div>' +
         '<div data-slot="metrics"></div>' +
@@ -965,6 +1017,17 @@
       root.querySelector('[data-control="optimizer"]').value = state.optimizer;
       root.querySelector('[data-control="ppSchedule"]').value = state.ppSchedule;
       root.querySelector('[data-control="cpMode"]').value = state.cpMode;
+      root.querySelector('[data-control="activationCheckpointing"]').value = state.activationCheckpointing;
+      root.querySelector('[data-control="seqLen"]').value = String(state.seqLen);
+      var spBtn = root.querySelector('[data-toggle="useSP"]');
+      if (spBtn) {
+        var spDisabled = state.tp <= 1;
+        spBtn.disabled = spDisabled;
+        spBtn.setAttribute('aria-pressed', (!spDisabled && state.useSP) ? 'true' : 'false');
+        spBtn.textContent = spDisabled
+          ? 'TP=1 时 SP 无切分'
+          : (state.useSP ? 'Sequence Parallel (SP): 开启' : 'Sequence Parallel (SP): 关闭');
+      }
       root.querySelector('[data-out="microbatches"]').textContent = String(state.microbatches);
     }
 
@@ -985,7 +1048,9 @@
       var trackW = 580;
       var ganttH = topY + stages.length * rowH + 18;
       var memTop = ganttH + 34;
-      var totalH = memTop + 72;
+      var hasMfu = Boolean(res.mfuBreakdown);
+      var mfuTop = memTop + 86;
+      var totalH = hasMfu ? (mfuTop + 66) : (memTop + 72);
 
       var fillMap = {
         F: 'var(--diag-blue)',
@@ -1010,7 +1075,7 @@
           var b = bList[bi];
           var bx = leftX + (b.start / maxEnd) * trackW;
           var bw = Math.max(4, (b.dur / maxEnd) * trackW - 1.2);
-          rowsSvg += '<rect x="' + bx.toFixed(1) + '" y="' + (ry + 1) + '" width="' + bw.toFixed(1) + '" height="16" rx="2" fill="' + fillMap[b.type] + '" stroke="' + strokeMap[b.type] + '" stroke-width="1"/>';
+          rowsSvg += '<rect x="' + bx.toFixed(1) + '" y="' + (ry + 1) + '" width="' + bw.toFixed(1) + '" height="16" rx="2" fill="' + (fillMap[b.type] || 'var(--diag-blue)') + '" stroke="' + (strokeMap[b.type] || 'var(--diag-blue-stroke)') + '" stroke-width="1"/>';
           if (bw >= 24 || (b.label.length === 1 && bw >= 16)) {
             rowsSvg += '<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (ry + 13) + '" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" fill="var(--diag-ink)">' + esc(b.label) + '</text>';
           }
@@ -1025,7 +1090,28 @@
       var aW = (res.memory.activationGB / memMax) * trackW;
       var hbmX = leftX + (res.memory.gpuHbmGB / memMax) * trackW;
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + totalH + '" style="min-width:620px;" role="img" aria-label="流水线并行甘特气泡时序图与单卡显存组成条">' +
+      var mfuBarSvg = '';
+      if (hasMfu) {
+        var mb = res.mfuBreakdown;
+        var totalMs = Math.max(1e-6, mb.estimatedStepTimeMs);
+        var recRatio = mb.usefulTrainFlops > 0 ? (mb.recomputeFlops / Math.max(1e-6, mb.usefulTrainFlops + mb.recomputeFlops)) : 0;
+        var pureCompMs = mb.computeTimeMs * (1 - recRatio);
+        var recMs = mb.computeTimeMs * recRatio;
+        var cW = (pureCompMs / totalMs) * trackW;
+        var rW = (recMs / totalMs) * trackW;
+        var bW = (mb.ppBubbleTimeMs / totalMs) * trackW;
+        var cmW = (mb.exposedCommTimeMs / totalMs) * trackW;
+        mfuBarSvg =
+          '<text x="16" y="' + (mfuTop - 10) + '" font-size="13" font-weight="700" fill="var(--diag-ink)">单步时间拆解 (Step ' + fmtMs(totalMs) + ' · MFU ' + fmtPct(mb.estimatedMfuPct, 1) + ')</text>' +
+          '<rect x="' + leftX + '" y="' + mfuTop + '" width="' + trackW + '" height="24" rx="4" fill="var(--diag-slate)" stroke="var(--border)"/>' +
+          '<rect x="' + leftX + '" y="' + mfuTop + '" width="' + cW.toFixed(1) + '" height="24" rx="3" fill="var(--diag-blue-stroke)"/>' +
+          '<rect x="' + (leftX + cW).toFixed(1) + '" y="' + mfuTop + '" width="' + rW.toFixed(1) + '" height="24" fill="var(--diag-amber-stroke)"/>' +
+          '<rect x="' + (leftX + cW + rW).toFixed(1) + '" y="' + mfuTop + '" width="' + bW.toFixed(1) + '" height="24" fill="var(--diag-line)"/>' +
+          '<rect x="' + (leftX + cW + rW + bW).toFixed(1) + '" y="' + mfuTop + '" width="' + cmW.toFixed(1) + '" height="24" fill="var(--diag-coral-stroke)"/>' +
+          '<text x="16" y="' + (mfuTop + 44) + '" font-size="12.5" fill="var(--diag-ink-muted)">■ 有效计算 ' + fmtMs(pureCompMs) + '  ■ 重算开销 ' + fmtMs(recMs) + '  ■ PP 气泡 ' + fmtMs(mb.ppBubbleTimeMs) + '  ■ 暴露通信 ' + fmtMs(mb.exposedCommTimeMs) + '</text>';
+      }
+
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + totalH + '" style="min-width:620px;" role="img" aria-label="流水线并行甘特气泡时序图、单卡显存组成条与单步耗时拆解">' +
         '<rect x="0" y="0" width="' + W + '" height="' + totalH + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">流水线并行调度甘特预览（' + esc(res.pipeline.activeSchedule.toUpperCase()) + ' · 气泡率 ' + fmtPct(res.pipeline.bubblePct, 1) + '，空白灰槽 = 气泡）</text>' +
         rowsSvg +
@@ -1037,6 +1123,7 @@
         '<rect x="' + (leftX + pW + gW + oW).toFixed(1) + '" y="' + memTop + '" width="' + aW.toFixed(1) + '" height="28" fill="var(--diag-coral-stroke)"/>' +
         '<line x1="' + hbmX.toFixed(1) + '" y1="' + (memTop - 5) + '" x2="' + hbmX.toFixed(1) + '" y2="' + (memTop + 34) + '" stroke="var(--danger)" stroke-width="2" stroke-dasharray="4,3"/>' +
         '<text x="16" y="' + (memTop + 48) + '" font-size="12.5" fill="var(--diag-ink-muted)">■ 参数 ' + fmtNum(res.memory.paramsGB, 1) + 'G   ■ 梯度 ' + fmtNum(res.memory.gradsGB, 1) + 'G   ■ 优化器 ' + fmtNum(res.memory.optimizerGB, 1) + 'G   ■ 激活 ' + fmtNum(res.memory.activationGB, 1) + 'G</text>' +
+        mfuBarSvg +
         '</svg>';
       return wrapSvg(svg, '图例：蓝色 F (Forward)、琥珀 B (Backward)、绿色 W (Weight Grad)、珊瑚 F&B (DualPipe / DualPipeV 双向重叠)。');
     }
@@ -1051,7 +1138,7 @@
     function update() {
       sync();
       var res = CE.calcParallelism5D(state);
-      root.querySelector('[data-out="nvlink-info"]').textContent = 'NVLink 域 ' + res.inputs.nvlinkDomain + ' GPU · DP=' + res.inputs.dp;
+      root.querySelector('[data-out="nvlink-info"]').textContent = 'NVLink 域 ' + res.inputs.nvlinkDomain + ' GPU · DP=' + res.inputs.dp + ' · S=' + fmtInt(res.inputs.seqLen);
 
       var metrics = [
         {
@@ -1084,7 +1171,46 @@
         }
       ];
 
-      slotMetrics.innerHTML = renderMetricsStrip(metrics);
+      var mfuStripHtml = '';
+      if (res.mfuBreakdown && res.activation) {
+        var mb = res.mfuBreakdown;
+        var act = res.activation;
+        var actSub = act.mode === 'none'
+          ? ('无重算 · 注意力占 ' + fmtPct(act.attnSharePct, 1))
+          : (act.mode + (act.useSP ? ' + SP' : ' (无 SP)') + ' · ' + fmtNum(act.stagePeakGiB, 2) + ' GiB');
+        mfuStripHtml = renderMetricsStrip([
+          {
+            label: '估算有效 MFU',
+            value: fmtPct(mb.estimatedMfuPct, 1),
+            sub: '重算 FLOP 开销 +' + fmtPct(act.recomputeFlopOverheadPct, 2),
+            tone: mb.estimatedMfuPct >= 45 ? 'ok' : (mb.estimatedMfuPct >= 30 ? 'info' : 'warn'),
+            attr: 'data-metric="mfu"'
+          },
+          {
+            label: '单步耗时拆解',
+            value: fmtMs(mb.estimatedStepTimeMs),
+            sub: '算 ' + fmtMs(mb.computeTimeMs) + ' · 泡 ' + fmtMs(mb.ppBubbleTimeMs) + ' · 通 ' + fmtMs(mb.exposedCommTimeMs),
+            tone: 'info',
+            attr: 'data-metric="step-time"'
+          },
+          {
+            label: '集群有效训练吞吐',
+            value: fmtInt(mb.clusterTokensPerSec) + ' tok/s',
+            sub: 'S=' + fmtInt(res.inputs.seqLen) + ' · M=' + res.inputs.microbatches,
+            tone: 'info',
+            attr: 'data-metric="train-tps"'
+          },
+          {
+            label: '激活显存 / 重算模式',
+            value: fmtNum(act.stagePeakGB, 2) + ' GB',
+            sub: actSub,
+            tone: act.stagePeakGB > res.memory.gpuHbmGB * 0.5 ? 'warn' : 'ok',
+            attr: 'data-metric="act-mode"'
+          }
+        ]);
+      }
+
+      slotMetrics.innerHTML = renderMetricsStrip(metrics) + mfuStripHtml;
       slotViz.innerHTML = buildGanttAndMemSvg(res);
 
       var ppRows = res.pipeline.comparison.map(function (c) {
@@ -1112,6 +1238,11 @@
     function onEvent(ev) {
       var t = ev.target;
       if (!t) return;
+      if (t.getAttribute('data-toggle') === 'useSP') {
+        state.useSP = !state.useSP;
+        update();
+        return;
+      }
       if (t.hasAttribute('data-preset')) {
         var pid = t.getAttribute('data-preset');
         for (var i = 0; i < presets.length; i++) {
@@ -1129,7 +1260,7 @@
       if (ev.type === 'click') return;
       var ctrl = t.getAttribute('data-control');
       if (!ctrl) return;
-      if (['worldSize', 'tp', 'pp', 'cp', 'ep', 'microbatches', 'zeroStage'].indexOf(ctrl) !== -1) {
+      if (['worldSize', 'tp', 'pp', 'cp', 'ep', 'microbatches', 'zeroStage', 'seqLen'].indexOf(ctrl) !== -1) {
         state[ctrl] = Number(t.value);
       } else {
         state[ctrl] = t.value;
@@ -1175,13 +1306,17 @@
       linkBwGBps: 50,
       ttftSloMs: 800,
       tpotSloMs: 50,
-      mode: 'disaggregated'
+      mode: 'disaggregated',
+      kvTransferMode: 'blocking',
+      prefixOffloadTier: 'none',
+      prefixHitRate: 0
     };
 
     var presets = [
-      { id: 'll70_ndr', label: 'Llama-3 70B · IB NDR 50 GB/s', patch: { gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2, weightPrecision: 'bf16', kvPrecision: 'bf16', promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50, ttftSloMs: 800, tpotSloMs: 50 } },
-      { id: 'dsv3_xdr', label: 'DeepSeek-V3 · IB XDR 100 GB/s', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', gpusPerReplica: 8, weightPrecision: 'fp8', kvPrecision: 'fp8', promptLen: 8192, outputLen: 512, chunkSize: 512, decodeBatch: 32, arrivalRate: 3.0, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 100, ttftSloMs: 600, tpotSloMs: 45 } },
-      { id: 'slow_eth', label: '低速 200GbE KV 传输瓶颈', patch: { gpu: 'gb200_gpu', model: 'llama3_70b', gpusPerReplica: 4, weightPrecision: 'fp8', kvPrecision: 'bf16', promptLen: 16384, outputLen: 256, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 4, linkBwGBps: 25, ttftSloMs: 1200, tpotSloMs: 50 } }
+      { id: 'll70_ndr', label: 'Llama-3 70B · IB NDR 50 GB/s', patch: { gpu: 'h100_sxm', model: 'llama3_70b', gpusPerReplica: 2, weightPrecision: 'bf16', kvPrecision: 'bf16', promptLen: 4096, outputLen: 512, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 50, ttftSloMs: 800, tpotSloMs: 50, kvTransferMode: 'blocking', prefixOffloadTier: 'none', prefixHitRate: 0 } },
+      { id: 'dsv3_xdr', label: 'DeepSeek-V3 · IB XDR 100 GB/s', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', gpusPerReplica: 8, weightPrecision: 'fp8', kvPrecision: 'fp8', promptLen: 8192, outputLen: 512, chunkSize: 512, decodeBatch: 32, arrivalRate: 3.0, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 100, ttftSloMs: 600, tpotSloMs: 45, kvTransferMode: 'blocking', prefixOffloadTier: 'none', prefixHitRate: 0 } },
+      { id: 'slow_eth', label: '低速 200GbE KV 传输瓶颈', patch: { gpu: 'gb200_gpu', model: 'llama3_70b', gpusPerReplica: 4, weightPrecision: 'fp8', kvPrecision: 'bf16', promptLen: 16384, outputLen: 256, chunkSize: 512, decodeBatch: 16, arrivalRate: 1.5, totalReplicas: 8, prefillReplicas: 4, linkBwGBps: 25, ttftSloMs: 1200, tpotSloMs: 50, kvTransferMode: 'blocking', prefixOffloadTier: 'none', prefixHitRate: 0 } },
+      { id: 'dynamo_pipe', label: 'Dynamo 按层流水 + Mooncake 80% 命中', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', gpusPerReplica: 8, weightPrecision: 'fp8', kvPrecision: 'fp8', promptLen: 16384, outputLen: 512, chunkSize: 512, decodeBatch: 32, arrivalRate: 3.0, totalReplicas: 8, prefillReplicas: 3, linkBwGBps: 100, ttftSloMs: 600, tpotSloMs: 45, kvTransferMode: 'layer_pipelined', prefixOffloadTier: 'rdma_mooncake', prefixHitRate: 0.80 } }
     ];
 
     container.innerHTML =
@@ -1190,13 +1325,13 @@
           '<p class="lab-title"><span class="lab-badge">LAB 3</span><span>Prefill/Decode 与 PD 分离时序仿真器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-3', 'a4', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('底层时延由 Roofline 引擎实时推导 · 对比 Colocated Static / Chunked Prefill / PD 分离') +
+        renderDisclaimerBar('底层时延由 Roofline 引擎实时推导 · 支持按层流水 KV 传输与 Host DRAM / Mooncake 前缀卸载') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>预设场景与高亮架构</span><span class="lab-value" data-out="base-lat"></span></div>' +
             '<div class="lab-presets">' +
               presets.map(function (pr) {
-                return '<button type="button" class="lab-btn" data-preset="' + esc(pr.id) + '">' + esc(pr.label) + '</button>';
+                return '<button type="button" class="lab-btn" data-preset="' + esc(pr.id) + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">' + esc(pr.label) + '</button>';
               }).join('') +
               '<button type="button" class="lab-btn" data-arch="colocated_static" aria-pressed="false">混部静态批</button>' +
               '<button type="button" class="lab-btn" data-arch="colocated_chunked" aria-pressed="false">Chunked Prefill</button>' +
@@ -1211,7 +1346,7 @@
               '</select>' +
               '<label for="' + uid + '-gpu" class="sr-only">GPU 型号</label>' +
               '<select id="' + uid + '-gpu" data-control="gpu" aria-label="GPU 型号" style="flex:1;">' +
-                '<option value="h100_sxm">H100</option><option value="h200_sxm">H200</option><option value="gb200_gpu">GB200</option>' +
+                '<option value="h100_sxm">H100</option><option value="h200_sxm">H200</option><option value="gb200_gpu">GB200</option><option value="vera_rubin_gpu">Vera Rubin</option>' +
               '</select>' +
             '</div>' +
           '</div>' +
@@ -1226,6 +1361,8 @@
           '<div class="lab-field">' +
             '<div class="lab-field-head"><label for="' + uid + '-link">PD 互联带宽</label></div>' +
             '<select id="' + uid + '-link" data-control="linkBwGBps">' +
+              '<option value="1500">NVLink 6 (1500 GB/s)</option>' +
+              '<option value="900">NVLink 5 (900 GB/s)</option>' +
               '<option value="450">NVLink 4 (450 GB/s)</option>' +
               '<option value="100">IB XDR 800G (100 GB/s)</option>' +
               '<option value="50" selected>IB NDR 400G (50 GB/s)</option>' +
@@ -1247,6 +1384,25 @@
           '<div class="lab-field">' +
             '<div class="lab-field-head"><label for="' + uid + '-ttft">TTFT SLO 上限</label><span class="lab-value" data-out="ttftSloMs">800 ms</span></div>' +
             '<input id="' + uid + '-ttft" type="range" min="100" max="3000" step="50" value="800" data-control="ttftSloMs">' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-kvmode">KV 传输模式</label></div>' +
+            '<select id="' + uid + '-kvmode" data-control="kvTransferMode">' +
+              '<option value="blocking" selected>阻塞传输 Blocking (全层算完再发)</option>' +
+              '<option value="layer_pipelined">按层流水 Layer-Pipelined (边算边传)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-offload">前缀缓存卸载层</label></div>' +
+            '<select id="' + uid + '-offload" data-control="prefixOffloadTier">' +
+              '<option value="none" selected>无分层卸载 (全量 Prefill)</option>' +
+              '<option value="host_dram_pcie5">Host DRAM · PCIe 5.0 (50 GB/s)</option>' +
+              '<option value="rdma_mooncake">RDMA Mooncake 池 (42.5 GB/s)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-hitrate">前缀命中率 h</label><span class="lab-value" data-out="prefixHitRate">0% · 未启用</span></div>' +
+            '<input id="' + uid + '-hitrate" type="range" min="0" max="95" step="5" value="0" data-control="prefixHitRate">' +
           '</div>' +
         '</div>' +
         '<div data-slot="metrics"></div>' +
@@ -1271,12 +1427,24 @@
       root.querySelector('[data-control="prefillReplicas"]').value = String(state.prefillReplicas);
       root.querySelector('[data-control="tpotSloMs"]').value = String(state.tpotSloMs);
       root.querySelector('[data-control="ttftSloMs"]').value = String(state.ttftSloMs);
+      root.querySelector('[data-control="kvTransferMode"]').value = state.kvTransferMode;
+      root.querySelector('[data-control="prefixOffloadTier"]').value = state.prefixOffloadTier;
+      var hitPct = Math.round(state.prefixHitRate * 100);
+      var hitSlider = root.querySelector('[data-control="prefixHitRate"]');
+      if (hitSlider) {
+        hitSlider.value = String(hitPct);
+        var offloadOff = state.prefixOffloadTier === 'none';
+        hitSlider.disabled = offloadOff;
+        var hitField = hitSlider.closest ? hitSlider.closest('.lab-field') : null;
+        if (hitField) hitField.classList.toggle('is-inactive', offloadOff);
+      }
       root.querySelector('[data-out="promptLen"]').textContent = fmtInt(state.promptLen);
       root.querySelector('[data-out="chunkSize"]').textContent = fmtInt(state.chunkSize);
       root.querySelector('[data-out="arrivalRate"]').textContent = fmtNum(state.arrivalRate, 1) + ' /s';
       root.querySelector('[data-out="prefillReplicas"]').textContent = state.prefillReplicas + 'P : ' + (state.totalReplicas - state.prefillReplicas) + 'D';
       root.querySelector('[data-out="tpotSloMs"]').textContent = state.tpotSloMs + ' ms';
       root.querySelector('[data-out="ttftSloMs"]').textContent = state.ttftSloMs + ' ms';
+      root.querySelector('[data-out="prefixHitRate"]').textContent = hitPct + '%' + (state.prefixOffloadTier === 'none' ? ' · 未启用' : ' · 生效中');
       var archBtns = root.querySelectorAll('[data-arch]');
       for (var i = 0; i < archBtns.length; i++) {
         archBtns[i].setAttribute('aria-pressed', archBtns[i].getAttribute('data-arch') === state.mode ? 'true' : 'false');
@@ -1338,6 +1506,7 @@
         return out;
       }
 
+      var expKv = isFinite(res.baseLatencies.exposedKvTransferMs) ? res.baseLatencies.exposedKvTransferMs : res.baseLatencies.kvTransferMs;
       var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="三种推理架构（混部静态批、Chunked Prefill、PD 分离）时间轴甘特对比图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="16" y="24" font-size="13" font-weight="700" fill="var(--diag-ink)">三种调度架构实时甘特对比（同一时间轴 0 → ' + fmtNum(horizon, 0) + ' ms，新请求 Req #2 抵达时）</text>' +
@@ -1359,9 +1528,9 @@
         '<text x="16" y="211" font-size="12.5" font-weight="600" fill="var(--ok)">3c. PD · Decode 池</text>' +
         '<rect x="' + leftX + '" y="192" width="' + trackW + '" height="24" rx="3" fill="var(--diag-slate)" opacity="0.5"/>' +
         renderEvents(res.timelines.disaggregated, 194, 20, 'Decode 池') +
-        '<text x="16" y="246" font-size="12.5" fill="var(--diag-ink-muted)">■ 绿 Decode  ■ 蓝 Prefill/Chunk  ■ 红 Prefill 阻塞 (ΔITL=' + fmtMs(res.modes.colocated_static.itlStallMs) + ')  ■ 琥珀 RDMA KV (' + fmtMs(res.baseLatencies.kvTransferMs) + ')</text>' +
+        '<text x="16" y="246" font-size="12.5" fill="var(--diag-ink-muted)">■ 绿 Decode  ■ 蓝 Prefill/Chunk  ■ 红 Prefill 阻塞 (ΔITL=' + fmtMs(res.modes.colocated_static.itlStallMs) + ')  ■ 琥珀 KV 暴露 (' + fmtMs(expKv) + ')</text>' +
         '</svg>';
-      return wrapSvg(svg, '混部静态批在 Req #2 抵达时会彻底卡死正在生成中的 Decode；PD 分离将 Prefill 与 RDMA KV 卸载至独立车道，实现零 ΔITL 抖动。');
+      return wrapSvg(svg, '混部静态批在 Req #2 抵达时会彻底卡死正在生成中的 Decode；PD 分离结合按层流水 KV 传输与分层前缀卸载可进一步压低 TTFT 并实现零 ΔITL 抖动。');
     }
 
     function buildGoodputSvg(res) {
@@ -1440,9 +1609,19 @@
     function update() {
       sync();
       var res = CE.calcPDDisaggregation(state);
-      root.querySelector('[data-out="base-lat"]').textContent = 'T_p=' + fmtMs(res.baseLatencies.prefillMs) + ' · T_d=' + fmtMs(res.baseLatencies.decodeMs);
+      var effTp = isFinite(res.baseLatencies.effectivePrefillMs) ? res.baseLatencies.effectivePrefillMs : res.baseLatencies.prefillMs;
+      var expKv = isFinite(res.baseLatencies.exposedKvTransferMs) ? res.baseLatencies.exposedKvTransferMs : res.baseLatencies.kvTransferMs;
+      root.querySelector('[data-out="base-lat"]').textContent = 'T_p=' + fmtMs(effTp) + ' · T_d=' + fmtMs(res.baseLatencies.decodeMs);
 
       var act = res.active;
+      var tkvSub = '搬运 ' + fmtNum(res.baseLatencies.kvTransferGB, 2) + ' GB @ ' + state.linkBwGBps + ' GB/s';
+      if (state.kvTransferMode === 'layer_pipelined' && res.baseLatencies.kvTransferMs > 1e-6) {
+        var savedPct = ((res.baseLatencies.kvTransferMs - expKv) / res.baseLatencies.kvTransferMs) * 100;
+        tkvSub = '原始 ' + fmtMs(res.baseLatencies.kvTransferMs) + ' → 流水隐藏 ' + fmtPct(Math.max(0, savedPct), 0);
+      }
+      if (state.prefixOffloadTier !== 'none' && res.baseLatencies.prefixReloadMs > 0) {
+        tkvSub += ' · 重载 ' + fmtMs(res.baseLatencies.prefixReloadMs);
+      }
       var metrics = [
         {
           label: '当前架构 TTFT',
@@ -1459,10 +1638,10 @@
           attr: 'data-metric="itl"'
         },
         {
-          label: 'RDMA/NVLink KV 耗时 T_kv',
-          value: fmtMs(res.baseLatencies.kvTransferMs),
-          sub: '搬运 ' + fmtNum(res.baseLatencies.kvTransferGB, 2) + ' GB @ ' + state.linkBwGBps + ' GB/s',
-          tone: res.baseLatencies.kvTransferMs > res.baseLatencies.prefillMs ? 'warn' : 'info',
+          label: state.kvTransferMode === 'layer_pipelined' ? '暴露 KV 传输 T_kv_exp' : 'RDMA/NVLink KV 耗时 T_kv',
+          value: fmtMs(expKv),
+          sub: tkvSub,
+          tone: expKv > effTp ? 'warn' : 'info',
           attr: 'data-metric="tkv"'
         },
         {
@@ -1542,8 +1721,14 @@
           state.weightPrecision = 'bf16';
           state.kvPrecision = 'bf16';
         }
-      } else if (ctrl === 'gpu') {
-        state.gpu = t.value;
+      } else if (ctrl === 'gpu' || ctrl === 'kvTransferMode' || ctrl === 'prefixOffloadTier') {
+        if (t.value === state[ctrl]) return;
+        state[ctrl] = t.value;
+        if (ctrl === 'prefixOffloadTier' && state.prefixOffloadTier !== 'none' && state.prefixHitRate === 0) {
+          state.prefixHitRate = 0.80;
+        }
+      } else if (ctrl === 'prefixHitRate') {
+        state.prefixHitRate = Number(t.value) / 100;
       } else {
         state[ctrl] = Number(t.value);
       }
@@ -1589,7 +1774,9 @@
       topK: 2,
       gamma: 0.003,
       auxAlpha: 0.05,
-      inspectStep: 60
+      inspectStep: 60,
+      capacityFactor: 1.25,
+      zipfSkew: 1.1
     };
 
     container.innerHTML =
@@ -1598,11 +1785,11 @@
           '<p class="lab-title"><span class="lab-badge">LAB 4</span><span>Attention、RoPE/YaRN 与 MoE 路由实验室</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-4', 'b1', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('4A MLA 矩阵吸收算术强度 · 4B YaRN NTK-by-Parts 频谱 · 4C 确定性 Mulberry32 MoE 路由') +
-        '<div class="lab-tabs" role="tablist" aria-label="模型架构实验室子模块" data-role="calc4-tablist">' +
-          '<button type="button" role="tab" id="' + uid + '-t-attn" data-subtab="attention" aria-selected="true" aria-controls="' + uid + '-panel" tabindex="0">4A: MHA/GQA/MLA 吸收</button>' +
-          '<button type="button" role="tab" id="' + uid + '-t-rope" data-subtab="rope" aria-selected="false" aria-controls="' + uid + '-panel" tabindex="-1">4B: RoPE / YaRN 频谱</button>' +
-          '<button type="button" role="tab" id="' + uid + '-t-moe" data-subtab="moe" aria-selected="false" aria-controls="' + uid + '-panel" tabindex="-1">4C: Aux-Loss-Free MoE 路由</button>' +
+        renderDisclaimerBar('4A MLA Prefill 4× 陷阱与 Decode 吸收 · 4B YaRN 频谱 · 4C Aux-Loss-Free 与 Dropless MoE') +
+        '<div class="lab-subtabs" role="tablist" aria-label="模型架构实验室子模块" data-role="calc4-tablist" style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);">' +
+          '<button type="button" role="tab" class="lab-btn is-active" id="' + uid + '-t-attn" data-subtab="attention" aria-selected="true" aria-controls="' + uid + '-panel" tabindex="0" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">4A: MHA/GQA/MLA 吸收</button>' +
+          '<button type="button" role="tab" class="lab-btn" id="' + uid + '-t-rope" data-subtab="rope" aria-selected="false" aria-controls="' + uid + '-panel" tabindex="-1" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">4B: RoPE / YaRN 频谱</button>' +
+          '<button type="button" role="tab" class="lab-btn" id="' + uid + '-t-moe" data-subtab="moe" aria-selected="false" aria-controls="' + uid + '-panel" tabindex="-1" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">4C: Aux-Loss-Free MoE 路由</button>' +
         '</div>' +
         '<div id="' + uid + '-panel" role="tabpanel" aria-labelledby="' + uid + '-t-attn">' +
           '<div class="lab-controls" data-slot="controls"></div>' +
@@ -1629,6 +1816,7 @@
         var isSel = tabs[i].getAttribute('data-subtab') === state.subtab;
         tabs[i].setAttribute('aria-selected', isSel ? 'true' : 'false');
         tabs[i].setAttribute('tabindex', isSel ? '0' : '-1');
+        tabs[i].classList.toggle('is-active', isSel);
       }
       if (panelEl && subtabIdMap[state.subtab]) {
         panelEl.setAttribute('aria-labelledby', subtabIdMap[state.subtab]);
@@ -1679,7 +1867,11 @@
           '<div class="lab-field"><div class="lab-field-head"><label for="' + uid + '-alpha">Aux-Loss 权重 α</label><span class="lab-value" data-out="auxAlpha">' + state.auxAlpha.toFixed(2) + '</span></div>' +
             '<input id="' + uid + '-alpha" type="range" min="0.01" max="0.20" step="0.01" value="' + state.auxAlpha + '" data-control="auxAlpha"></div>' +
           '<div class="lab-field"><div class="lab-field-head"><label for="' + uid + '-step">观测训练步数 Step</label><span class="lab-value" data-out="inspectStep">' + state.inspectStep + ' / 60</span></div>' +
-            '<input id="' + uid + '-step" type="range" min="1" max="60" step="1" value="' + state.inspectStep + '" data-control="inspectStep"></div>';
+            '<input id="' + uid + '-step" type="range" min="1" max="60" step="1" value="' + state.inspectStep + '" data-control="inspectStep"></div>' +
+          '<div class="lab-field"><div class="lab-field-head"><label for="' + uid + '-cf">Token-Choice 容量因子 CF</label><span class="lab-value" data-out="capacityFactor">' + state.capacityFactor.toFixed(2) + '×</span></div>' +
+            '<input id="' + uid + '-cf" type="range" min="1.00" max="2.00" step="0.05" value="' + state.capacityFactor + '" data-control="capacityFactor"></div>' +
+          '<div class="lab-field"><div class="lab-field-head"><label for="' + uid + '-zipf">热点 Zipf 偏斜度 α_z</label><span class="lab-value" data-out="zipfSkew">' + state.zipfSkew.toFixed(1) + '</span></div>' +
+            '<input id="' + uid + '-zipf" type="range" min="0.0" max="2.0" step="0.1" value="' + state.zipfSkew + '" data-control="zipfSkew"></div>';
       }
     }
 
@@ -1734,7 +1926,7 @@
         var lyVal = leftYTicks[lyi];
         var lgy = plotBot - lyVal * innerH;
         leftYGrid += '<line x1="' + lx + '" y1="' + lgy.toFixed(1) + '" x2="' + (lx + lw) + '" y2="' + lgy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>' +
-          '<text x="' + (lx - 6) + '" y="' + (lgy + 4).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--diag-ink-muted)">' + lyVal.toFixed(1) + '</text>';
+          '<text x="' + (lx - 6) + '" y="' + (lgy + 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">' + lyVal.toFixed(1) + '</text>';
       }
       /* Right panel: Dot-Product Decay sim(Delta m), x=[386..654] */
       var rx = 386, rw = 268;
@@ -1748,7 +1940,7 @@
         var ryVal = rightYTicks[ryi];
         var rgy = ryOf(ryVal);
         rightYGrid += '<line x1="' + rx + '" y1="' + rgy.toFixed(1) + '" x2="' + (rx + rw) + '" y2="' + rgy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>' +
-          '<text x="' + (rx - 6) + '" y="' + (rgy + 4).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--diag-ink-muted)">' + ryVal.toFixed(1) + '</text>';
+          '<text x="' + (rx - 6) + '" y="' + (rgy + 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">' + ryVal.toFixed(1) + '</text>';
       }
       var origPts = [], piPts = [], yarnPts = [];
       for (var j = 0; j < curve.length; j++) {
@@ -1808,7 +2000,7 @@
         if (myi > 0) {
           moeYGrid += '<line x1="' + lx + '" y1="' + mgy.toFixed(1) + '" x2="' + (lx + lw) + '" y2="' + mgy.toFixed(1) + '" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/>';
         }
-        moeYGrid += '<text x="' + (lx - 6) + '" y="' + (mgy + 4).toFixed(1) + '" text-anchor="end" font-size="12" fill="var(--diag-ink-muted)">' + mv.toFixed(1) + '×</text>';
+        moeYGrid += '<text x="' + (lx - 6) + '" y="' + (mgy + 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">' + mv.toFixed(1) + '×</text>';
       }
 
       /* Right panel: Per-expert load bars at inspectStep (Aux-Loss-Free vs None) */
@@ -1868,6 +2060,8 @@
         topK: state.topK,
         gamma: state.gamma,
         auxAlpha: state.auxAlpha,
+        capacityFactor: state.capacityFactor,
+        zipfSkew: state.zipfSkew,
         steps: 60
       });
 
@@ -1875,11 +2069,14 @@
         var a = res.attention;
         var mlaB = a.byId.mla_absorbed_bf16;
         var fmla = a.byId.flashmla_fp8;
+        var preDecompG = isFinite(a.mlaPrefillDecompressedFlops) ? (a.mlaPrefillDecompressedFlops / 1e9) : 0;
+        var preAbsorbG = isFinite(a.mlaPrefillAbsorbedFlops) ? (a.mlaPrefillAbsorbedFlops / 1e9) : 0;
+        var preRatio = isFinite(a.mlaPrefillFlopRatio) ? a.mlaPrefillFlopRatio : (a.d_c / Math.max(1, a.headDim));
         slotMetrics.innerHTML = renderMetricsStrip([
           { label: 'MLA BF16 单 Token KV', value: fmtInt(mlaB.kvBytesPerToken) + ' B/tok', sub: fmtInt(mlaB.kvBytesPerLayerPerTok) + ' B/层', tone: 'info', attr: 'data-metric="mla-kv"' },
           { label: 'MLA 压缩比 vs MHA', value: fmtNum(mlaB.compressionVsMha, 2) + '×', sub: 'FlashMLA FP8 达 ' + fmtNum(fmla.compressionVsMha, 2) + '×', tone: 'ok', attr: 'data-metric="mla-comp"' },
           { label: 'MLA 矩阵吸收 AI (BF16)', value: fmtNum(mlaB.arithmeticIntensity, 2) + ' FLOPs/B', sub: 'MHA 仅 ' + fmtNum(a.byId.mha.arithmeticIntensity, 2) + ' FLOPs/B', tone: 'ok', attr: 'data-metric="mla-ai"' },
-          { label: 'FlashMLA 吸收 AI (FP8)', value: fmtNum(fmla.arithmeticIntensity, 2) + ' FLOPs/B', sub: 'GQA-' + a.numKvHeadsGqa + ' 为 ' + fmtNum(a.byId.gqa.arithmeticIntensity, 2), tone: 'info', attr: 'data-metric="fmla-ai"' }
+          { label: 'FlashMLA 吸收 AI (FP8)', value: fmtNum(fmla.arithmeticIntensity, 2) + ' FLOPs/B', sub: 'Prefill 误开吸收 FLOP ' + fmtNum(preRatio, 2) + '×', tone: 'info', attr: 'data-metric="fmla-ai"' }
         ]);
         slotViz.innerHTML = buildAttnSvg(a);
         slotTable.innerHTML =
@@ -1887,7 +2084,14 @@
             '<thead><tr><th>解码机制</th><th class="num">KV B/层/tok</th><th class="num">全层总读取 (GB)</th><th class="num">总计算 (GFLOPs)</th><th class="num">算术强度 AI</th></tr></thead>' +
             '<tbody>' + a.rows.map(function (r) {
               return '<tr><td>' + esc(r.label) + '</td><td class="num">' + fmtInt(r.kvBytesPerLayerPerTok) + '</td><td class="num">' + fmtNum(r.hbmReadGBTotal, 3) + '</td><td class="num">' + fmtNum(r.decodeGFlopsTotal, 1) + '</td><td class="num">' + fmtNum(r.arithmeticIntensity, 2) + '</td></tr>';
-            }).join('') + '</tbody></table></div>';
+            }).join('') + '</tbody></table></div>' +
+          '<div class="data-table-wrap" style="margin:10px 0 6px;"><table class="data-table">' +
+            '<thead><tr><th>MLA 阶段路径对比 (S=' + fmtInt(a.seqLen) + ')</th><th class="num">内积维度</th><th class="num">内容路径 FLOPs (GFLOPs)</th><th class="num">相对开销 / 收益</th><th>工程建议</th></tr></thead>' +
+            '<tbody>' +
+              '<tr><td>Prefill 解压标准计算 (Decompressed)</td><td class="num">d_h=' + a.headDim + '</td><td class="num">' + fmtNum(preDecompG, 1) + '</td><td class="num">1.00× (基线)</td><td>Prefill 算力受限，必须临时解压 K/V</td></tr>' +
+              '<tr><td>Prefill 误开矩阵吸收 (Absorbed 陷阱)</td><td class="num">d_c=' + a.d_c + '</td><td class="num">' + fmtNum(preAbsorbG, 1) + '</td><td class="num" style="color:var(--danger);font-weight:700;">' + fmtNum(preRatio, 2) + '× FLOP 膨胀</td><td>禁止在 Prefill 阶段使用矩阵吸收！</td></tr>' +
+              '<tr><td>Decode 矩阵吸收 (FlashMLA)</td><td class="num">c^KV=' + a.d_c + '</td><td class="num">' + fmtNum(mlaB.decodeGFlopsTotal, 1) + '</td><td class="num" style="color:var(--ok);font-weight:700;">' + fmtNum(mlaB.compressionVsMha, 2) + '× HBM 压缩</td><td>Decode 带宽受限，吸收收益最大化</td></tr>' +
+            '</tbody></table></div>';
         slotWarnings.innerHTML = '';
       } else if (state.subtab === 'rope') {
         var ry = res.ropeYarn;
@@ -1909,6 +2113,7 @@
         slotWarnings.innerHTML = '';
       } else {
         var moe = res.moeRouting;
+        var cap = moe.capacity || { capacityFactor: state.capacityFactor, zipfSkew: state.zipfSkew, droppedTokenPct: 0, paddedGemmWastePct: 0 };
         var idx = Math.min(moe.steps - 1, Math.max(0, state.inspectStep - 1));
         var nVal = moe.modes.none.history[idx].maxAvgRatio;
         var aVal = moe.modes.aux_loss.history[idx].maxAvgRatio;
@@ -1917,13 +2122,23 @@
           { label: '初始偏斜 (Step 1)', value: fmtNum(moe.initialMaxAvgRatio, 2) + '×', sub: 'E=' + moe.numExperts + ', top-k=' + moe.topK, tone: 'warn', attr: 'data-metric="moe-init"' },
           { label: '无均衡 (Step ' + (idx + 1) + ')', value: fmtNum(nVal, 2) + '×', sub: '路由坍缩至热点专家', tone: 'danger', attr: 'data-metric="moe-none"' },
           { label: 'Aux-Loss (Step ' + (idx + 1) + ')', value: fmtNum(aVal, 2) + '×', sub: 'LM 梯度干扰=' + fmtNum(moe.modes.aux_loss.lmGradientInterference, 4), tone: 'warn', attr: 'data-metric="moe-aux"' },
-          { label: 'Aux-Loss-Free (Step ' + (idx + 1) + ')', value: fmtNum(fVal, 2) + '×', sub: 'LM 梯度干扰 = 0.0000', tone: fVal <= 1.25 ? 'ok' : 'warn', attr: 'data-metric="moe-free"' }
+          { label: 'Aux-Loss-Free (Step ' + (idx + 1) + ')', value: fmtNum(fVal, 2) + '×', sub: 'Token 丢弃(CF=' + fmtNum(cap.capacityFactor, 2) + '): ' + fmtPct(cap.droppedTokenPct, 1), tone: fVal <= 1.25 ? 'ok' : 'warn', attr: 'data-metric="moe-free"' }
         ]);
         slotViz.innerHTML = buildMoeSvg(moe);
-        slotTable.innerHTML = '';
+        slotTable.innerHTML =
+          '<div class="data-table-wrap" style="margin:12px 0 6px;"><table class="data-table">' +
+            '<thead><tr><th>MoE 路由与执行内核对比</th><th class="num">Token 丢弃率</th><th class="num">Padding 算力浪费</th><th>工程影响</th></tr></thead>' +
+            '<tbody>' +
+              '<tr><td>Token-Choice (CF=' + fmtNum(cap.capacityFactor, 2) + ', Zipf α_z=' + fmtNum(cap.zipfSkew, 1) + ')</td><td class="num" style="color:' + (cap.droppedTokenPct > 5 ? 'var(--danger)' : 'var(--text)') + ';font-weight:700;">' + fmtPct(cap.droppedTokenPct, 2) + '</td><td class="num">' + fmtPct(cap.paddedGemmWastePct, 1) + '</td><td>静态容量桶受热点偏斜影响严重</td></tr>' +
+              '<tr><td>Dropless MegaBlocks (Grouped GEMM)</td><td class="num" style="color:var(--ok);font-weight:700;">0.00%</td><td class="num" style="color:var(--ok);font-weight:700;">0.0%</td><td>变长块稀疏内核，零丢弃且无填充浪费</td></tr>' +
+              '<tr><td>Aux-Loss-Free 动态偏置 (DeepSeek-V3)</td><td class="num">Step ' + (idx + 1) + ': ' + fmtNum(fVal, 2) + '×</td><td class="num">干扰 0.0000</td><td>无辅助损失平滑收敛至均衡负载</td></tr>' +
+            '</tbody></table></div>';
         var moeWarns = [];
         if (state.gamma >= 0.015) {
           moeWarns.push({ code: 'gamma_overshoot', severity: 'warn', message: '步长 γ=' + state.gamma.toFixed(3) + ' 过大触发 Bang-Bang 过冲振荡，DeepSeek-V3 论文推荐小步长 γ ≈ 0.001–0.003。' });
+        }
+        if (cap.droppedTokenPct > 5.0) {
+          moeWarns.push({ code: 'moe_capacity_drop', severity: 'warn', message: 'Token-Choice 容量截断告警：在 CF=' + fmtNum(cap.capacityFactor, 2) + ' 与 Zipf α_z=' + fmtNum(cap.zipfSkew, 1) + ' 下有 ' + fmtPct(cap.droppedTokenPct, 1) + ' Token 被热点专家丢弃，同时空桶造成 ' + fmtPct(cap.paddedGemmWastePct, 1) + ' 填充浪费；生产训练推荐 Dropless MegaBlocks Grouped GEMM。' });
         }
         slotWarnings.innerHTML = renderWarnings(moeWarns);
       }
@@ -1949,6 +2164,8 @@
         else if (ctrl === 'gamma') outEl.textContent = state.gamma.toFixed(3);
         else if (ctrl === 'auxAlpha') outEl.textContent = state.auxAlpha.toFixed(2);
         else if (ctrl === 'inspectStep') outEl.textContent = state.inspectStep + ' / 60';
+        else if (ctrl === 'capacityFactor') outEl.textContent = state.capacityFactor.toFixed(2) + '×';
+        else if (ctrl === 'zipfSkew') outEl.textContent = state.zipfSkew.toFixed(1);
         else outEl.textContent = String(state[ctrl]);
       }
       update();
@@ -2022,16 +2239,19 @@
       maxGenLen: 1000,
       epsHighDapo: 0.28,
       o4Outliers: 5,
-      o4SpikeRatio: 1.80
+      o4SpikeRatio: 1.80,
+      klLogRatio: 0.50,
+      rolloutLogpDrift: 0.15,
+      tisCap: 2.0
     };
 
     container.innerHTML =
       '<div class="lab-card" data-lab-widget="calc-5">' +
         '<div class="lab-header">' +
-          '<p class="lab-title"><span class="lab-badge">LAB 5</span><span>推理 RL（GRPO/DAPO/Dr.GRPO/GSPO）动力学实验室</span></p>' +
+          '<p class="lab-title"><span class="lab-badge">LAB 5</span><span>推理 RL（RLOO/GRPO/Dr.GRPO/DAPO/GSPO/CISPO）动力学实验室</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-5', 'b4', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('总体标准差 ddof=0 · GRPO 10× 长度偏差 vs Dr.GRPO 统一惩罚 · GSPO 序列级几何平均') +
+        renderDisclaimerBar('总体标准差 ddof=0 · RLOO / GRPO / Dr.GRPO / DAPO / GSPO / CISPO · Schulman KL (k1/k2/k3) 与 TIS 校正') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>组采样场景预设</span><span class="lab-value" data-out="group-tag"></span></div>' +
@@ -2062,6 +2282,18 @@
             '<div class="lab-field-head"><label for="' + uid + '-rho4">o4 离群采样比 ρ_outlier</label><span class="lab-value" data-out="o4SpikeRatio">1.80</span></div>' +
             '<input id="' + uid + '-rho4" type="range" min="1.02" max="3.00" step="0.02" value="1.80" data-control="o4SpikeRatio">' +
           '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-kl">Schulman KL 对数比 log(π_ref/π_θ)</label><span class="lab-value" data-out="klLogRatio">+0.50</span></div>' +
+            '<input id="' + uid + '-kl" type="range" min="-2.00" max="2.00" step="0.05" value="0.50" data-control="klLogRatio">' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-drift">TIS 训推漂移 log(π_train/π_rollout)</label><span class="lab-value" data-out="rolloutLogpDrift">+0.15</span></div>' +
+            '<input id="' + uid + '-drift" type="range" min="-1.00" max="1.50" step="0.05" value="0.15" data-control="rolloutLogpDrift">' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-tiscap">TIS 截断上限 C_tis</label><span class="lab-value" data-out="tisCap">2.0</span></div>' +
+            '<input id="' + uid + '-tiscap" type="range" min="1.0" max="8.0" step="0.5" value="2.0" data-control="tisCap">' +
+          '</div>' +
         '</div>' +
         '<div data-slot="metrics"></div>' +
         '<div class="lab-viz" data-slot="viz"></div>' +
@@ -2084,7 +2316,7 @@
           '<span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:var(--text-2);">' + esc(r.id) + '</span>' +
           '<button type="button" class="lab-btn" data-toggle-reward="' + i + '" aria-pressed="' + (r.reward > 0.5 ? 'true' : 'false') + '" style="height:26px;padding:0 8px;font-size:12px;">r=' + r.reward + '</button>' +
           '<label for="' + uid + '-len-' + i + '" class="sr-only">' + esc(r.id) + ' 长度</label>' +
-          '<input id="' + uid + '-len-' + i + '" type="number" min="10" max="10000" step="50" value="' + r.length + '" data-rollout-len="' + i + '" style="height:26px;width:74px;padding:0 6px;font-size:12px;">' +
+          '<input id="' + uid + '-len-' + i + '" type="number" min="10" max="10000" step="1" value="' + r.length + '" data-rollout-len="' + i + '" style="height:26px;width:74px;padding:0 6px;font-size:12px;">' +
           '</div>';
       }
       slotEditors.innerHTML = html;
@@ -2092,7 +2324,7 @@
 
     function buildRlSvg(res) {
       var W = 680;
-      var H = 250;
+      var H = 346;
       /* Left panel: Per-Token Weight GRPO vs Dr.GRPO (signed horizontal bars around center line) */
       var lx = 18, zeroX = 222, halfW = 122;
       var maxAbsW = 0.001;
@@ -2134,7 +2366,27 @@
       var yTok = ryOf(o4.gspo.tokenMaxRatio);
       var ySeq = ryOf(o4.gspo.seqRatio);
 
-      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="GRPO 与 Dr.GRPO 单 Token 梯度权重对比及 GSPO 序列级比率稳定性对比图">' +
+      /* Bottom strip: Schulman KL (k1 / k2 / k3) over delta in [-2, +2] */
+      var kx = 48, kw = 608, ky = 264, kh = 54;
+      var klMinY = -2.2, klMaxY = 4.6;
+      function kxOf(delta) { return kx + ((delta + 2) / 4) * kw; }
+      function kyOf(v) {
+        var c = Math.max(klMinY, Math.min(klMaxY, v));
+        return ky + kh - ((c - klMinY) / (klMaxY - klMinY)) * kh;
+      }
+      var k1Pts = [], k2Pts = [], k3Pts = [];
+      for (var ki = 0; ki <= 40; ki++) {
+        var dd = -2 + (4 * ki) / 40;
+        k1Pts.push(kxOf(dd).toFixed(1) + ',' + kyOf(-dd).toFixed(1));
+        k2Pts.push(kxOf(dd).toFixed(1) + ',' + kyOf(0.5 * dd * dd).toFixed(1));
+        k3Pts.push(kxOf(dd).toFixed(1) + ',' + kyOf(Math.exp(dd) - 1 - dd).toFixed(1));
+      }
+      var curD = Math.max(-2, Math.min(2, state.klLogRatio));
+      var curKx = kxOf(curD);
+      var kZeroY = kyOf(0);
+      var klObj = res.klEstimators || { k1: -curD, k2: 0.5 * curD * curD, k3: Math.exp(curD) - 1 - curD };
+
+      var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="GRPO 与 Dr.GRPO 单 Token 梯度权重、GSPO 序列级比率稳定性与 Schulman KL 曲线图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
         '<text x="18" y="26" font-size="13" font-weight="700" fill="var(--diag-ink)">单 Token 权重：GRPO (上) vs Dr.GRPO (下)</text>' +
         '<line x1="' + zeroX + '" y1="42" x2="' + zeroX + '" y2="216" stroke="var(--diag-line)" stroke-width="1.2"/>' +
@@ -2156,10 +2408,22 @@
         '<text x="' + (rx + 170) + '" y="' + (ty + ph + 18) + '" text-anchor="middle" font-size="12.5" fill="var(--diag-ink)">GSPO s_4(θ)</text>' +
         '<text x="' + (rx + rw - 4) + '" y="' + (yDapoHi - 5).toFixed(1) + '" text-anchor="end" font-size="12.5" font-weight="600" fill="var(--accent-ink)">DAPO ' + fmtNum(res.summary.dapoClipBounds[1], 2) + '</text>' +
         '<text x="' + (rx + rw - 4) + '" y="' + (yGrpoHi + 14).toFixed(1) + '" text-anchor="end" font-size="12.5" font-weight="600" fill="var(--warn)">GRPO ' + fmtNum(res.summary.grpoClipBounds[1], 2) + '</text>' +
+
+        /* Bottom Schulman KL strip */
+        '<text x="18" y="257" font-size="12.5" font-weight="700" fill="var(--diag-ink)">Schulman KL 估计器 (δ ∈ [-2, +2])：当前 δ=' + fmtSigned(curD, 2) + ' → k1=' + fmtSigned(klObj.k1, 3) + ' · k2=' + fmtNum(klObj.k2, 3) + ' · k3=' + fmtNum(klObj.k3, 3) + '</text>' +
+        '<rect x="' + kx + '" y="' + ky + '" width="' + kw + '" height="' + kh + '" fill="var(--diag-slate)" opacity="0.28" stroke="var(--border)"/>' +
+        '<line x1="' + kx + '" y1="' + kZeroY.toFixed(1) + '" x2="' + (kx + kw) + '" y2="' + kZeroY.toFixed(1) + '" stroke="var(--diag-line)" stroke-dasharray="3,3"/>' +
+        '<polyline fill="none" stroke="var(--danger)" stroke-width="1.6" stroke-dasharray="4,3" points="' + k1Pts.join(' ') + '"/>' +
+        '<polyline fill="none" stroke="var(--diag-amber-stroke)" stroke-width="1.8" points="' + k2Pts.join(' ') + '"/>' +
+        '<polyline fill="none" stroke="var(--diag-green-stroke)" stroke-width="2.4" points="' + k3Pts.join(' ') + '"/>' +
+        '<line x1="' + curKx.toFixed(1) + '" y1="' + ky + '" x2="' + curKx.toFixed(1) + '" y2="' + (ky + kh) + '" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="3,2"/>' +
+        '<circle cx="' + curKx.toFixed(1) + '" cy="' + kyOf(klObj.k3).toFixed(1) + '" r="4" fill="var(--diag-green-stroke)"/>' +
+        '<text x="' + (kx - 6) + '" y="' + (kZeroY + 4).toFixed(1) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">0</text>' +
+        '<text x="18" y="' + (H - 8) + '" font-size="12.5" fill="var(--diag-ink-muted)">┄ 红 k1=-δ（可为负）  — 琥珀 k2=0.5δ²（有偏）  — 绿 k3=e^δ-1-δ（无偏非负）</text>' +
         '</svg>';
       var rlCaption = res.groupStats.isDegenerate
         ? '当前为退化组（全对或全错，σ_r = 0），组内优势已安全归零且 DAPO 自动 SKIP 过滤；GSPO 序列几何平均 s_4(θ) = ' + fmtNum(o4.gspo.seqRatio, 5) + '。'
-        : 'GRPO 在错误样本上除以各自长度 |o_i|，当前短错答承受 ' + fmtNum(res.summary.grpoWrongLengthBiasRatio, 1) + '× 于长错答的惩罚；GSPO 用序列几何平均 s_4(θ) = ' + fmtNum(o4.gspo.seqRatio, 5) + ' 吸收 MoE 离群 Token 尖峰。';
+        : 'GRPO 在错误样本上除以各自长度 |o_i|，当前短错答承受 ' + fmtNum(res.summary.grpoWrongLengthBiasRatio, 1) + '× 于长错答的惩罚；CISPO 保留裁剪外梯度，Schulman k3 恒满足无偏非负。';
       return wrapSvg(svg, rlCaption);
     }
 
@@ -2177,18 +2441,32 @@
         o4Slider.value = String(effectiveO4Outliers);
       }
       root.querySelector('[data-control="o4SpikeRatio"]').value = String(state.o4SpikeRatio);
+      root.querySelector('[data-control="klLogRatio"]').value = String(state.klLogRatio);
+      root.querySelector('[data-control="rolloutLogpDrift"]').value = String(state.rolloutLogpDrift);
+      root.querySelector('[data-control="tisCap"]').value = String(state.tisCap);
       root.querySelector('[data-out="maxGenLen"]').textContent = String(state.maxGenLen);
       root.querySelector('[data-out="epsHighDapo"]').textContent = state.epsHighDapo.toFixed(2);
       root.querySelector('[data-out="o4Outliers"]').textContent = String(effectiveO4Outliers);
       root.querySelector('[data-out="o4SpikeRatio"]').textContent = state.o4SpikeRatio.toFixed(2);
+      root.querySelector('[data-out="klLogRatio"]').textContent = fmtSigned(state.klLogRatio, 2);
+      root.querySelector('[data-out="rolloutLogpDrift"]').textContent = fmtSigned(state.rolloutLogpDrift, 2);
+      root.querySelector('[data-out="tisCap"]').textContent = state.tisCap.toFixed(1);
 
       var res = CE.calcReasoningRL({
         rollouts: state.rollouts,
         maxGenLen: state.maxGenLen,
-        epsHighDapo: state.epsHighDapo
+        epsHighDapo: state.epsHighDapo,
+        cispoRatio: state.o4SpikeRatio,
+        logPiRefOverPiTheta: state.klLogRatio,
+        rolloutLogpDrift: state.rolloutLogpDrift,
+        tisCap: state.tisCap
       });
       var o4 = res.rollouts[res.rollouts.length - 1];
       root.querySelector('[data-out="group-tag"]').textContent = res.groupStats.isDegenerate ? '退化组 (σ_r = 0)' : ('正确 ' + res.groupStats.correctCount + '/' + res.groupStats.groupSize + ' · Σ|o|=' + res.groupStats.totalTokens);
+
+      var kl = res.klEstimators || { k1: 0, k2: 0, k3: 0 };
+      var cispo = res.cispo || { effectiveGradMult: 0, grpoGradMult: 0 };
+      var tis = res.tis || { wTis: 1.0, tisCap: state.tisCap };
 
       slotMetrics.innerHTML = renderMetricsStrip([
         {
@@ -2219,25 +2497,58 @@
           tone: 'ok',
           attr: 'data-metric="gspo-seq"'
         }
+      ]) + renderMetricsStrip([
+        {
+          label: 'Schulman KL k1 / k2',
+          value: fmtSigned(kl.k1, 4) + ' / ' + fmtNum(kl.k2, 4),
+          sub: 'δ = log(π_ref/π_θ) = ' + fmtSigned(state.klLogRatio, 2),
+          tone: kl.k1 < 0 ? 'warn' : 'info',
+          attr: 'data-metric="kl-k1k2"'
+        },
+        {
+          label: 'Schulman k3 (无偏非负)',
+          value: fmtNum(kl.k3, 4),
+          sub: '(e^δ - 1) - δ ≥ 0',
+          tone: 'ok',
+          attr: 'data-metric="kl-k3"'
+        },
+        {
+          label: 'CISPO 离群梯度保留',
+          value: fmtSigned(cispo.effectiveGradMult, 4),
+          sub: 'vs GRPO 裁剪 = ' + fmtSigned(cispo.grpoGradMult, 2),
+          tone: 'ok',
+          attr: 'data-metric="cispo-grad"'
+        },
+        {
+          label: 'TIS 训推校正权重 w_tis',
+          value: fmtNum(tis.wTis, 4),
+          sub: 'min(exp(' + fmtSigned(state.rolloutLogpDrift, 2) + '), ' + fmtNum(state.tisCap, 1) + ')',
+          tone: tis.wasCapped ? 'warn' : 'info',
+          attr: 'data-metric="tis-weight"'
+        }
       ]);
 
       slotViz.innerHTML = buildRlSvg(res);
 
       var rowsHtml = res.rollouts.map(function (ro) {
+        var rlooA = ro.rloo ? ro.rloo.advantage : 0;
+        var cispoG = ro.cispo ? ro.cispo.effectiveGradMult : 0;
         return '<tr>' +
           '<td><strong>' + esc(ro.id) + '</strong> (r=' + ro.reward + ', |o|=' + ro.length + ')</td>' +
+          '<td class="num">' + fmtSigned(rlooA, 4) + '</td>' +
           '<td class="num">' + fmtSigned(ro.grpo.advantage, 4) + '</td>' +
           '<td class="num">' + fmtSigned(ro.grpo.perTokenWeight, 6) + '</td>' +
           '<td class="num">' + fmtSigned(ro.drGrpo.advantage, 2) + ' / ' + fmtSigned(ro.drGrpo.perTokenWeight, 6) + '</td>' +
           '<td class="num">' + (ro.dapo.skipped ? 'SKIP' : fmtSigned(ro.dapo.groupTokenWeight, 6)) + '</td>' +
           '<td class="num">' + fmtNum(ro.gspo.seqRatio, 5) + '</td>' +
+          '<td class="num">' + fmtSigned(cispoG, 4) + '</td>' +
           '</tr>';
       }).join('');
 
       slotTable.innerHTML =
         '<div class="data-table-wrap" style="margin:12px 0 6px;">' +
           '<table class="data-table">' +
-            '<thead><tr><th>Rollout</th><th class="num">GRPO A_i</th><th class="num">GRPO A_i/|o_i|</th><th class="num">Dr.GRPO A_i/(A_i/C)</th><th class="num">DAPO 组权重</th><th class="num">GSPO s_i(θ)</th></tr></thead>' +
+            '<thead><tr><th>Rollout</th><th class="num">RLOO A_i</th><th class="num">GRPO A_i</th><th class="num">GRPO A_i/|o_i|</th><th class="num">Dr.GRPO A_i/(A_i/C)</th><th class="num">DAPO 组权重</th><th class="num">GSPO s_i(θ)</th><th class="num">CISPO 梯度乘子</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
         '</div>';
@@ -2340,6 +2651,8 @@
       mutateEvery: 1,
       progressiveDisclosure: false,
       compactionEnabled: false,
+      cacheModel: 'generic',
+      compactionMode: 'none',
       subAgents: 3
     };
 
@@ -2349,17 +2662,19 @@
           '<p class="lab-title"><span class="lab-badge">LAB 6</span><span>Agent 上下文窗口、KV 命中率与成本仿真器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-6', 'c2', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('Manus KV-Cache 前缀法则 · Chroma Context Rot 阈值 · Single vs Multi-Agent 扇出权衡') +
+        renderDisclaimerBar('Manus KV-Cache 前缀法则 · Anthropic 5m/1h 写入附加费 · OpenAI 1024/128 量化 · CliffCompaction vs 滑窗') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>上下文工程开关（一键对比前缀失效、渐进披露与分层压缩）</span><span class="lab-value" data-out="rot-badge"></span></div>' +
             '<div class="lab-presets">' +
-              '<button type="button" class="lab-btn" data-toggle="cacheStable" data-control="cacheStable" aria-pressed="true">Append-Only 稳定前缀</button>' +
-              '<button type="button" class="lab-btn" data-action="breakPrefix" aria-pressed="false">注入时间戳/重排破坏前缀</button>' +
-              '<button type="button" class="lab-btn" data-toggle="progressiveDisclosure" data-control="progressiveDisclosure" aria-pressed="false">渐进式披露 (-80% 工具 Schema)</button>' +
-              '<button type="button" class="lab-btn" data-toggle="compactionEnabled" data-control="compactionEnabled" aria-pressed="false">分层 Compaction (@65% 窗口)</button>' +
-              '<button type="button" class="lab-btn" data-action="long60">60 轮长程压测</button>' +
-              '<button type="button" class="lab-btn" data-action="reset20">恢复 20 轮基准</button>' +
+              '<button type="button" class="lab-btn" data-toggle="cacheStable" data-control="cacheStable" aria-pressed="true" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">Append-Only 稳定前缀</button>' +
+              '<button type="button" class="lab-btn" data-action="breakPrefix" aria-pressed="false" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">注入时间戳/重排破坏前缀</button>' +
+              '<button type="button" class="lab-btn" data-toggle="progressiveDisclosure" data-control="progressiveDisclosure" aria-pressed="false" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">渐进式披露 (-80% 工具 Schema)</button>' +
+              '<button type="button" class="lab-btn" data-toggle="compactionEnabled" data-control="compactionEnabled" aria-pressed="false" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">分层 Compaction (@65% 窗口)</button>' +
+              '<button type="button" class="lab-btn" data-action="long60" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">60 轮长程压测</button>' +
+              '<button type="button" class="lab-btn" data-action="anthropic1h" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">Anthropic 1h (2× 写附加费)</button>' +
+              '<button type="button" class="lab-btn" data-action="sliding60" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">60 轮 Sliding 毁缓存对照</button>' +
+              '<button type="button" class="lab-btn" data-action="reset20" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">恢复 20 轮基准</button>' +
             '</div>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -2381,14 +2696,32 @@
           '<div class="lab-field">' +
             '<div class="lab-field-head"><label for="' + uid + '-pin">未命中 / 命中单价 ($/1M)</label></div>' +
             '<div style="display:flex;gap:6px;">' +
-              '<input id="' + uid + '-pin" type="number" min="0.1" max="30" step="0.1" value="3.0" data-control="priceIn" aria-label="未命中输入单价">' +
+              '<input id="' + uid + '-pin" type="number" min="0.01" max="1000" step="any" value="3.0" data-control="priceIn" aria-label="未命中输入单价">' +
               '<label for="' + uid + '-pcache" class="sr-only">缓存命中单价</label>' +
-              '<input id="' + uid + '-pcache" type="number" min="0" max="15" step="0.05" value="0.3" data-control="priceCache" aria-label="缓存命中单价">' +
+              '<input id="' + uid + '-pcache" type="number" min="0" max="1000" step="any" value="0.3" data-control="priceCache" aria-label="缓存命中单价">' +
             '</div>' +
           '</div>' +
           '<div class="lab-field">' +
             '<div class="lab-field-head"><label for="' + uid + '-mut">前缀破坏周期</label><span class="lab-value" data-out="mutateEvery">每 1 轮</span></div>' +
             '<input id="' + uid + '-mut" type="range" min="1" max="10" step="1" value="1" data-control="mutateEvery">' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-cmodel">Prompt Cache 计费模型</label></div>' +
+            '<select id="' + uid + '-cmodel" data-control="cacheModel">' +
+              '<option value="generic" selected>通用基准 (1.0× 写 / 0.1× 读)</option>' +
+              '<option value="anthropic_5m">Anthropic 5m TTL (1.25× 写 · 1 次读回本)</option>' +
+              '<option value="anthropic_1h">Anthropic 1h TTL (2.0× 写 · 2 次读回本)</option>' +
+              '<option value="openai_auto">OpenAI Auto (1024 起步 · 128 量化)</option>' +
+            '</select>' +
+          '</div>' +
+          '<div class="lab-field">' +
+            '<div class="lab-field-head"><label for="' + uid + '-cmode">上下文压缩策略</label></div>' +
+            '<select id="' + uid + '-cmode" data-control="compactionMode">' +
+              '<option value="none" selected>无压缩 (Append-Only)</option>' +
+              '<option value="cliff">CliffCompaction (触阈悬崖单段压缩 · 护缓存)</option>' +
+              '<option value="sliding">滑动窗口 Sliding (每轮裁剪 · 摧毁缓存)</option>' +
+              '<option value="tool_clearing">Tool-Result Clearing (清理旧工具输出)</option>' +
+            '</select>' +
           '</div>' +
           '<div class="lab-field">' +
             '<div class="lab-field-head"><label for="' + uid + '-sub">多 Agent 扇出子 Agent 数 M</label><span class="lab-value" data-out="subAgents">3</span></div>' +
@@ -2440,6 +2773,8 @@
           mutField.classList.toggle('is-inactive', state.cacheStable);
         }
       }
+      root.querySelector('[data-control="cacheModel"]').value = state.cacheModel;
+      root.querySelector('[data-control="compactionMode"]').value = state.compactionMode;
       root.querySelector('[data-control="subAgents"]').value = String(state.subAgents);
 
       root.querySelector('[data-out="systemTokens"]').textContent = fmtInt(state.systemTokens);
@@ -2495,9 +2830,10 @@
       }
 
       var rotY = yOf(rotThresh);
+      var writeMult = res.cacheEconomics ? res.cacheEconomics.writeMultiplier : 1.0;
       var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="Agent 多轮交互逐轮 KV 缓存命中与未命中堆叠柱状图">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
-        '<text x="' + padL + '" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">逐轮上下文构成（Turn 1 → ' + turns.length + '，峰值 ' + fmtInt(res.active.peakContextTokens) + ' tok）</text>' +
+        '<text x="' + padL + '" y="22" font-size="13" font-weight="700" fill="var(--diag-ink)">逐轮上下文构成（Turn 1 → ' + turns.length + '，峰值 ' + fmtInt(res.active.peakContextTokens) + ' tok · 写 ' + fmtNum(writeMult, 2) + '×）</text>' +
         '<line x1="' + padL + '" y1="' + (padT + plotH) + '" x2="' + (padL + plotW) + '" y2="' + (padT + plotH) + '" stroke="var(--diag-line)" stroke-width="1.2"/>' +
         '<line x1="' + padL + '" y1="' + padT + '" x2="' + padL + '" y2="' + (padT + plotH) + '" stroke="var(--diag-line)" stroke-width="1.2"/>' +
         bars +
@@ -2505,9 +2841,9 @@
         '<text x="' + (padL + plotW - 4) + '" y="' + (rotY - 5).toFixed(1) + '" text-anchor="end" font-size="12.5" font-weight="600" fill="var(--warn)">Context Rot / Compaction 阈值 (' + fmtInt(rotThresh) + ')</text>' +
         '<text x="' + (padL - 6) + '" y="' + (padT + 6) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">' + Math.round(maxY / 1000) + 'K</text>' +
         '<text x="' + (padL - 6) + '" y="' + (padT + plotH) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">0</text>' +
-        '<text x="16" y="' + (H - 8) + '" font-size="12.5" fill="var(--diag-ink-muted)">■ 绿色 KV 缓存命中 ($' + fmtNum(res.inputs.priceCache, 2) + '/1M)   ■ 珊瑚 未命中全量 Prefill ($' + fmtNum(res.inputs.priceIn, 2) + '/1M)   ● 蓝点 = 触发 Compaction</text>' +
+        '<text x="16" y="' + (H - 8) + '" font-size="12.5" fill="var(--diag-ink-muted)">■ 绿 KV 命中 ($' + fmtNum(res.inputs.priceCache, 2) + '/1M)  ■ 珊瑚 未命中写 ($' + fmtNum(res.inputs.priceIn * writeMult, 2) + '/1M)  ● 蓝点 = 触发 Compaction</text>' +
         '</svg>';
-      return wrapSvg(svg, 'Append-Only 稳定前缀下，每轮仅需为新增增量付费；一旦系统提示词混入动态时间戳或动态重排工具列表，整条前缀缓存立刻作废。');
+      return wrapSvg(svg, 'Append-Only 稳定前缀下，每轮仅需为新增增量付费；滑动窗口或动态重排前缀会摧毁整条 KV 缓存，长 TTL 写入附加费需足够复用轮次方可回本。');
     }
 
     function update(forceInputs) {
@@ -2525,13 +2861,21 @@
         mutateEvery: effectiveMutateEvery,
         progressiveDisclosure: state.progressiveDisclosure,
         compactionEnabled: state.compactionEnabled,
+        compactionMode: state.compactionMode,
+        cacheModel: state.cacheModel,
         subAgents: state.subAgents
       });
       var act = res.active;
+      var ce = res.cacheEconomics || { writeMultiplier: 1.0, breakEvenReads: 0, writeSurchargeUsd: 0 };
       var zoneLabel = act.contextRotZone === 'safe' ? '安全区 (<40%)'
         : (act.contextRotZone === 'caution' ? '注意区 (40–65%)'
           : (act.contextRotZone === 'rot' ? 'Context Rot (>65%)' : '窗口溢出 (>100%)'));
       root.querySelector('[data-out="rot-badge"]').textContent = zoneLabel + ' · 静态前缀 ' + fmtInt(res.inputs.staticPrefixTokens) + ' tok';
+
+      var costSub = '稳定基准 ' + fmtUsd(res.stable.inputCost, 4) + ' · 失效 ' + fmtUsd(res.mutated.inputCost, 4);
+      if (ce.writeMultiplier > 1.0) {
+        costSub = '写入附加 +' + fmtUsd(ce.writeSurchargeUsd, 4) + ' · 回本 ' + ce.breakEvenReads + ' 次读';
+      }
 
       slotMetrics.innerHTML = renderMetricsStrip([
         {
@@ -2551,7 +2895,7 @@
         {
           label: '累计输入账单 (Active)',
           value: fmtUsd(act.inputCost, 4),
-          sub: '稳定基准 ' + fmtUsd(res.stable.inputCost, 4) + ' · 失效 ' + fmtUsd(res.mutated.inputCost, 4),
+          sub: costSub,
           tone: state.cacheStable ? 'ok' : 'danger',
           attr: 'data-metric="input-cost"'
         },
@@ -2584,13 +2928,14 @@
           '<table class="data-table">' +
             '<thead><tr><th>方案对比</th><th class="num">累计输入 Token</th><th class="num">未命中 Prefill</th><th class="num">KV 命中率</th><th class="num">输入账单</th><th class="num">单窗口峰值</th></tr></thead>' +
             '<tbody>' +
-              '<tr' + (state.cacheStable ? ' data-active-row="true" style="background:var(--accent-soft);font-weight:600;"' : '') + ' data-row-kind="stable"><td>稳定前缀 (Append-Only)</td><td class="num">' + fmtInt(res.stable.totalInputTokens) + '</td><td class="num">' + fmtInt(res.stable.uncachedTokens) + '</td><td class="num">' + fmtPct(res.stable.hitRatePct, 1) + '</td><td class="num">' + fmtUsd(res.stable.inputCost, 4) + '</td><td class="num">' + fmtInt(res.stable.peakContextTokens) + '</td></tr>' +
+              '<tr' + (state.cacheStable ? ' data-active-row="true" style="background:var(--accent-soft);font-weight:600;"' : '') + ' data-row-kind="stable"><td>稳定前缀 (Append-Only · ' + esc(state.cacheModel) + ')</td><td class="num">' + fmtInt(res.stable.totalInputTokens) + '</td><td class="num">' + fmtInt(res.stable.uncachedTokens) + '</td><td class="num">' + fmtPct(res.stable.hitRatePct, 1) + '</td><td class="num">' + fmtUsd(res.stable.inputCost, 4) + '</td><td class="num">' + fmtInt(res.stable.peakContextTokens) + '</td></tr>' +
               periodicRowHtml +
               '<tr' + (mutatedIsActive ? ' data-active-row="true" style="background:var(--danger-soft);font-weight:600;"' : '') + ' data-row-kind="mutated"><td>每轮破坏前缀 (' + (mutatedIsActive ? 'Active / Worst-Case' : 'Worst-Case') + ')</td><td class="num">' + fmtInt(res.mutated.totalInputTokens) + '</td><td class="num">' + fmtInt(res.mutated.uncachedTokens) + '</td><td class="num">' + fmtPct(res.mutated.hitRatePct, 1) + '</td><td class="num">' + fmtUsd(res.mutated.inputCost, 4) + '</td><td class="num">' + fmtInt(res.mutated.peakContextTokens) + '</td></tr>' +
               '<tr data-row-kind="multi-agent"><td>多 Agent 扇出 (1 编排 + ' + ma.subAgents + ' 子 Agent)</td><td class="num">' + fmtInt(ma.totalInputTokens) + ' (' + fmtNum(ma.tokenMultiplierVsSingle, 2) + '×)</td><td class="num">' + fmtInt(ma.uncachedTokens) + '</td><td class="num">' + fmtPct(ma.hitRatePct, 1) + '</td><td class="num">' + fmtUsd(ma.inputCost, 4) + '</td><td class="num">' + fmtInt(ma.peakWindowTokens) + ' (-' + fmtPct(Math.max(0, ma.peakContextReductionPct), 0) + ')</td></tr>' +
             '</tbody>' +
           '</table>' +
-        '</div>';
+        '</div>' +
+        '<p class="table-note">当前计费模型：<code>' + esc(state.cacheModel) + '</code>（写 ' + fmtNum(ce.writeMultiplier, 2) + '× · 回本 ' + ce.breakEvenReads + ' 次读）· 压缩策略：<code>' + esc(state.compactionMode) + '</code>（已触发 ' + act.compactions + ' 次）。</p>';
 
       slotWarnings.innerHTML = renderWarnings(res.warnings);
     }
@@ -2601,18 +2946,27 @@
       if (t.hasAttribute('data-toggle')) {
         var tk = t.getAttribute('data-toggle');
         if (tk === 'cacheStable') state.cacheStable = true;
-        else state[tk] = !state[tk];
+        else if (tk === 'compactionEnabled') {
+          state.compactionEnabled = !state.compactionEnabled;
+          if (state.compactionEnabled && state.compactionMode === 'none') state.compactionMode = 'cliff';
+          if (!state.compactionEnabled) state.compactionMode = 'none';
+        } else {
+          state[tk] = !state[tk];
+        }
         update(false);
         return;
       }
       if (t.hasAttribute('data-action')) {
         var act = t.getAttribute('data-action');
         if (act === 'breakPrefix') { state.cacheStable = false; }
-        else if (act === 'long60') { state.turns = 60; state.compactionEnabled = true; }
+        else if (act === 'long60') { state.turns = 60; state.compactionEnabled = true; state.compactionMode = 'cliff'; }
+        else if (act === 'anthropic1h') { state.cacheModel = 'anthropic_1h'; state.cacheStable = true; state.turns = 20; }
+        else if (act === 'sliding60') { state.turns = 60; state.cacheStable = true; state.compactionEnabled = true; state.compactionMode = 'sliding'; }
         else if (act === 'reset20') {
           state.systemTokens = 4000; state.toolSchemaTokens = 6000; state.turns = 20; state.stepTokens = 1500;
           state.priceIn = 3.0; state.priceCache = 0.3; state.cacheStable = true; state.mutateEvery = 1;
           state.progressiveDisclosure = false; state.compactionEnabled = false;
+          state.cacheModel = 'generic'; state.compactionMode = 'none';
           update(true);
           return;
         }
@@ -2628,6 +2982,19 @@
       if (!ctrl || t.tagName === 'BUTTON') return;
       var isPrice = (ctrl === 'priceIn' || ctrl === 'priceCache');
       if (ev.type === 'focusout' && !isPrice) return;
+      if (ctrl === 'cacheModel') {
+        if (t.value === state.cacheModel) return;
+        state.cacheModel = t.value;
+        update(false);
+        return;
+      }
+      if (ctrl === 'compactionMode') {
+        if (t.value === state.compactionMode) return;
+        state.compactionMode = t.value;
+        state.compactionEnabled = (state.compactionMode !== 'none');
+        update(false);
+        return;
+      }
       var rawStr = String(t.value === null || t.value === undefined ? '' : t.value).trim();
       var rawNum = rawStr === '' ? NaN : Number(rawStr);
       if (isPrice) {
@@ -2675,7 +3042,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     LAB 7: react-stepper — Interactive ReAct / Harness Trajectory Stepper
+     LAB 10: react-stepper — Interactive ReAct / Harness Trajectory Stepper
      ------------------------------------------------------------------------ */
   function mountReactStepper(container, opts) {
     var options = opts || {};
@@ -2705,14 +3072,14 @@
     container.innerHTML =
       '<div class="lab-card" data-lab-widget="react-stepper">' +
         '<div class="lab-header">' +
-          '<p class="lab-title"><span class="lab-badge">LAB 7</span><span>ReAct / Harness 轨迹步进与消融回放器</span></p>' +
+          '<p class="lab-title"><span class="lab-badge">LAB 10</span><span>ReAct / Harness 轨迹步进与消融回放器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('react-stepper', 'c1', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('Agent = Model + Harness · 逐步对比 Thought / Action / Observation / 护栏拦截消融实验') +
+        renderDisclaimerBar('Agent = Model + Harness · 4 大生产级场景逐步对比 Thought / Action / Observation / 护栏消融') +
         '<div class="react-toolbar">' +
           '<div class="lab-presets" data-role="scenario-bar">' +
             scenarios.map(function (sc, idx) {
-              return '<button type="button" class="lab-btn" data-scenario="' + idx + '" aria-pressed="' + (idx === 0 ? 'true' : 'false') + '">' + esc(sc.title) + '</button>';
+              return '<button type="button" class="lab-btn" data-scenario="' + idx + '" title="' + esc(sc.title) + '" aria-pressed="' + (idx === 0 ? 'true' : 'false') + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">' + esc(sc.title) + '</button>';
             }).join('') +
           '</div>' +
           '<div class="lab-presets" data-role="ablation-bar">' +
@@ -2940,7 +3307,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Register All 7 Labs Synchronously
+     Register Core Labs Synchronously (calc-7..calc-9 registered by labs-v2.js)
      ------------------------------------------------------------------------ */
   guide.registerLab('calc-1', mountCalc1);
   guide.registerLab('calc-2', mountCalc2);
@@ -2951,8 +3318,21 @@
   guide.registerLab('react-stepper', mountReactStepper);
 
   /* ------------------------------------------------------------------------
-     #labs Hub Renderer (guide.renderLabsHub)
+     #labs Hub Renderer (guide.renderLabsHub) — Native Dynamic 10-Tab Hub
      ------------------------------------------------------------------------ */
+  var HUB_TAB_LABELS = {
+    'calc-1': 'Roofline / KV 显存',
+    'calc-2': '5D 并行与重算',
+    'calc-3': 'PD 分离时序',
+    'calc-4': 'MLA / RoPE / MoE',
+    'calc-5': '推理 RL 动力学',
+    'calc-6': '上下文与缓存成本',
+    'calc-7': '投机解码拐点',
+    'calc-8': '集合通信 α-β',
+    'calc-9': 'pass^k 与 Judge 校准',
+    'react-stepper': 'ReAct 轨迹回放'
+  };
+
   function normalizeLabId(raw) {
     var candidate = String(raw || '').trim().toLowerCase();
     if (candidate && typeof guide.getLabMeta === 'function' && guide.getLabMeta(candidate)) {
@@ -2964,14 +3344,18 @@
   guide.renderLabsHub = function renderLabsHub(containerEl, opts) {
     var options = opts || {};
     var catalog = Array.isArray(guide.labCatalog) ? guide.labCatalog : [];
+    var totalLabs = catalog.length || 10;
     var initialRaw = options.activeLab || options.subAnchor || '';
     var activeId = normalizeLabId(initialRaw);
     var activeLabCleanup = null;
 
     var tabsHtml = catalog.map(function (lab) {
       var selected = lab.id === activeId;
-      return '<button type="button" role="tab" id="hub-tab-' + esc(lab.id) + '" data-lab-tab="' + esc(lab.id) + '" aria-selected="' + (selected ? 'true' : 'false') + '" aria-controls="hub-panel-stage">' +
-        esc(lab.code + ' · ' + lab.title.split('（')[0].replace('交互式', '')) +
+      var shortLabel = Object.prototype.hasOwnProperty.call(HUB_TAB_LABELS, lab.id)
+        ? HUB_TAB_LABELS[lab.id]
+        : lab.title.split('（')[0].replace('交互式', '');
+      return '<button type="button" role="tab" id="hub-tab-' + esc(lab.id) + '" data-lab-tab="' + esc(lab.id) + '" title="' + esc(lab.title) + '" aria-selected="' + (selected ? 'true' : 'false') + '" aria-controls="hub-panel-stage" tabindex="' + (selected ? '0' : '-1') + '">' +
+        esc(lab.code + ' · ' + shortLabel) +
         '</button>';
     }).join('');
 
@@ -2998,7 +3382,7 @@
 
     containerEl.innerHTML =
       '<div class="callout callout-info" style="margin-top:0;">' +
-        '<div class="callout-title">7 个第一性原理工程实验室</div>' +
+        '<div class="callout-title">' + totalLabs + ' 个第一性原理工程实验室</div>' +
         '<p style="margin:0;">所有计算器均由纯确定性数学引擎（<code>calc-engine.js</code>）实时推导，使用 NVIDIA <strong>Dense</strong> 算力、精确 <code>128K = 131,072</code> 与 <code>GB / GiB</code> 双单位。支持键盘方向键切换标签页，并已同步嵌入各对应章节。</p>' +
       '</div>' +
       '<h2 id="labs-workspace">交互式实验工作台</h2>' +
@@ -3006,7 +3390,7 @@
         '<div class="lab-tabs" role="tablist" aria-label="交互式工程实验室切换" data-role="hub-tablist">' + tabsHtml + '</div>' +
       '</div>' +
       '<div id="hub-panel-stage" role="tabpanel" aria-labelledby="hub-tab-' + esc(activeId) + '" style="margin-top:16px;"></div>' +
-      '<h2 id="labs-directory">全部 7 个实验室与章节映射</h2>' +
+      '<h2 id="labs-directory">全部 ' + totalLabs + ' 个实验室与章节映射</h2>' +
       '<div class="overview-grid">' + dirCardsHtml + '</div>';
 
     var tablistEl = containerEl.querySelector('[data-role="hub-tablist"]');
