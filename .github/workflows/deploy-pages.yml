@@ -26,15 +26,13 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,7 +49,8 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      # 对照线上上一版：标注新上榜和名次变化，失败的源沿用上一版数据；整步失败也不影响部署
+      # 对照线上上一版：标注新上榜和名次变化，失败的源沿用上一版数据；
+      # 若整步崩溃或超时，下一步会从线上回填上一版数据，避免覆盖为 404
       - name: Fetch trending
         continue-on-error: true
         timeout-minutes: 6
@@ -61,11 +60,93 @@ jobs:
           --previous https://mtxrym.github.io/trending/data/all.json
           --summary "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify or restore trending data
+        run: |
+          python - <<'PY'
+          import json
+          import re
+          import sys
+          import time
+          from pathlib import Path
+          import requests
+
+          out = Path("trending/data")
+          all_path = out / "all.json"
+          index_path = out / "index.json"
+
+          def valid_payload(path: Path) -> dict | None:
+              if not path.is_file() or path.stat().st_size == 0:
+                  return None
+              try:
+                  data = json.loads(path.read_text(encoding="utf-8"))
+              except (OSError, ValueError):
+                  return None
+              return data if isinstance(data, dict) and isinstance(data.get("sources"), list) else None
+
+          if valid_payload(all_path) and valid_payload(index_path):
+              print("trending/data verified (fresh).")
+              sys.exit(0)
+
+          print("::warning::Fetch trending did not produce valid all.json/index.json; restoring from live site.")
+          out.mkdir(parents=True, exist_ok=True)
+          for stale_file in out.glob("*.json"):
+              stale_file.unlink(missing_ok=True)
+
+          ts = int(time.time())
+          base = "https://mtxrym.github.io/trending/data"
+          headers = {"Cache-Control": "no-cache"}
+          restored: dict[str, dict] = {}
+
+          for name, target in (("all.json", all_path), ("index.json", index_path)):
+              try:
+                  resp = requests.get(f"{base}/{name}", params={"t": ts}, headers=headers, timeout=20)
+                  resp.raise_for_status()
+                  payload = resp.json()
+              except (requests.RequestException, ValueError) as exc:
+                  print(f"::error::Failed to restore live {name}: {exc}")
+                  sys.exit(1)
+              if not isinstance(payload, dict) or not isinstance(payload.get("sources"), list):
+                  print(f"::error::Restored live {name} is not a valid trending payload.")
+                  sys.exit(1)
+              restored[name] = payload
+              target.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+          for source in restored["all.json"].get("sources", []):
+              sid = source.get("id") if isinstance(source, dict) else None
+              if isinstance(sid, str) and re.fullmatch(r"[A-Za-z0-9_-]+", sid):
+                  single = {k: v for k, v in source.items() if k != "elapsed_ms"}
+                  (out / f"{sid}.json").write_text(
+                      json.dumps(single, ensure_ascii=False, separators=(",", ":")),
+                      encoding="utf-8",
+                  )
+          print("Restored trending/data from live snapshot.")
+          PY
+
+      - name: Stage static site
+        run: |
+          rm -rf _site
+          mkdir -p _site/data
+          cp index.html index.css app.js sw.js manifest.webmanifest blog.json _site/
+          cp data/status.json _site/data/status.json
+          cp -r assets _site/assets
+          cp -r trending _site/trending
+          cp -r llm _site/llm
+          test -s _site/llm/index.html
+          test -s _site/trending/data/all.json
+          test -s _site/trending/data/index.json
+
       - name: Upload static site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
 
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

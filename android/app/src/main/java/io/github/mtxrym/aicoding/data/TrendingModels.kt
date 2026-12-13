@@ -1,0 +1,154 @@
+package io.github.mtxrym.aicoding.data
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.time.Instant
+
+/** 仅允许 http/https 链接，与网页 trending.js 的安全校验一致。 */
+fun safeHttpUrl(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    return if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+        trimmed
+    } else {
+        null
+    }
+}
+
+/** /trending/data/all.json 完整热榜数据。 */
+@Serializable
+data class TrendingPayload(
+    @SerialName("generated_at") val generatedAt: String? = null,
+    @SerialName("previous_generated_at") val previousGeneratedAt: String? = null,
+    val attribution: String = "",
+    val columns: Map<String, String> = emptyMap(),
+    val totals: TrendingTotals = TrendingTotals(),
+    val sources: List<TrendingSource> = emptyList(),
+) {
+    val generatedInstant: Instant? get() = parseInstant(generatedAt)
+}
+
+/** /trending/data/index.json 轻量索引，用于轮询检查是否有新热榜。 */
+@Serializable
+data class TrendingIndex(
+    @SerialName("generated_at") val generatedAt: String? = null,
+    val totals: TrendingTotals = TrendingTotals(),
+)
+
+@Serializable
+data class TrendingTotals(
+    val total: Int = 0,
+    val ok: Int = 0,
+    val stale: Int = 0,
+    val error: Int = 0,
+)
+
+@Serializable
+data class TrendingSource(
+    val id: String = "",
+    val name: String = "",
+    val title: String = "",
+    val label: String = "",
+    val column: String = "",
+    val type: String = "",
+    val home: String = "",
+    val color: String = "gray",
+    val interval: Int = 10,
+    val note: String = "",
+    val status: String = "error",
+    val error: String? = null,
+    @SerialName("updated_at") val updatedAt: String? = null,
+    @SerialName("elapsed_ms") val elapsedMs: Int = 0,
+    val items: List<TrendingItem> = emptyList(),
+) {
+    val displayLabel: String
+        get() = label.ifBlank { if (title.isNotBlank()) "$name · $title" else name.ifBlank { id } }
+
+    val hasItems: Boolean get() = items.isNotEmpty()
+    val isStale: Boolean get() = status == "stale"
+    val isHottest: Boolean get() = type == "hottest"
+    val isRealtime: Boolean get() = type == "realtime"
+    val updatedInstant: Instant? get() = parseInstant(updatedAt)
+    val safeHomeUrl: String? get() = safeHttpUrl(home)
+}
+
+@Serializable
+data class TrendingItem(
+    val id: String = "",
+    val title: String = "",
+    val url: String = "",
+    @SerialName("mobile_url") val mobileUrl: String = "",
+    val info: String = "",
+    val hover: String = "",
+    val time: String = "",
+    @SerialName("first_seen") val firstSeen: String? = null,
+    @SerialName("rank_delta") val rankDelta: Int? = null,
+) {
+    /** 移动端优先打开 mobile_url，缺失时回退 url。 */
+    val preferredUrl: String? get() = safeHttpUrl(mobileUrl) ?: safeHttpUrl(url)
+    val timeInstant: Instant? get() = parseInstant(time)
+
+    fun bookmarkKey(sourceId: String): String = "$sourceId|$id"
+}
+
+/** 收藏的热榜条目，与网页 /trending/favorites.html 的 localStorage 和导出 JSON 字段完全一致。 */
+@Serializable
+data class TrendingBookmark(
+    val key: String = "",
+    val source: String = "",
+    val label: String = "",
+    val color: String = "gray",
+    val title: String = "",
+    val url: String = "",
+    val info: String = "",
+    @SerialName("saved_at") val savedAt: String = "",
+) {
+    val savedInstant: Instant? get() = parseInstant(savedAt)
+    val safeUrl: String? get() = safeHttpUrl(url)
+    val isValid: Boolean get() = key.isNotBlank() && title.isNotBlank() && safeUrl != null
+
+    /** 清理前后空白并校验 http(s) 链接，无效时返回 null。 */
+    fun sanitized(): TrendingBookmark? {
+        val cleanKey = key.trim()
+        val cleanTitle = title.trim()
+        val cleanUrl = safeHttpUrl(url) ?: return null
+        if (cleanKey.isEmpty() || cleanTitle.isEmpty()) return null
+        return TrendingBookmark(
+            key = cleanKey,
+            source = source.trim(),
+            label = label.trim(),
+            color = color.trim().ifBlank { "gray" },
+            title = cleanTitle,
+            url = cleanUrl,
+            info = info.trim(),
+            savedAt = savedAt.trim(),
+        )
+    }
+}
+
+/** 网页 /trending/favorites.html 兼容的导出 / 导入格式。 */
+@Serializable
+data class TrendingFavoritesExport(
+    val type: String = "",
+    val version: Int = 1,
+    @SerialName("exported_at") val exportedAt: String = "",
+    val favorites: List<String> = emptyList(),
+    val bookmarks: List<TrendingBookmark> = emptyList(),
+) {
+    companion object {
+        const val TYPE_TRENDING_FAVORITES = "mtxrym-trending-favorites"
+    }
+}
+
+/** 收藏的 AI Coding 论文/数据集本地快照，避免条目 7 天轮换下榜后收藏丢失上下文。 */
+@Serializable
+data class SavedFeedPaper(
+    val id: String = "",
+    val title: String = "",
+    val summaryZh: String = "",
+    val category: String = "papers",
+    val link: String = "",
+    val score: Double = 0.0,
+    val savedAt: String = "",
+) {
+    val savedInstant: Instant? get() = parseInstant(savedAt)
+}

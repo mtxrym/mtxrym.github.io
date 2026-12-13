@@ -123,10 +123,10 @@ def merge_entry(base: dict[str, Any], other: dict[str, Any]) -> dict[str, Any]:
     merged["source_ids"] = list(dict.fromkeys([*base["source_ids"], *other["source_ids"]]))
     for key in ("upvotes", "likes", "github_stars", "author_count"):
         merged[key] = max(base.get(key) or 0, other.get(key) or 0)
-    # 模型判定优先于规则分；都是规则分时取较高者
+    # 模型判定优先于规则分；都有模型判定时以较新的 other 为准；都是规则分时取较高者
     base_llm = base.get("relevance_source") == "llm"
     other_llm = other.get("relevance_source") == "llm"
-    if other_llm and not base_llm:
+    if other_llm:
         for key in LLM_FIELDS:
             if key in other:
                 merged[key] = other[key]
@@ -159,6 +159,18 @@ def merge_records(records: Iterable[Record], policy: UpdatePolicy, now: datetime
     return entries
 
 
+def collect_full_summaries(records: Iterable[Record]) -> dict[str, str]:
+    """保留每条记录的完整摘要（多源同条目取较长版本），在截断写入 archive 前供大模型复核与解读兜底使用。"""
+    summaries: dict[str, str] = {}
+    for record in records:
+        if not record.title or not record.summary:
+            continue
+        key = record_key(record)
+        if len(record.summary) > len(summaries.get(key, "")):
+            summaries[key] = record.summary
+    return summaries
+
+
 def passes_relevance(entry: dict[str, Any], policy: UpdatePolicy) -> bool:
     """模型判定过的条目用模型门槛，否则用规则门槛。"""
     if entry.get("relevance_source") == "llm":
@@ -189,6 +201,8 @@ def update_archive(
     result: dict[str, dict[str, Any]] = {}
 
     for key, entry in archive.items():
+        if not passes_relevance(entry, policy):
+            continue
         kept = dict(entry)
         # 热榜排名只对本次抓取有效；来源本次抓取成功却没再出现，说明已掉出榜单
         if kept.get("trending_rank") and set(kept["source_ids"]) <= ok_sources and key not in fresh:
@@ -197,6 +211,8 @@ def update_archive(
 
     for key, entry in fresh.items():
         if not passes_relevance(entry, policy):
+            if entry.get("relevance_source") == "llm":
+                result.pop(key, None)
             continue
         if key in result:
             updated = merge_entry(result[key], entry)
@@ -329,7 +345,7 @@ def build_status(
 ) -> dict[str, Any]:
     return {
         "policy": policy.summary(),
-        "llm": llm or {"enabled": False, "reason": "未启用"},
+        "llm": llm or {"enabled": False, "reason": "未启用", "healthy": True, "error": None, "failed": 0, "digest_failed": 0},
         "sources": source_reports,
         "totals": {
             "archive": archive_size,

@@ -14,9 +14,14 @@ data class FeedFilter(
     val category: String? = null,
     val source: String? = null,
     val favoritesOnly: Boolean = false,
+    val digestOnly: Boolean = false,
     val sort: SortOrder = SortOrder.SCORE,
 ) {
-    val isActive: Boolean get() = query.isNotBlank() || category != null || source != null || favoritesOnly
+    val isActive: Boolean
+        get() = query.isNotBlank() || category != null || source != null || favoritesOnly || digestOnly
+
+    val activeFilterCount: Int
+        get() = listOf(category != null, source != null, favoritesOnly, digestOnly).count { it }
 }
 
 val CATEGORY_LABELS = linkedMapOf("papers" to "论文", "datasets" to "数据集")
@@ -77,7 +82,8 @@ fun applyFilter(
             matchesKeyword &&
                 (filter.category == null || item.effectiveCategory == filter.category) &&
                 (filter.source == null || filter.source in item.effectiveSources) &&
-                (!filter.favoritesOnly || item.id in favorites)
+                (!filter.favoritesOnly || item.id in favorites) &&
+                (!filter.digestOnly || item.digest?.isValid == true)
         }
         .sortedWith(
             when (filter.sort) {

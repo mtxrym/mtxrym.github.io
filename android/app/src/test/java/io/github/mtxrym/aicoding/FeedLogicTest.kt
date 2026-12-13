@@ -14,8 +14,11 @@ import io.github.mtxrym.aicoding.domain.dedupe
 import io.github.mtxrym.aicoding.domain.health
 import io.github.mtxrym.aicoding.domain.relativeDay
 import io.github.mtxrym.aicoding.domain.sourceLabels
+import io.github.mtxrym.aicoding.ui.components.findHighlightRanges
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -77,10 +80,29 @@ class FeedLogicTest {
         )
         assertEquals("DeepSeek-V4.1-Flash", status.llm.displayName)
         assertEquals(30, status.llm.coverage)
+        assertNull(status.llm.error)
+        assertEquals(0, status.llm.failed)
+        assertEquals(0, status.llm.digestFailed)
         assertEquals(false, json.decodeFromString<FeedStatus>("{}").llm.enabled)
         // 中文总结和主题可被搜索
         assertEquals(1, applyFilter(listOf(item), FeedFilter(query = "中文总结"), emptySet(), sourceLabels(null)).size)
         assertEquals(1, applyFilter(listOf(item), FeedFilter(query = "编程智能体"), emptySet(), sourceLabels(null)).size)
+    }
+
+    @Test
+    fun parsesAdditiveLlmErrorAndFailureCounts() {
+        val status = json.decodeFromString<FeedStatus>(
+            """{"llm": {"enabled": true, "model": "deepseek-flash", "healthy": false,
+                "error": "HTTP 402: Insufficient Balance", "failed": 68, "digest_failed": 2,
+                "coverage": 27, "digests": 22}}""",
+        )
+        assertTrue(status.llm.enabled)
+        assertFalse(status.llm.healthy)
+        assertEquals("HTTP 402: Insufficient Balance", status.llm.error)
+        assertEquals(68, status.llm.failed)
+        assertEquals(2, status.llm.digestFailed)
+        assertEquals(27, status.llm.coverage)
+        assertEquals(22, status.llm.digests)
     }
 
     @Test
@@ -93,10 +115,15 @@ class FeedLogicTest {
         assertTrue(digest.isValid)
         assertEquals("基于全文", digest.basisLabel)
         assertEquals(listOf("方法A", "方法B"), digest.method)
-        // 解读内容可被搜索
+        // 解读内容可被搜索 & digestOnly 筛选生效
         assertEquals(1, applyFilter(listOf(item), FeedFilter(query = "数据泄漏"), emptySet(), sourceLabels(null)).size)
+        assertEquals(1, applyFilter(listOf(item), FeedFilter(digestOnly = true), emptySet(), sourceLabels(null)).size)
+        assertTrue(digest.toPlainText("Test Paper").contains("【问题】数据泄漏问题"))
+        assertTrue(digest.toPlainText().contains("· 方法A"))
         // digest 为 null 或缺字段时不报错
-        assertEquals(null, json.decodeFromString<FeedItem>("""{"title": "Y", "digest": null}""").digest)
+        val noDigest = json.decodeFromString<FeedItem>("""{"title": "Y", "digest": null}""")
+        assertEquals(null, noDigest.digest)
+        assertEquals(0, applyFilter(listOf(noDigest), FeedFilter(digestOnly = true), emptySet(), sourceLabels(null)).size)
         assertEquals(false, json.decodeFromString<FeedItem>("""{"title": "Z", "digest": {}}""").digest!!.isValid)
     }
 
@@ -161,6 +188,47 @@ class FeedLogicTest {
         assertEquals(Health.PARTIAL, health(partial, now.minusSeconds(3600), now))
         assertEquals(Health.ERROR, health(failed, now, now))
         assertEquals(Health.UNKNOWN, health(null, null, now))
+    }
+
+    @Test
+    fun healthReflectsUnhealthyLlmWithoutBreakingPrecedence() {
+        val now = Instant.parse("2026-09-24T12:00:00Z")
+        val llmBroken = json.decodeFromString<FeedStatus>(
+            """{"policy": {"stale_after_hours": 96}, "totals": {"sources_ok": 7, "sources_total": 7},
+                "llm": {"enabled": true, "healthy": false, "error": "HTTP 402"}}""",
+        )
+        val llmDisabledUnhealthy = json.decodeFromString<FeedStatus>(
+            """{"policy": {"stale_after_hours": 96}, "totals": {"sources_ok": 7, "sources_total": 7},
+                "llm": {"enabled": false, "healthy": false}}""",
+        )
+        assertEquals(Health.PARTIAL, health(llmBroken, now.minusSeconds(3600), now))
+        assertEquals(Health.STALE, health(llmBroken, now.minusSeconds(97 * 3600), now))
+        assertEquals(Health.OK, health(llmDisabledUnhealthy, now.minusSeconds(3600), now))
+    }
+
+    @Test
+    fun feedItemLinkSanitizesUnsafeSchemes() {
+        val unsafe = FeedItem(title = "Bad", externalUrl = "javascript:alert(1)")
+        assertEquals("https://mtxrym.github.io/", unsafe.link)
+        val trimmed = FeedItem(title = "Good", externalUrl = "  https://arxiv.org/abs/2609.1  ")
+        assertEquals("https://arxiv.org/abs/2609.1", trimmed.link)
+    }
+
+    @Test
+    fun findHighlightRangesHandlesUnicodeCaseExpansionSafely() {
+        // \u0130 ('İ') expands to length 2 under String.lowercase(), which previously crashed substring slicing
+        val text = "\u0130stanbul \u0130\u0130 AI Coding \u0130"
+        val aiRanges = findHighlightRanges(text, "ai")
+        assertEquals(1, aiRanges.size)
+        assertEquals("AI", text.substring(aiRanges[0]))
+
+        val endRanges = findHighlightRanges("foo \u0130\u0130 bar", "bar")
+        assertEquals(1, endRanges.size)
+        assertEquals("bar", "foo \u0130\u0130 bar".substring(endRanges[0]))
+
+        val dottedRanges = findHighlightRanges("\u0130\u0130x", "x")
+        assertEquals(listOf(2..2), dottedRanges)
+        assertTrue(findHighlightRanges(text, "   ").isEmpty())
     }
 
     @Test

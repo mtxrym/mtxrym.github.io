@@ -20,7 +20,7 @@ DEFAULT_WEIGHTS = {"relevance": 0.5, "popularity": 0.2, "freshness": 0.2, "impac
 class UpdatePolicy:
     schedule_cron: str = "30 5,11,17,23 * * *"
     schedule_description: str = ""
-    per_source_limit: int = 500
+    per_source_limit: int = 800
     timeout_seconds: int = 20
     retries: int = 2
     skip_arxiv_announce_types: tuple[str, ...] = ("replace", "replace-cross")
@@ -28,7 +28,7 @@ class UpdatePolicy:
     window_days: int = 7
     max_items: int = 30
     max_datasets: int = 6
-    retention_days: int = 21
+    retention_days: int = 14
     stale_after_hours: int = 96
     weights: dict[str, float] = field(default_factory=lambda: dict(DEFAULT_WEIGHTS))
     freshness_half_life_days: float = 3.0

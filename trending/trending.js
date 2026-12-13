@@ -42,6 +42,43 @@ const store = {
   }
 };
 
+function safeUrl(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname ? trimmed : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function asText(value) {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+}
+
+function sanitizeBookmark(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const key = typeof raw.key === 'string' ? raw.key.trim() : '';
+  const title = typeof raw.title === 'string' ? raw.title.trim() : '';
+  const url = safeUrl(raw.url);
+  if (!key || !title || !url) return null;
+  const rawColor = typeof raw.color === 'string' ? raw.color.trim() : '';
+  return {
+    key,
+    source: asText(raw.source),
+    label: asText(raw.label),
+    color: COLORS.includes(rawColor) ? rawColor : 'gray',
+    title,
+    url,
+    info: asText(raw.info),
+    saved_at: typeof raw.saved_at === 'string' ? raw.saved_at.trim() : ''
+  };
+}
+
 function loadPrefs() {
   const raw = store.get(PREFS_KEY, {}) || {};
   // 兼容第一版的 focus 字段
@@ -49,17 +86,23 @@ function loadPrefs() {
   return {
     tab: typeof raw.tab === 'string' ? raw.tab : '',
     theme: raw.theme === 'dark' || raw.theme === 'light' ? raw.theme : '',
-    favorites: [...new Set(favorites.filter((id) => typeof id === 'string'))]
+    favorites: [...new Set(favorites.map((id) => (typeof id === 'string' ? id.trim() : '')).filter(Boolean))]
   };
 }
 
 function loadBookmarks() {
   const raw = store.get(BOOKMARKS_KEY, []);
-  return Array.isArray(raw) ? raw.filter(isBookmark) : [];
-}
-
-function isBookmark(b) {
-  return b && typeof b.key === 'string' && typeof b.title === 'string' && typeof b.url === 'string';
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const entry of raw) {
+    const item = sanitizeBookmark(entry);
+    if (!item || seen.has(item.key)) continue;
+    seen.add(item.key);
+    result.push(item);
+    if (result.length >= MAX_BOOKMARKS) break;
+  }
+  return result;
 }
 
 let prefs = loadPrefs();
@@ -133,7 +176,6 @@ function clock(iso) {
     : `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-const safeUrl = (url) => (typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '');
 const colorVar = (color) => `var(--c-${COLORS.includes(color) ? color : 'gray'})`;
 
 // 本轮新上榜：抓取脚本给新出现的条目打上 first_seen = 本次生成时间（没有上一版数据时不打）
@@ -186,6 +228,16 @@ function link(url, className, content) {
 
 const isFavorite = (id) => prefs.favorites.includes(id);
 
+function sourceMap() {
+  return new Map((state.data && Array.isArray(state.data.sources) ? state.data.sources : []).map((s) => [s.id, s]));
+}
+
+function visibleFavoriteCount() {
+  if (!state.data) return prefs.favorites.length;
+  const byId = sourceMap();
+  return prefs.favorites.filter((id) => byId.has(id)).length;
+}
+
 function toggleFavorite(source) {
   if (isFavorite(source.id)) {
     prefs.favorites = prefs.favorites.filter((id) => id !== source.id);
@@ -200,10 +252,24 @@ function toggleFavorite(source) {
 
 function moveFavorite(id, delta) {
   const list = prefs.favorites;
-  const from = list.indexOf(id);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= list.length) return;
-  [list[from], list[to]] = [list[to], list[from]];
+  if (state.data) {
+    const byId = sourceMap();
+    const knownIndices = [];
+    for (let i = 0; i < list.length; i += 1) {
+      if (byId.has(list[i])) knownIndices.push(i);
+    }
+    const pos = knownIndices.findIndex((idx) => list[idx] === id);
+    const targetPos = pos + delta;
+    if (pos < 0 || targetPos < 0 || targetPos >= knownIndices.length) return;
+    const from = knownIndices[pos];
+    const to = knownIndices[targetPos];
+    [list[from], list[to]] = [list[to], list[from]];
+  } else {
+    const from = list.indexOf(id);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= list.length) return;
+    [list[from], list[to]] = [list[to], list[from]];
+  }
   savePrefs();
   renderAll();
 }
@@ -217,7 +283,7 @@ function toggleBookmark(source, item) {
     bookmarks = bookmarks.filter((b) => b.key !== key);
     toast('已取消收藏');
   } else {
-    bookmarks.unshift({
+    const entry = sanitizeBookmark({
       key,
       source: source.id,
       label: source.label || source.name,
@@ -227,6 +293,11 @@ function toggleBookmark(source, item) {
       info: item.info || '',
       saved_at: new Date().toISOString()
     });
+    if (!entry) {
+      toast('该条目链接无效，无法收藏');
+      return;
+    }
+    bookmarks.unshift(entry);
     bookmarks = bookmarks.slice(0, MAX_BOOKMARKS);
     toast('已收藏，在“我的收藏”查看');
   }
@@ -256,7 +327,7 @@ function renderItem(source, item, index, query) {
   const title = link(item.url, 'title', highlight(item.title, query));
   if (item.hover) title.title = item.hover;
   body.append(title);
-  if (isNew(item)) body.append(el('span', 'tag new', '新'));
+  if (source.status === 'ok' && isNew(item)) body.append(el('span', 'tag new', '新'));
   if (source.type === 'hottest' && item.rank_delta) {
     const up = item.rank_delta > 0;
     const tag = el('span', `tag ${up ? 'up' : 'down'}`, `${up ? '↑' : '↓'}${Math.abs(item.rank_delta)}`);
@@ -325,7 +396,7 @@ function renderCard(source, items, { query = '', favoritesPage = false, position
 }
 
 const matchItems = (source, query) =>
-  query ? (source.items || []).filter((it) => it.title.toLowerCase().includes(query)) : source.items || [];
+  query ? (source.items || []).filter((it) => (it.title || '').toLowerCase().includes(query)) : source.items || [];
 
 // ---------------------------------------------------------------------------
 // 热榜页
@@ -397,18 +468,26 @@ function emptyHint(before, linkText, after) {
   return p;
 }
 
+function savedTime(iso) {
+  const t = Date.parse(iso || '');
+  return Number.isNaN(t) ? 0 : t;
+}
+
 function renderFavorites() {
   const query = state.query;
   const grid = $('grid');
   grid.replaceChildren();
-  const byId = new Map((state.data ? state.data.sources : []).map((s) => [s.id, s]));
+  const byId = sourceMap();
   const favorites = prefs.favorites.map((id) => byId.get(id)).filter(Boolean);
-  $('src-count').textContent = prefs.favorites.length ? `（${prefs.favorites.length}）` : '';
+  const displayCount = state.data ? favorites.length : prefs.favorites.length;
+  $('src-count').textContent = displayCount ? `（${displayCount}）` : '';
 
   if (!prefs.favorites.length) {
     grid.append(emptyHint('还没有收藏的源。去', '热榜页', '点卡片右上角的 ☆ 收藏常看的源。'));
   } else if (!state.data) {
     grid.append(el('p', 'empty', '热榜数据还没加载出来'));
+  } else if (!favorites.length) {
+    grid.append(emptyHint(`之前收藏的 ${prefs.favorites.length} 个源已下线或暂不在当前列表。去`, '热榜页', '重新收藏想看的源。'));
   } else {
     let shown = 0;
     favorites.forEach((source, position) => {
@@ -424,8 +503,8 @@ function renderFavorites() {
   list.replaceChildren();
   $('item-count').textContent = bookmarks.length ? `（${bookmarks.length}）` : '';
   const matched = bookmarks
-    .filter((b) => !query || b.title.toLowerCase().includes(query) || (b.label || '').toLowerCase().includes(query))
-    .sort((a, b) => (b.saved_at || '').localeCompare(a.saved_at || ''));
+    .filter((b) => !query || (b.title || '').toLowerCase().includes(query) || (b.label || '').toLowerCase().includes(query))
+    .sort((a, b) => savedTime(b.saved_at) - savedTime(a.saved_at) || (b.saved_at || '').localeCompare(a.saved_at || ''));
   if (!matched.length) {
     const li = el('li');
     li.append(bookmarks.length ? el('span', 'sub', `没有匹配“${query}”的收藏`) : emptyHint('还没有收藏的条目。在', '热榜页', '把鼠标移到条目上，点右侧的书签图标。'));
@@ -465,16 +544,35 @@ function exportFavorites() {
 async function importFavorites(file) {
   try {
     const data = JSON.parse(await file.text());
-    if (!data || data.type !== 'mtxrym-trending-favorites') throw new Error('不是热榜收藏的导出文件');
-    const sources = (Array.isArray(data.favorites) ? data.favorites : []).filter((id) => typeof id === 'string' && !isFavorite(id));
-    const known = new Set(bookmarks.map((b) => b.key));
-    const items = (Array.isArray(data.bookmarks) ? data.bookmarks : []).filter((b) => isBookmark(b) && safeUrl(b.url) && !known.has(b.key));
-    prefs.favorites.push(...sources);
-    bookmarks = [...bookmarks, ...items].slice(0, MAX_BOOKMARKS);
+    if (!data || typeof data !== 'object' || data.type !== 'mtxrym-trending-favorites') {
+      throw new Error('不是热榜收藏的导出文件');
+    }
+    const knownFavs = new Set(prefs.favorites);
+    const addedSources = [];
+    for (const rawId of Array.isArray(data.favorites) ? data.favorites : []) {
+      const id = typeof rawId === 'string' ? rawId.trim() : '';
+      if (!id || knownFavs.has(id)) continue;
+      knownFavs.add(id);
+      addedSources.push(id);
+    }
+
+    const knownBookmarks = new Set(bookmarks.map((b) => b.key));
+    const addedItems = [];
+    const remainingSlots = Math.max(0, MAX_BOOKMARKS - bookmarks.length);
+    for (const rawItem of Array.isArray(data.bookmarks) ? data.bookmarks : []) {
+      if (addedItems.length >= remainingSlots) break;
+      const item = sanitizeBookmark(rawItem);
+      if (!item || knownBookmarks.has(item.key)) continue;
+      knownBookmarks.add(item.key);
+      addedItems.push(item);
+    }
+
+    prefs.favorites.push(...addedSources);
+    bookmarks = [...bookmarks, ...addedItems].slice(0, MAX_BOOKMARKS);
     savePrefs();
     saveBookmarks();
     renderAll();
-    toast(`导入了 ${sources.length} 个源、${items.length} 条条目`);
+    toast(`导入了 ${addedSources.length} 个源、${addedItems.length} 条条目`);
   } catch (err) {
     toast(`导入失败：${err.message}`);
   }
@@ -496,7 +594,7 @@ function renderMeta() {
 }
 
 function renderAll() {
-  const count = prefs.favorites.length + bookmarks.length;
+  const count = visibleFavoriteCount() + bookmarks.length;
   $('fav-count').textContent = count ? String(count) : '';
   if (PAGE === 'favorites') renderFavorites();
   else renderHome();

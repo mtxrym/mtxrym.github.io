@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import urljoin
+
 from .core import Http, Item, fetcher, parse_relative_date, rss_items, soup, to_iso
 
 
@@ -16,7 +18,7 @@ def zaobao(http: Http) -> list[Item]:
         date = a.select_one(".pdt10")
         if href and title:
             when = date.get_text().replace("- ", " ") if date else ""
-            items.append(Item(id=href, title=title.get_text(strip=True), url=base + href, time=parse_relative_date(when)))
+            items.append(Item(id=href, title=title.get_text(strip=True), url=urljoin(base, href), time=parse_relative_date(when)))
     return sorted(items, key=lambda k: k.time, reverse=True)
 
 
@@ -32,7 +34,7 @@ def sputniknewscn(http: Http) -> list[Item]:
             items.append(Item(
                 id=a["href"],
                 title=title.get_text(strip=True),
-                url="https://sputniknews.cn" + a["href"],
+                url=urljoin("https://sputniknews.cn", a["href"]),
                 time=to_iso(date.get("data-unixtime")) if date else "",
             ))
     return items
@@ -42,7 +44,7 @@ def sputniknewscn(http: Http) -> list[Item]:
 def cankaoxiaoxi(http: Http) -> list[Item]:
     items: list[Item] = []
     for channel in ("zhongguo", "guandian", "gj"):
-        res = http.json(f"http://china.cankaoxiaoxi.com/json/channel/{channel}/list.json")
+        res = http.json(f"https://china.cankaoxiaoxi.com/json/channel/{channel}/list.json")
         for k in res["list"]:
             d = k["data"]
             items.append(Item(id=str(d["id"]), title=d["title"], url=d["url"], time=to_iso(d.get("publishTime"))))

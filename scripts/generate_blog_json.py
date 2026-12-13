@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +30,7 @@ if str(ROOT) not in sys.path:
 from src.feed import (  # noqa: E402
     ARCHIVE_VERSION,
     build_status,
+    collect_full_summaries,
     iso,
     merge_records,
     passes_relevance,
@@ -39,8 +41,12 @@ from src.feed import (  # noqa: E402
 from src.llm import (  # noqa: E402
     DIGEST_PROMPT_VERSION,
     PROMPT_VERSION,
+    DeepSeekClient,
+    DigestReport,
+    JudgeReport,
     apply_verdict,
     generate_digests,
+    is_verdict_cached,
     judge,
     log,
     make_client,
@@ -48,6 +54,8 @@ from src.llm import (  # noqa: E402
 )
 from src.policy import UpdatePolicy, load_policy  # noqa: E402
 from src.sources import FetchOptions, Record, Source, fetch_source, load_sources  # noqa: E402
+
+_UNSET = object()
 
 
 def parse_args() -> argparse.Namespace:
@@ -82,30 +90,107 @@ def dump_archive(archive: dict[str, Any]) -> str:
     return f'{{\n{header}  "items": {{\n{body}\n  }}\n}}\n'
 
 
+def atomic_write_text(path: Path, content: str) -> None:
+    """先写入同目录临时文件再原子替换，避免进程中断留下截断的 JSON。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _primary_llm_error(
+    client: DeepSeekClient | None,
+    judge_report: JudgeReport,
+    digest_report: DigestReport,
+) -> str | None:
+    if client is not None and client.fatal_error:
+        return client.fatal_error[:160]
+    for errors in (judge_report.errors, digest_report.errors):
+        if errors:
+            return errors[0][:160]
+    return None
+
+
+def _escape_gh_command(text: str) -> str:
+    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def emit_github_warnings(
+    llm_summary: dict[str, Any],
+    judge_report: JudgeReport,
+    digest_report: DigestReport,
+) -> None:
+    """LLM 调用失败时输出 GitHub Actions 告警与 Step Summary，避免静默退化。"""
+    if not llm_summary.get("enabled") or llm_summary.get("healthy", True):
+        return
+    error = llm_summary.get("error")
+    detail = f"（{error}）" if error else ""
+    message = (
+        f"DeepSeek ({llm_summary.get('model')}) 调用失败："
+        f"复核失败 {judge_report.failed} 条，论文解读失败 {digest_report.failed} 篇{detail}"
+    )
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::warning title=DeepSeek LLM 异常::{_escape_gh_command(message)}", flush=True)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        lines = [
+            "### ⚠️ DeepSeek LLM 调用异常",
+            "",
+            f"- **模型**: `{llm_summary.get('model')}` ({llm_summary.get('model_label')})",
+            f"- **相关性复核**: 候选 {judge_report.candidates} / 缓存 {judge_report.cached} / 新判定 {judge_report.judged} / **失败 {judge_report.failed}**",
+            f"- **论文解读**: 候选 {digest_report.candidates} / 缓存 {digest_report.cached} / 新生成 {digest_report.generated} / **失败 {digest_report.failed}**",
+        ]
+        if error:
+            lines.append(f"- **主要错误**: `{error}`")
+        lines.append("")
+        try:
+            with open(summary_path, "a", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+        except OSError as exc:
+            log(f"写入 GITHUB_STEP_SUMMARY 失败：{exc}")
+
+
 def run_llm(
     fresh: dict[str, dict[str, Any]],
     archive_items: dict[str, dict[str, Any]],
     policy: UpdatePolicy,
     now: datetime,
     cache_path: Path,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
-    """大模型复核：规则负责召回，模型负责判定。返回 (新缓存, 旧缓存文件内容, 状态摘要)。"""
+    *,
+    client: DeepSeekClient | None | object = _UNSET,
+    reason: str | None = None,
+    full_summaries: dict[str, str] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], JudgeReport]:
+    """大模型复核：规则负责召回，模型负责判定。返回 (新缓存, 旧缓存文件内容, 状态摘要, JudgeReport)。"""
     config = policy.llm
     old_cache_file = read_json(cache_path, {})
     cache: dict[str, Any] = dict(old_cache_file.get("items", {}))
-    client, reason = make_client(config)
+    if client is _UNSET:
+        resolved_client, reason = make_client(config)
+    else:
+        resolved_client = client  # type: ignore[assignment]
 
     candidates = [e for e in fresh.values() if e["relevance"] >= config.candidate_min_relevance]
-    # 历史库里还没被模型判定过的条目（例如启用模型之前收录的）也一并复核
-    candidates += [e for k, e in archive_items.items() if e.get("relevance_source") != "llm" and k not in fresh]
-    verdicts, report = judge(candidates, config, client, cache, now)
+    queued_keys = {e["key"] for e in candidates}
+    # 历史库里未复核，或缺少当前 (model, prompt_version) 缓存的条目一并送入复核
+    candidates += [
+        e
+        for k, e in archive_items.items()
+        if k not in queued_keys
+        and (e.get("relevance_source") != "llm" or not is_verdict_cached(cache, k, config))
+    ]
+    verdicts, report = judge(candidates, config, resolved_client, cache, now, full_summaries=full_summaries)
 
     for entry in [*fresh.values(), *archive_items.values()]:
         verdict = verdicts.get(entry["key"])
         if verdict is not None:
             apply_verdict(entry, verdict)
 
-    if client is None:
+    if resolved_client is None:
         log(f"未启用：{reason}，使用关键词规则")
     else:
         log(
@@ -123,14 +208,16 @@ def run_llm(
         "items": dict(sorted(prune_cache(cache, keep, now, policy.retention_days).items())),
     }
     summary = {
-        "enabled": client is not None,
+        "enabled": resolved_client is not None,
         "model": config.model,
         "model_label": config.model_label,
         "reason": reason,
-        # 失败状态只在出错 / 恢复时变化，避免每次运行都改写 status.json
         "healthy": report.failed == 0,
+        "error": _primary_llm_error(resolved_client, report, DigestReport()),
+        "failed": report.failed,
+        "digest_failed": 0,
     }
-    return new_cache, old_cache_file, summary
+    return new_cache, old_cache_file, summary, report
 
 
 def fetch_all(sources: list[Source], policy: UpdatePolicy) -> tuple[list[Record], list[dict[str, Any]]]:
@@ -172,14 +259,27 @@ def run_digests(
     policy: UpdatePolicy,
     now: datetime,
     path: Path,
-) -> tuple[dict[str, dict[str, Any]], dict[str, Any], dict[str, Any]]:
-    """为展示中的论文生成结构化解读。返回 (digests, 新缓存文件, 旧缓存文件)。"""
+    *,
+    client: DeepSeekClient | None | object = _UNSET,
+    full_summaries: dict[str, str] | None = None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, Any], dict[str, Any], DigestReport]:
+    """为展示中的论文生成结构化解读。返回 (digests, 新缓存文件, 旧缓存文件, DigestReport)。"""
     config = policy.llm
     old_file = read_json(path, {})
     cache: dict[str, Any] = dict(old_file.get("items", {}))
-    client, reason = make_client(config)
-    digests, report = generate_digests(selected, config, client, cache, now)
-    if client is not None and config.digest_enabled:
+    if client is _UNSET:
+        resolved_client, _ = make_client(config)
+    else:
+        resolved_client = client  # type: ignore[assignment]
+    digests, report = generate_digests(
+        selected,
+        config,
+        resolved_client,
+        cache,
+        now,
+        full_summaries=full_summaries,
+    )
+    if resolved_client is not None and config.digest_enabled:
         log(
             f"论文解读：候选 {report.candidates}，缓存命中 {report.cached}，新生成 {report.generated}"
             f"（全文 {report.fulltext}），失败 {report.failed}，超出预算 {report.skipped_budget}，token {report.usage or '-'}"
@@ -194,7 +294,7 @@ def run_digests(
         "prompt_version": DIGEST_PROMPT_VERSION,
         "items": dict(sorted(kept.items())),
     }
-    return digests, new_file, old_file
+    return digests, new_file, old_file, report
 
 
 def main() -> int:
@@ -219,6 +319,7 @@ def main() -> int:
         print("所有数据源都抓取失败，保留现有数据不变。", file=sys.stderr)
         return 1
 
+    full_summaries = collect_full_summaries(records)
     fresh = merge_records(records, policy, now)
 
     out_path = Path(args.output)
@@ -231,7 +332,17 @@ def main() -> int:
     archive_items = {
         k: dict(v) for k, v in (old_archive.get("items", {}) if old_archive.get("version") == ARCHIVE_VERSION else {}).items()
     }
-    new_cache, old_cache, llm_summary = run_llm(fresh, archive_items, policy, now, cache_path)
+    client, llm_reason = make_client(policy.llm)
+    new_cache, old_cache, llm_summary, judge_report = run_llm(
+        fresh,
+        archive_items,
+        policy,
+        now,
+        cache_path,
+        client=client,
+        reason=llm_reason,
+        full_summaries=full_summaries,
+    )
 
     for report in reports:
         report["relevant"] = sum(1 for e in fresh.values() if report["id"] in e["source_ids"] and passes_relevance(e, policy))
@@ -241,13 +352,25 @@ def main() -> int:
 
     selected = select_items(archive_items, policy, now)
     digests_path = data_dir / "digests.json"
-    digests, new_digests, old_digests = run_digests(selected, archive_items, policy, now, digests_path)
+    digests, new_digests, old_digests, digest_report = run_digests(
+        selected,
+        archive_items,
+        policy,
+        now,
+        digests_path,
+        client=client,
+        full_summaries=full_summaries,
+    )
     items = [to_blog_item(e, digests.get(e["key"])) for e in selected]
     previous_items = read_json(out_path, [])
     if not items and isinstance(previous_items, list) and previous_items:
         # 窗口内没有任何条目（例如长时间抓取不到新内容）时保留旧数据，页面会显示“更新滞后”而不是一片空白
         print("展示窗口内没有条目，保留现有 blog.json。", file=sys.stderr)
         items = previous_items
+    llm_summary["healthy"] = judge_report.failed == 0 and digest_report.failed == 0
+    llm_summary["error"] = _primary_llm_error(client, judge_report, digest_report)
+    llm_summary["failed"] = judge_report.failed
+    llm_summary["digest_failed"] = digest_report.failed
     llm_summary["coverage"] = sum(1 for i in items if i.get("relevance_source") == "llm")
     llm_summary["digests"] = sum(1 for i in items if i.get("digest"))
     status = build_status(policy, reports, len(archive_items), items, llm_summary)
@@ -255,6 +378,8 @@ def main() -> int:
     if args.dry_run:
         print(dump_json({"status": status, "items": items}))
         return 0
+
+    emit_github_warnings(llm_summary, judge_report, digest_report)
 
     new_archive = {"version": ARCHIVE_VERSION, "items": dict(sorted(archive_items.items()))}
     old_status = read_json(status_path, {})
@@ -270,11 +395,11 @@ def main() -> int:
         return 0
 
     data_dir.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(dump_json(items), encoding="utf-8")
-    archive_path.write_text(dump_archive(new_archive), encoding="utf-8")
-    cache_path.write_text(dump_archive(new_cache), encoding="utf-8")
-    digests_path.write_text(dump_archive(new_digests), encoding="utf-8")
-    status_path.write_text(dump_json({"generated_at": iso(now), **status}), encoding="utf-8")
+    atomic_write_text(out_path, dump_json(items))
+    atomic_write_text(archive_path, dump_archive(new_archive))
+    atomic_write_text(cache_path, dump_archive(new_cache))
+    atomic_write_text(digests_path, dump_archive(new_digests))
+    atomic_write_text(status_path, dump_json({"generated_at": iso(now), **status}))
     ok = sum(1 for r in reports if r["ok"])
     print(f"生成 {len(items)} 条 → {out_path}（历史库 {len(archive_items)} 条，数据源 {ok}/{len(reports)} 正常）", file=sys.stderr)
     return 0

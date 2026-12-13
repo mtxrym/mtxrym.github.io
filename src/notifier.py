@@ -11,15 +11,18 @@ from pathlib import Path
 from typing import Literal
 
 LOG_DIR = Path("logs")
-LOG_DIR.mkdir(parents=True, exist_ok=True)
-
 logger = logging.getLogger("daily_report.notifier")
-if not logger.handlers:
-    logger.setLevel(logging.INFO)
-    file_handler = logging.FileHandler(LOG_DIR / "notifier.log", encoding="utf-8")
-    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
-    file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
+
+
+def _get_logger() -> logging.Logger:
+    if not logger.handlers:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        logger.setLevel(logging.INFO)
+        file_handler = logging.FileHandler(LOG_DIR / "notifier.log", encoding="utf-8")
+        formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+        file_handler.setFormatter(formatter)
+        logger.addHandler(file_handler)
+    return logger
 
 
 def retry(operation_name: str, attempts: int = 3, delay_seconds: float = 1.0):
@@ -33,7 +36,7 @@ def retry(operation_name: str, attempts: int = 3, delay_seconds: float = 1.0):
                     return func(*args, **kwargs)
                 except Exception as exc:  # noqa: BLE001
                     last_error = exc
-                    logger.exception(
+                    _get_logger().exception(
                         "%s failed (attempt %s/%s): %s",
                         operation_name,
                         attempt,
@@ -53,7 +56,7 @@ def retry(operation_name: str, attempts: int = 3, delay_seconds: float = 1.0):
 def notify_stdout(message: str) -> None:
     """Send report to stdout."""
     print(message)
-    logger.info("Message sent to stdout")
+    _get_logger().info("Message sent to stdout")
 
 
 @retry("notify_slack_webhook")
@@ -75,7 +78,7 @@ def notify_slack_webhook(webhook_url: str, message: str) -> None:
     except urllib.error.URLError as exc:
         raise RuntimeError(f"Slack webhook request failed: {exc}") from exc
 
-    logger.info("Message sent to Slack webhook")
+    _get_logger().info("Message sent to Slack webhook")
 
 
 def notify(channel: Literal["stdout", "slack"], message: str, webhook_url: str | None = None) -> None:

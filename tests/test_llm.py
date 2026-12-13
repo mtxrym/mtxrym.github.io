@@ -1,20 +1,42 @@
+import io
 import json
 import os
+import tempfile
+import threading
+import time
 import unittest
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timezone
+from email.message import Message
+from pathlib import Path
 from unittest import mock
 
+import scripts.generate_blog_json as gen
 from src.feed import merge_entry, passes_relevance, select_items, to_blog_item, update_archive
-from src.llm import PROMPT_VERSION, DeepSeekClient, LLMConfig, Verdict, apply_verdict, generate_digests, judge, make_client, prune_cache
+from src.llm import (
+    PROMPT_VERSION,
+    DeepSeekClient,
+    DigestReport,
+    FatalLLMError,
+    JudgeReport,
+    LLMConfig,
+    Verdict,
+    apply_verdict,
+    default_paper_fetcher,
+    generate_digests,
+    judge,
+    make_client,
+    prune_cache,
+)
 from src.policy import UpdatePolicy, parse_policy
 
 NOW = datetime(2026, 9, 24, 6, 0, tzinfo=timezone.utc)
 
 
-def entry(key, title="A coding agent paper", relevance=40.0, category="papers"):
-    return {
+def entry(key, title="A coding agent paper", relevance=40.0, category="papers", **extra):
+    base = {
         "key": key,
         "title": title,
         "link": f"https://arxiv.org/abs/{key}",
@@ -26,6 +48,21 @@ def entry(key, title="A coding agent paper", relevance=40.0, category="papers"):
         "signals": [],
         "published_at": "2026-09-24T04:00:00Z",
     }
+    base.update(extra)
+    return base
+
+
+def make_http_error(code: int, reason: str, body: str = "", headers: dict[str, str] | None = None) -> urllib.error.HTTPError:
+    hdrs = Message()
+    for k, v in (headers or {}).items():
+        hdrs[k] = v
+    return urllib.error.HTTPError(
+        "https://api.deepseek.com/chat/completions",
+        code,
+        reason,
+        hdrs,
+        io.BytesIO(body.encode("utf-8")),
+    )
 
 
 class FakeTransport:
@@ -113,6 +150,97 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(report.judged, 2)
         self.assertEqual(report.skipped_budget, 3)
 
+    def test_budget_prioritizes_high_relevance_and_upvotes(self):
+        transport = FakeTransport({"high-rel": 80, "hf-popular": 85, "noise-1": 10, "noise-2": 10})
+        cfg = config(max_items_per_run=2, batch_size=2)
+        entries = [
+            entry("low1", "noise-1", relevance=8.0, upvotes=0),
+            entry("low2", "noise-2", relevance=10.0, upvotes=0),
+            entry("mid_hf", "hf-popular", relevance=20.0, upvotes=55),
+            entry("high_arx", "high-rel", relevance=70.0, upvotes=0),
+        ]
+        verdicts, report = judge(entries, cfg, DeepSeekClient(cfg, "k", transport), {}, NOW)
+        self.assertEqual(set(verdicts), {"mid_hf", "high_arx"})
+        self.assertEqual(report.skipped_budget, 2)
+
+    def test_full_summaries_reach_abstract_chars_limit(self):
+        transport = FakeTransport({"long": 88})
+        cfg = config(abstract_chars=700)
+        long_summary = "A" * 500 + "BENCHMARK_DETAIL" + "B" * 300
+        truncated_entry = entry("1", "long", summary="A" * 420)
+        judge([truncated_entry], cfg, DeepSeekClient(cfg, "k", transport), {}, NOW, full_summaries={"1": long_summary})
+        sent_items = json.loads(transport.calls[0]["messages"][1]["content"])["items"]
+        self.assertEqual(len(sent_items[0]["abstract"]), 700)
+        self.assertIn("BENCHMARK_DETAIL", sent_items[0]["abstract"])
+
+    def test_http_402_reads_body_sanitizes_and_trips_circuit_breaker(self):
+        calls = 0
+
+        def post(url, headers, body, timeout):
+            nonlocal calls
+            calls += 1
+            raise make_http_error(
+                402,
+                "Payment Required",
+                json.dumps({"error": {"message": "Insufficient Balance for sk-secretkey123456"}}),
+            )
+
+        cfg = config(retries=2, batch_size=1, concurrency=1)
+        client = DeepSeekClient(cfg, "sk-secretkey123456", post)
+        entries = [entry("1"), entry("2"), entry("3")]
+        verdicts, report = judge(entries, cfg, client, {}, NOW)
+
+        self.assertEqual(calls, 1)  # 第一次 402 立即熔断，不重试、不发后续批次
+        self.assertTrue(client.is_fatal)
+        self.assertIn("HTTP 402: Insufficient Balance", client.fatal_error)
+        self.assertNotIn("sk-secretkey123456", client.fatal_error)
+        self.assertEqual(verdicts, {})
+        self.assertEqual(report.failed, 3)
+        self.assertEqual(len(report.errors), 1)
+
+        # 同一个 client 传给 generate_digests，跳过抓取与调用
+        fetched = []
+        digests, digest_report = generate_digests(entries, cfg, client, {}, NOW, fetch=lambda e: fetched.append(e["key"]) or ("txt", "fulltext"))
+        self.assertEqual(fetched, [])
+        self.assertEqual(calls, 1)
+        self.assertEqual(digests, {})
+        self.assertEqual(digest_report.failed, 3)
+        self.assertIn("HTTP 402: Insufficient Balance", digest_report.errors[0])
+
+    def test_chat_json_handles_null_content_type_error(self):
+        calls = 0
+
+        def post(url, headers, body, timeout):
+            nonlocal calls
+            calls += 1
+            return {"choices": [{"message": {"content": None}}]}
+
+        cfg = config(retries=1)
+        client = DeepSeekClient(cfg, "k", post)
+        with mock.patch("src.llm.time.sleep") as sleep_mock:
+            with self.assertRaises(RuntimeError):
+                client.classify_batch([{"id": "i0", "type": "论文", "title": "t", "abstract": "a"}])
+        self.assertEqual(calls, 2)
+        sleep_mock.assert_called_once_with(2.0)
+
+    def test_chat_json_respects_retry_after_on_429(self):
+        calls = 0
+
+        def post(url, headers, body, timeout):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise make_http_error(429, "Too Many Requests", '{"error":{"message":"rate limit"}}', {"Retry-After": "7"})
+            return {"choices": [{"message": {"content": '{"results": []}'}}], "usage": {"prompt_tokens": 10}}
+
+        cfg = config(retries=2)
+        client = DeepSeekClient(cfg, "k", post)
+        with mock.patch("src.llm.time.sleep") as sleep_mock:
+            res, usage = client.classify_batch([])
+        self.assertEqual(res, {})
+        self.assertEqual(usage["prompt_tokens"], 10)
+        sleep_mock.assert_called_once_with(7.0)
+
     def test_request_body_thinking_modes(self):
         body = DeepSeekClient(config(reasoning_effort="none"), "k")._request_body([])
         self.assertEqual(body["thinking"], {"type": "disabled"})
@@ -196,6 +324,50 @@ class DigestTest(unittest.TestCase):
         digests, report = generate_digests([entry("1")], replace(cfg, digest_enabled=False), client, {}, NOW)
         self.assertEqual(report.generated, 0)
 
+    def test_digest_fatal_402_skips_remaining_fetches(self):
+        fetched = []
+        calls = 0
+
+        def post(url, headers, body, timeout):
+            nonlocal calls
+            calls += 1
+            raise make_http_error(402, "Payment Required", '{"error":{"message":"Insufficient Balance"}}')
+
+        cfg = config(digest_concurrency=1)
+        client = DeepSeekClient(cfg, "k", post)
+        entries = [entry("1"), entry("2"), entry("3")]
+
+        def fetch(e):
+            fetched.append(e["key"])
+            return ("body", "fulltext")
+
+        digests, report = generate_digests(entries, cfg, client, {}, NOW, fetch=fetch)
+        self.assertEqual(digests, {})
+        self.assertEqual(calls, 1)
+        self.assertEqual(fetched, ["1"])  # 论文 2、3 不再抓取 arXiv
+        self.assertEqual(report.failed, 3)
+        self.assertTrue(client.is_fatal)
+
+    def test_default_paper_fetcher_uses_full_summary_and_throttles(self):
+        cfg = config()
+        timestamps: list[float] = []
+        lock = threading.Lock()
+
+        def fake_fetch_paper_text(arxiv_id, *, max_chars, use_fulltext):
+            with lock:
+                timestamps.append(time.monotonic())
+            return None  # 触发摘要兜底
+
+        full = "FULL_ABSTRACT_" + "X" * 600
+        with mock.patch("src.fulltext.fetch_paper_text", side_effect=fake_fetch_paper_text):
+            fetcher = default_paper_fetcher(cfg, full_summaries={"k1": full, "k2": full}, min_interval=0.05)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(fetcher, [entry("k1", arxiv_id="2609.00001"), entry("k2", arxiv_id="2609.00002")]))
+        self.assertEqual(results[0], (full, "abstract"))
+        self.assertEqual(results[1], (full, "abstract"))
+        self.assertEqual(len(timestamps), 2)
+        self.assertGreaterEqual(timestamps[1] - timestamps[0], 0.04)
+
     def test_blog_item_includes_digest(self):
         policy = UpdatePolicy(min_relevance=35, window_days=7, max_items=10, max_datasets=2, retention_days=14)
         archive = update_archive({}, {"1": entry("1")}, policy, NOW, set())
@@ -228,13 +400,97 @@ class PipelineIntegrationTest(unittest.TestCase):
         self.assertEqual(item["topics"], ["训练数据"])
         self.assertEqual(item["scores"]["relevance"], 85)
 
-    def test_merge_prefers_llm_verdict(self):
+    def test_merge_prefers_llm_verdict_and_fresher_llm_overwrites_stale(self):
         rules_only = entry("1", relevance=90)
         judged = entry("1", relevance=90)
-        apply_verdict(judged, Verdict(40, [], "", "", "m", PROMPT_VERSION, "2026-09-24"))
+        apply_verdict(judged, Verdict(40, [], "旧总结", "旧理由", "old-m", PROMPT_VERSION, "2026-09-20"))
+        fresher_judged = entry("1", relevance=90)
+        apply_verdict(fresher_judged, Verdict(88, ["代码生成"], "新总结", "新理由", "new-m", PROMPT_VERSION, "2026-09-24"))
         self.assertEqual(merge_entry(rules_only, judged)["relevance"], 40)
         self.assertEqual(merge_entry(judged, rules_only)["relevance"], 40)
+        merged_llm = merge_entry(judged, fresher_judged)
+        self.assertEqual(merged_llm["relevance"], 88)
+        self.assertEqual(merged_llm["summary_zh"], "新总结")
+        self.assertEqual(merged_llm["topics"], ["代码生成"])
         self.assertEqual(merge_entry(entry("1", relevance=20), entry("1", relevance=50))["relevance"], 50)
+
+    def test_run_llm_rejudges_archive_items_with_mismatched_or_missing_cache(self):
+        cfg = config(model="deepseek-v2")
+        policy = replace(self.policy, llm=cfg)
+        transport = FakeTransport({"stale-model": 75, "missing-cache": 82, "fresh-cache": 10})
+        client = DeepSeekClient(cfg, "k", transport)
+
+        e_stale = entry("k1", "stale-model", relevance=90)
+        apply_verdict(e_stale, Verdict(90, [], "", "", "deepseek-v1", PROMPT_VERSION, "2026-09-20"))
+        e_missing = entry("k2", "missing-cache", relevance=85)
+        apply_verdict(e_missing, Verdict(85, [], "", "", "deepseek-v2", PROMPT_VERSION, "2026-09-20"))
+        e_valid = entry("k3", "fresh-cache", relevance=88)
+        apply_verdict(e_valid, Verdict(88, [], "", "", "deepseek-v2", PROMPT_VERSION, "2026-09-23"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_path = Path(tmp) / "llm_cache.json"
+            cache_path.write_text(
+                json.dumps(
+                    {
+                        "version": 1,
+                        "items": {
+                            "k1": Verdict(90, [], "", "", "deepseek-v1", PROMPT_VERSION, "2026-09-20").to_json(),
+                            "k3": Verdict(88, [], "", "", "deepseek-v2", PROMPT_VERSION, "2026-09-23").to_json(),
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            archive_items = {"k1": e_stale, "k2": e_missing, "k3": e_valid}
+            new_cache, _, summary, report = gen.run_llm({}, archive_items, policy, NOW, cache_path, client=client)
+
+        self.assertEqual(report.judged, 2)
+        self.assertEqual(archive_items["k1"]["relevance"], 75.0)
+        self.assertEqual(archive_items["k2"]["relevance"], 82.0)
+        self.assertEqual(archive_items["k3"]["relevance"], 88.0)  # 缓存有效，未被重新送审
+        self.assertTrue(summary["healthy"])
+        self.assertEqual(new_cache["items"]["k1"]["model"], "deepseek-v2")
+
+    def test_run_digests_returns_report_and_github_warnings_and_atomic_write(self):
+        cfg = config(digest_concurrency=1)
+        policy = replace(self.policy, llm=cfg)
+
+        def fail_402(url, headers, body, timeout):
+            raise make_http_error(402, "Payment Required", '{"error":{"message":"Insufficient Balance"}}')
+
+        client = DeepSeekClient(cfg, "k", fail_402)
+        selected = [entry("1", arxiv_id="")]
+        with tempfile.TemporaryDirectory() as tmp:
+            digests_path = Path(tmp) / "digests.json"
+            _, _, _, digest_report = gen.run_digests(selected, {"1": selected[0]}, policy, NOW, digests_path, client=client)
+            self.assertEqual(digest_report.failed, 1)
+
+            llm_summary = {
+                "enabled": True,
+                "model": cfg.model,
+                "model_label": cfg.model_label,
+                "reason": None,
+                "healthy": False,
+                "error": gen._primary_llm_error(client, JudgeReport(enabled=True), digest_report),
+                "failed": 0,
+                "digest_failed": digest_report.failed,
+            }
+            self.assertEqual(llm_summary["error"], "HTTP 402: Insufficient Balance")
+
+            step_summary = Path(tmp) / "summary.md"
+            with (
+                mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": str(step_summary)}),
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out,
+            ):
+                gen.emit_github_warnings(llm_summary, JudgeReport(enabled=True), digest_report)
+            self.assertIn("::warning title=DeepSeek LLM 异常::", out.getvalue())
+            self.assertIn("HTTP 402: Insufficient Balance", out.getvalue())
+            self.assertIn("HTTP 402: Insufficient Balance", step_summary.read_text(encoding="utf-8"))
+
+            target = Path(tmp) / "status.json"
+            gen.atomic_write_text(target, '{"ok": true}\n')
+            self.assertEqual(target.read_text(encoding="utf-8"), '{"ok": true}\n')
+            self.assertEqual([p.name for p in Path(tmp).glob("*.tmp")], [])
 
     def test_policy_llm_section(self):
         policy = parse_policy({"llm": {"model": "deepseek-flash", "reasoning_effort": "low", "min_score": 70}})

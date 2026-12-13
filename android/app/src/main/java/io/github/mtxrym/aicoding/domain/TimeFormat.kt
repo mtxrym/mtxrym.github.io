@@ -46,11 +46,13 @@ enum class Health { OK, PARTIAL, STALE, ERROR, UNKNOWN }
 fun health(status: FeedStatus?, newest: Instant?, now: Instant = Instant.now()): Health {
     val staleHours = status?.policy?.staleAfterHours?.takeIf { it > 0 } ?: 96
     val totals = status?.totals
+    val llmUnhealthy = status?.llm?.let { it.enabled && !it.healthy } == true
     return when {
         totals != null && totals.sourcesTotal > 0 && totals.sourcesOk == 0 -> Health.ERROR
         newest == null -> Health.UNKNOWN
         Duration.between(newest, now).toHours() > staleHours -> Health.STALE
         totals != null && totals.sourcesOk < totals.sourcesTotal -> Health.PARTIAL
+        llmUnhealthy -> Health.PARTIAL
         else -> Health.OK
     }
 }

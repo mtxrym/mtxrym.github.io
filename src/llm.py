@@ -9,18 +9,26 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
+import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Iterable
 
 PROMPT_VERSION = "2026-09-24.1"
+FATAL_HTTP_CODES = frozenset({401, 402, 403})
+MAX_ERROR_BODY_BYTES = 4096
+MAX_RETRY_AFTER_SECONDS = 60.0
+_SECRET_RE = re.compile(r"Bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}", re.I)
 
 TOPICS: tuple[str, ...] = (
     "代码生成",
@@ -69,6 +77,10 @@ DIGEST_PROMPT = """你是 AI 编程方向的论文解读编辑，读者是中文
 - limitations：局限或需要注意的地方，不超过 60 字；原文没有相关信息就给空字符串。
 要求：只根据提供的内容写，不编造数字、结论或对比；模型名、基准名、专有名词保留英文；不要复述标题。
 只输出 JSON：{"problem": "...", "method": ["..."], "results": ["..."], "takeaways": ["..."], "limitations": "..."}"""
+
+
+class FatalLLMError(RuntimeError):
+    """致命接口错误（如 401/402/403 鉴权或余额耗尽），触发熔断跳过后续调用。"""
 
 
 @dataclass(slots=True)
@@ -149,7 +161,74 @@ Transport = Callable[[str, dict[str, str], dict[str, Any], float], dict[str, Any
 def http_post_json(url: str, headers: dict[str, str], body: dict[str, Any], timeout: float) -> dict[str, Any]:
     request = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
     with urllib.request.urlopen(request, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        return json.loads(resp.read(10 * 1024 * 1024).decode("utf-8"))
+
+
+def _sanitize_error_text(text: str, api_key: str = "") -> str:
+    cleaned = str(text or "")
+    if api_key:
+        cleaned = cleaned.replace(api_key, "***")
+    cleaned = _SECRET_RE.sub("***", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:160]
+
+
+def _extract_http_error_detail(exc: urllib.error.HTTPError) -> str:
+    detail = ""
+    try:
+        raw = exc.read(MAX_ERROR_BODY_BYTES)
+    except Exception:  # noqa: BLE001 - 错误体可能已被关闭或不可读
+        raw = b""
+    if isinstance(raw, bytes):
+        body_text = raw.decode("utf-8", errors="replace").strip()
+    else:
+        body_text = str(raw or "").strip()
+    if body_text:
+        try:
+            parsed = json.loads(body_text)
+        except ValueError:
+            parsed = None
+        if isinstance(parsed, dict):
+            err = parsed.get("error")
+            if isinstance(err, dict) and err.get("message"):
+                detail = str(err["message"])
+            elif isinstance(err, str) and err.strip():
+                detail = err
+            elif parsed.get("message"):
+                detail = str(parsed["message"])
+            elif parsed.get("detail"):
+                detail = str(parsed["detail"])
+        if not detail:
+            plain = re.sub(r"<[^>]+>", " ", body_text) if body_text.startswith("<") else body_text
+            detail = re.sub(r"\s+", " ", plain).strip()
+    detail = detail.strip()[:120]
+    if detail:
+        return f"HTTP {exc.code}: {detail}"
+    reason = str(exc.reason or "").strip()
+    return f"HTTP {exc.code}: {reason}" if reason else f"HTTP {exc.code}"
+
+
+def _retry_after_delay(exc: urllib.error.HTTPError, attempt: int) -> float:
+    default = float(2 ** (attempt + 1))
+    headers = getattr(exc, "headers", None)
+    if exc.code != 429 or not headers:
+        return default
+    raw = headers.get("Retry-After")
+    if not raw:
+        return default
+    text = str(raw).strip()
+    try:
+        return min(max(0.0, float(text)), MAX_RETRY_AFTER_SECONDS)
+    except ValueError:
+        pass
+    try:
+        target = parsedate_to_datetime(text)
+        if target.tzinfo is None:
+            target = target.replace(tzinfo=timezone.utc)
+        delta = (target.astimezone(timezone.utc) - datetime.now(timezone.utc)).total_seconds()
+        return min(max(0.0, delta), MAX_RETRY_AFTER_SECONDS)
+    except (TypeError, ValueError, IndexError):
+        return default
 
 
 class DeepSeekClient:
@@ -157,6 +236,25 @@ class DeepSeekClient:
         self.config = config
         self.api_key = api_key
         self.transport = transport
+        self._fatal_event = threading.Event()
+        self._fatal_lock = threading.Lock()
+        self._fatal_error: str | None = None
+
+    @property
+    def is_fatal(self) -> bool:
+        return self._fatal_event.is_set()
+
+    @property
+    def fatal_error(self) -> str | None:
+        with self._fatal_lock:
+            return self._fatal_error
+
+    def trip_fatal(self, message: str) -> None:
+        clean = _sanitize_error_text(message, self.api_key)
+        with self._fatal_lock:
+            if self._fatal_error is None:
+                self._fatal_error = clean
+        self._fatal_event.set()
 
     def _request_body(self, items: list[dict[str, str]]) -> dict[str, Any]:
         body: dict[str, Any] = {
@@ -179,27 +277,55 @@ class DeepSeekClient:
         return body
 
     def chat_json(self, body: dict[str, Any], validate: Callable[[Any], Any]) -> tuple[Any, dict[str, int]]:
-        """发送请求并解析 JSON 输出；validate 负责校验 / 转换，不合格时抛 ValueError。429 / 5xx / 格式错误会重试。"""
+        """发送请求并解析 JSON 输出；validate 负责校验 / 转换，不合格时抛 ValueError。429 / 5xx / 格式错误会重试；401/402/403 立即熔断。"""
+        if self._fatal_event.is_set():
+            raise FatalLLMError(f"DeepSeek 调用已熔断：{self.fatal_error}")
         url = self.config.base_url.rstrip("/") + "/chat/completions"
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         last_error: Exception | None = None
+        last_message = ""
         for attempt in range(self.config.retries + 1):
+            if self._fatal_event.is_set():
+                raise FatalLLMError(f"DeepSeek 调用已熔断：{self.fatal_error}")
+            delay = float(2 ** (attempt + 1))
             try:
                 data = self.transport(url, headers, body, self.config.timeout_seconds)
                 content = data["choices"][0]["message"]["content"]
+                if not isinstance(content, str):
+                    raise TypeError("模型响应 content 不是字符串")
                 result = validate(json.loads(content))
                 usage = {k: int(v) for k, v in (data.get("usage") or {}).items() if isinstance(v, int)}
                 return result, usage
             except urllib.error.HTTPError as exc:
                 last_error = exc
-                # 401/403/400 等重试无意义；429 与 5xx 退避重试
+                last_message = _sanitize_error_text(_extract_http_error_detail(exc), self.api_key)
+                if exc.code in FATAL_HTTP_CODES:
+                    self.trip_fatal(last_message)
+                    raise FatalLLMError(f"DeepSeek 调用失败：{last_message}") from exc
+                # 400 等客户端错误重试无意义；429 与 5xx 退避重试
                 if exc.code < 500 and exc.code != 429:
                     break
-            except (urllib.error.URLError, TimeoutError, ConnectionError, KeyError, IndexError, ValueError) as exc:
+                delay = _retry_after_delay(exc, attempt)
+            except (
+                urllib.error.URLError,
+                TimeoutError,
+                ConnectionError,
+                http.client.HTTPException,
+                OSError,
+                KeyError,
+                IndexError,
+                TypeError,
+                ValueError,
+            ) as exc:
                 last_error = exc
+                last_message = _sanitize_error_text(str(exc), self.api_key)
             if attempt < self.config.retries:
-                time.sleep(2 ** (attempt + 1))
-        raise RuntimeError(f"DeepSeek 调用失败：{last_error}") from last_error
+                if self._fatal_event.is_set():
+                    raise FatalLLMError(f"DeepSeek 调用已熔断：{self.fatal_error}")
+                time.sleep(delay)
+                if self._fatal_event.is_set():
+                    raise FatalLLMError(f"DeepSeek 调用已熔断：{self.fatal_error}")
+        raise RuntimeError(f"DeepSeek 调用失败：{last_message or last_error}") from last_error
 
     def classify_batch(self, items: list[dict[str, str]]) -> tuple[dict[str, dict[str, Any]], dict[str, int]]:
         """返回 {id: 原始结果}, usage。失败时抛异常。"""
@@ -250,13 +376,34 @@ def _clean_verdict(raw: dict[str, Any], config: LLMConfig, today: str) -> Verdic
     )
 
 
-def _item_payload(entry: dict[str, Any], item_id: str, config: LLMConfig) -> dict[str, str]:
+def is_verdict_cached(cache: dict[str, dict[str, Any]], key: str, config: LLMConfig) -> bool:
+    cached = cache.get(key)
+    return bool(cached and cached.get("model") == config.model and cached.get("prompt_version") == PROMPT_VERSION)
+
+
+def _item_payload(
+    entry: dict[str, Any],
+    item_id: str,
+    config: LLMConfig,
+    full_summaries: dict[str, str] | None = None,
+) -> dict[str, str]:
+    summary = (full_summaries.get(entry["key"]) if full_summaries else None) or entry.get("summary") or ""
     return {
         "id": item_id,
         "type": "数据集" if entry.get("category") == "datasets" else "论文",
         "title": entry.get("title") or "",
-        "abstract": (entry.get("summary") or "")[: config.abstract_chars],
+        "abstract": summary[: config.abstract_chars],
     }
+
+
+def _pending_priority(entry: dict[str, Any]) -> tuple[float, float, int]:
+    """待复核条目优先级：优先按规则相关性 + 社区赞数降序，避免低分噪声挤占预算。"""
+    rule_rel = entry.get("rule_relevance")
+    if rule_rel is None:
+        rule_rel = entry.get("relevance") or 0
+    upvotes = int(entry.get("upvotes") or 0)
+    likes = int(entry.get("likes") or 0)
+    return (float(rule_rel) + upvotes, float(rule_rel), likes)
 
 
 def judge(
@@ -265,6 +412,7 @@ def judge(
     client: DeepSeekClient | None,
     cache: dict[str, dict[str, Any]],
     now: datetime,
+    full_summaries: dict[str, str] | None = None,
 ) -> tuple[dict[str, Verdict], JudgeReport]:
     """对候选条目给出判定：优先读缓存，其余调用模型。返回 {key: Verdict} 与本次统计。"""
     today = now.astimezone(timezone.utc).date().isoformat()
@@ -279,9 +427,8 @@ def judge(
             continue
         seen.add(key)
         report.candidates += 1
-        cached = cache.get(key)
-        if cached and cached.get("model") == config.model and cached.get("prompt_version") == PROMPT_VERSION:
-            verdicts[key] = Verdict.from_json(cached)
+        if is_verdict_cached(cache, key, config):
+            verdicts[key] = Verdict.from_json(cache[key])
             report.cached += 1
         else:
             pending.append(entry)
@@ -289,17 +436,27 @@ def judge(
     if client is None or not pending:
         return verdicts, report
 
+    pending.sort(key=_pending_priority, reverse=True)
     if len(pending) > config.max_items_per_run:
         report.skipped_budget = len(pending) - config.max_items_per_run
         pending = pending[: config.max_items_per_run]
 
+    if client.is_fatal:
+        report.failed += len(pending)
+        report.errors.append(client.fatal_error or "DeepSeek 调用已熔断")
+        return verdicts, report
+
     batches = [pending[i : i + config.batch_size] for i in range(0, len(pending), config.batch_size)]
 
     def run(batch: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]] | None, dict[str, int], str | None]:
+        if client.is_fatal:
+            return batch, None, {}, None
         ids = {f"i{n}": entry for n, entry in enumerate(batch)}
         try:
-            results, usage = client.classify_batch([_item_payload(e, i, config) for i, e in ids.items()])
+            results, usage = client.classify_batch([_item_payload(e, i, config, full_summaries) for i, e in ids.items()])
             return batch, {ids[i]["key"]: r for i, r in results.items() if i in ids}, usage, None
+        except FatalLLMError as exc:
+            return batch, None, {}, client.fatal_error or str(exc)[:200]
         except Exception as exc:  # noqa: BLE001 - 单批失败只影响这一批
             return batch, None, {}, str(exc)[:200]
 
@@ -309,7 +466,13 @@ def judge(
                 report.usage[name] = report.usage.get(name, 0) + value
             if results is None:
                 report.failed += len(batch)
-                report.errors.append(error or "unknown error")
+                if error:
+                    if not client.is_fatal or error not in report.errors:
+                        report.errors.append(error)
+                elif client.is_fatal and client.fatal_error and client.fatal_error not in report.errors:
+                    report.errors.append(client.fatal_error)
+                elif not client.is_fatal:
+                    report.errors.append("unknown error")
                 continue
             for entry in batch:
                 verdict = _clean_verdict(results.get(entry["key"], {}), config, today)
@@ -392,16 +555,52 @@ def clean_digest(raw: dict[str, Any], basis: str, config: LLMConfig, today: str)
 PaperFetcher = Callable[[dict[str, Any]], "tuple[str, str] | None"]
 
 
-def default_paper_fetcher(config: LLMConfig) -> PaperFetcher:
+def default_paper_fetcher(
+    config: LLMConfig,
+    full_summaries: dict[str, str] | None = None,
+    *,
+    min_interval: float = 1.0,
+    stop_event: threading.Event | None = None,
+) -> PaperFetcher:
     from src.fulltext import fetch_paper_text
+
+    throttle_lock = threading.Lock()
+    next_allowed = 0.0
+
+    def wait_arxiv_slot() -> bool:
+        """跨线程串行节流 arXiv 请求，避免多线程同时突发；熔断时立即中止等待。"""
+        nonlocal next_allowed
+        if stop_event is not None and stop_event.is_set():
+            return False
+        if min_interval <= 0:
+            return True
+        with throttle_lock:
+            now_mono = time.monotonic()
+            scheduled = max(now_mono, next_allowed)
+            next_allowed = scheduled + min_interval
+        wait = scheduled - now_mono
+        if wait > 0:
+            if stop_event is not None:
+                if stop_event.wait(wait):
+                    return False
+            else:
+                time.sleep(wait)
+        return not (stop_event is not None and stop_event.is_set())
 
     def fetch(entry: dict[str, Any]) -> tuple[str, str] | None:
         if entry.get("arxiv_id"):
-            paper = fetch_paper_text(entry["arxiv_id"], max_chars=config.digest_max_chars, use_fulltext=config.digest_use_fulltext)
-            time.sleep(1)  # 对 arXiv 保持礼貌的抓取频率
+            if not wait_arxiv_slot():
+                return None
+            paper = fetch_paper_text(
+                entry["arxiv_id"],
+                max_chars=config.digest_max_chars,
+                use_fulltext=config.digest_use_fulltext,
+            )
             if paper:
                 return paper.text, paper.source
-        summary = entry.get("summary") or ""
+        if stop_event is not None and stop_event.is_set():
+            return None
+        summary = (full_summaries.get(entry["key"]) if full_summaries else None) or entry.get("summary") or ""
         return (summary, "abstract") if summary else None
 
     return fetch
@@ -414,6 +613,7 @@ def generate_digests(
     cache: dict[str, dict[str, Any]],
     now: datetime,
     fetch: PaperFetcher | None = None,
+    full_summaries: dict[str, str] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], DigestReport]:
     """为论文生成结构化中文解读：优先读缓存；其余抓取正文后调用模型。返回 {key: digest}。"""
     today = now.astimezone(timezone.utc).date().isoformat()
@@ -437,16 +637,27 @@ def generate_digests(
         report.skipped_budget = len(pending) - config.digest_max_items_per_run
         pending = pending[: config.digest_max_items_per_run]
 
-    fetch = fetch or default_paper_fetcher(config)
+    if client.is_fatal:
+        report.failed += len(pending)
+        report.errors.append(client.fatal_error or "DeepSeek 调用已熔断")
+        return digests, report
+
+    fetch = fetch or default_paper_fetcher(config, full_summaries=full_summaries, stop_event=client._fatal_event)
 
     def run(entry: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any] | None, dict[str, int], str | None]:
+        if client.is_fatal:
+            return entry, None, {}, None
         try:
             paper = fetch(entry)
+            if client.is_fatal:
+                return entry, None, {}, None
             if paper is None:
                 return entry, None, {}, "无法获取论文内容"
             text, basis = paper
             raw, usage = client.digest(entry.get("title") or "", text, basis)
             return entry, clean_digest(raw, basis, config, today), usage, None
+        except FatalLLMError as exc:
+            return entry, None, {}, client.fatal_error or str(exc)[:200]
         except Exception as exc:  # noqa: BLE001 - 单篇失败不影响其他
             return entry, None, {}, str(exc)[:200]
 
@@ -456,7 +667,12 @@ def generate_digests(
                 report.usage[name] = report.usage.get(name, 0) + value
             if digest is None:
                 report.failed += 1
-                report.errors.append(f"{entry['key']}: {error}")
+                if error:
+                    msg = error if client.is_fatal else f"{entry['key']}: {error}"
+                    if not client.is_fatal or msg not in report.errors:
+                        report.errors.append(msg)
+                elif client.is_fatal and client.fatal_error and client.fatal_error not in report.errors:
+                    report.errors.append(client.fatal_error)
                 continue
             digests[entry["key"]] = digest
             cache[entry["key"]] = digest

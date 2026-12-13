@@ -87,17 +87,53 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
                 SectionTitle("更新策略")
                 InfoRow("识别方式") {
                     val llm = status.llm
-                    Text(
-                        if (llm.enabled) {
-                            "${llm.displayName} 复核（${llm.coverage} 条）" + if (!llm.healthy) " · 本次部分调用失败" else ""
-                        } else {
-                            "关键词规则" + (llm.reason?.let { "（$it）" } ?: "")
-                        },
-                    )
+                    if (llm.enabled) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("${llm.displayName} 复核（${llm.coverage} 条）")
+                            if (!llm.healthy || !llm.error.isNullOrBlank()) {
+                                val failParts = buildList {
+                                    if (llm.failed > 0) add("分类失败 ${llm.failed}")
+                                    if (llm.digestFailed > 0) add("解读失败 ${llm.digestFailed}")
+                                }.joinToString(" · ")
+                                val errDetail = llm.error?.takeIf { it.isNotBlank() }
+                                    ?: llm.reason?.takeIf { it.isNotBlank() }
+                                val alertText = buildString {
+                                    append("本次调用异常")
+                                    if (failParts.isNotEmpty()) append("（$failParts）")
+                                    if (errDetail != null) append("：$errDetail")
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Dot(if (llm.coverage == 0) colors.error else colors.warn)
+                                    Text(
+                                        alertText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (llm.coverage == 0) colors.error else colors.warn,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text("关键词规则" + (llm.reason?.takeIf { it.isNotBlank() }?.let { "（$it）" } ?: ""))
+                    }
+                }
+                if (status.llm.digests > 0 || status.llm.digestFailed > 0) {
+                    InfoRow("论文解读") {
+                        val suffix = if (status.llm.digestFailed > 0) "（失败 ${status.llm.digestFailed} 篇）" else ""
+                        Text("已生成 ${status.llm.digests} 篇结构化中文解读$suffix")
+                    }
                 }
                 InfoRow("抓取频率") { Text(policy.schedule.description.ifBlank { policy.schedule.cron }) }
                 InfoRow("展示窗口") { Text("最近 ${policy.windowDays} 天首次收录") }
                 InfoRow("展示上限") { Text("${policy.maxItems} 条（数据集最多 ${policy.maxDatasets} 条）") }
+                if (policy.retentionDays > 0 || status.totals.archive > 0) {
+                    InfoRow("归档保留") {
+                        val parts = listOfNotNull(
+                            policy.retentionDays.takeIf { it > 0 }?.let { "保留 $it 天" },
+                            status.totals.archive.takeIf { it > 0 }?.let { "当前归档 $it 条" },
+                        )
+                        Text(parts.joinToString(" · "))
+                    }
+                }
                 InfoRow("相关性门槛") {
                     Text(if (status.llm.enabled) "模型打分 ≥ ${policy.llm.minScore.toInt()} / 100" else "≥ ${policy.minRelevance.toInt()} / 100")
                 }

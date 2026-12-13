@@ -1,7 +1,8 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from src.feed import merge_records, select_items, to_blog_item, update_archive
+from src.feed import ARCHIVE_SUMMARY_CHARS, collect_full_summaries, merge_records, select_items, to_blog_item, update_archive
+from src.llm import PROMPT_VERSION, Verdict, apply_verdict
 from src.policy import UpdatePolicy
 from src.sources import Record
 
@@ -50,6 +51,18 @@ class FeedTest(unittest.TestCase):
         self.assertEqual(entry["upvotes"], 30)
         self.assertEqual(entry["github_url"], "https://github.com/x/y")
 
+    def test_collect_full_summaries_keeps_untruncated_longest_summary(self):
+        long_summary = (ABSTRACT + " ") * 10
+        records = [
+            paper(source_id="arxiv_cs_se", summary=ABSTRACT),
+            paper(source_id="hf_daily_papers", summary=long_summary),
+        ]
+        full = collect_full_summaries(records)
+        merged = merge_records(records, self.policy, NOW)
+        self.assertEqual(full["arxiv:2609.00001"], long_summary)
+        self.assertGreater(len(full["arxiv:2609.00001"]), ARCHIVE_SUMMARY_CHARS)
+        self.assertLessEqual(len(merged["arxiv:2609.00001"]["summary"]), ARCHIVE_SUMMARY_CHARS + 1)
+
     def test_archive_keeps_first_seen_and_filters_irrelevant(self):
         irrelevant = paper(arxiv_id="2609.00002", title="Protein folding with diffusion", summary="Biology.")
         fresh = merge_records([paper(), irrelevant], self.policy, NOW)
@@ -61,6 +74,23 @@ class FeedTest(unittest.TestCase):
         archive = update_archive(archive, merge_records([paper(upvotes=5)], self.policy, later), self.policy, later, {"arxiv_cs_se"})
         self.assertEqual(archive["arxiv:2609.00001"]["first_seen_at"], first_seen)
         self.assertEqual(archive["arxiv:2609.00001"]["last_seen_on"], "2026-09-26")
+
+    def test_update_archive_purges_items_rejected_after_llm_rejudgement(self):
+        archive = update_archive(
+            {},
+            merge_records([paper(arxiv_id="2609.00001"), paper(arxiv_id="2609.00002")], self.policy, NOW),
+            self.policy,
+            NOW,
+            {"arxiv_cs_se"},
+        )
+        # 归档条目 1 被模型复核判为不相关（不在 fresh 中）
+        apply_verdict(archive["arxiv:2609.00001"], Verdict(20, [], "", "", "m", PROMPT_VERSION, "2026-09-24"))
+        # 归档条目 2 在 fresh 中也被模型复核判为不相关
+        fresh = merge_records([paper(arxiv_id="2609.00002")], self.policy, NOW)
+        apply_verdict(fresh["arxiv:2609.00002"], Verdict(15, [], "", "", "m", PROMPT_VERSION, "2026-09-24"))
+
+        cleaned = update_archive(archive, fresh, self.policy, NOW, {"arxiv_cs_se"})
+        self.assertEqual(cleaned, {})
 
     def test_archive_prunes_by_last_seen(self):
         archive = update_archive({}, merge_records([paper()], self.policy, NOW), self.policy, NOW, set())

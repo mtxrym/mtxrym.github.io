@@ -34,6 +34,8 @@ data class FeedItem(
     @SerialName("summary_zh") val summaryZh: String = "",
     @SerialName("reason_zh") val reasonZh: String = "",
     @SerialName("relevance_source") val relevanceSource: String = "rules",
+    val signals: List<String> = emptyList(),
+    @SerialName("arxiv_id") val arxivId: String = "",
     val digest: Digest? = null,
 ) {
     val llmJudged: Boolean get() = relevanceSource == "llm"
@@ -58,7 +60,7 @@ data class FeedItem(
     val publishedInstant: Instant? get() = parseInstant(publishedAt)
     val firstSeenInstant: Instant? get() = parseInstant(firstSeenAt)
 
-    val link: String get() = externalUrl.ifBlank { "https://mtxrym.github.io/" }
+    val link: String get() = safeHttpUrl(externalUrl) ?: "https://mtxrym.github.io/"
 
     private companion object {
         val LEGACY_SCORE = Regex("""score=([\d.]+)""")
@@ -79,6 +81,15 @@ data class Digest(
     val isValid: Boolean get() = problem.isNotBlank()
     val basisLabel: String get() = if (basis == "fulltext") "基于全文" else "基于摘要"
     val searchText: String get() = (listOf(problem, limitations) + method + results + takeaways).joinToString(" ")
+
+    fun toPlainText(title: String = ""): String = buildString {
+        if (title.isNotBlank()) appendLine(title).appendLine()
+        if (problem.isNotBlank()) appendLine("【问题】$problem")
+        if (method.isNotEmpty()) appendLine("【方法】\n" + method.joinToString("\n") { "· $it" })
+        if (results.isNotEmpty()) appendLine("【结果】\n" + results.joinToString("\n") { "· $it" })
+        if (takeaways.isNotEmpty()) appendLine("【启示】\n" + takeaways.joinToString("\n") { "· $it" })
+        if (limitations.isNotBlank()) appendLine("【局限】$limitations")
+    }.trim()
 }
 
 @Serializable
@@ -115,7 +126,10 @@ data class Policy(
 )
 
 @Serializable
-data class PolicyLlm(@SerialName("min_score") val minScore: Double = 60.0)
+data class PolicyLlm(
+    @SerialName("min_score") val minScore: Double = 60.0,
+    val digest: Boolean = false,
+)
 
 /** 大模型复核状态（status.json 的 llm 字段）。 */
 @Serializable
@@ -125,7 +139,11 @@ data class LlmStatus(
     @SerialName("model_label") val modelLabel: String = "",
     val reason: String? = null,
     val healthy: Boolean = true,
+    val error: String? = null,
+    val failed: Int = 0,
+    @SerialName("digest_failed") val digestFailed: Int = 0,
     val coverage: Int = 0,
+    val digests: Int = 0,
 ) {
     val displayName: String get() = modelLabel.ifBlank { model }
 }

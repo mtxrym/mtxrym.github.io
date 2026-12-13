@@ -104,9 +104,28 @@ function el(tag, className, text) {
   return node;
 }
 
+function safeHttpUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+  } catch (e) {
+    return '';
+  }
+}
+
 function iconLink(href, icon, label, className = 'meta-link') {
+  const safeHref = safeHttpUrl(href);
+  if (!safeHref) {
+    const span = el('span', className);
+    span.innerHTML = icon;
+    span.append(label);
+    return span;
+  }
   const link = el('a', className);
-  link.href = href;
+  link.href = safeHref;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   link.innerHTML = icon;
@@ -200,13 +219,13 @@ function normalize(raw) {
     digest: raw.digest && raw.digest.problem ? raw.digest : null,
     upvotes: raw.upvotes || 0,
     likes: raw.likes || 0,
-    githubUrl: raw.github_url || '',
+    githubUrl: safeHttpUrl(raw.github_url),
     githubStars: raw.github_stars || 0,
-    hfUrl: raw.hf_url || '',
+    hfUrl: safeHttpUrl(raw.hf_url),
     publishedDate: parseDate(raw.published_at),
     firstSeen,
     isNew: Boolean(firstSeen && Date.now() - firstSeen.getTime() < NEW_ITEM_HOURS * 36e5),
-    target: raw.external_url || `./blog/${raw.url_title || ''}/`
+    target: safeHttpUrl(raw.external_url) || (raw.url_title ? `./blog/${encodeURIComponent(raw.url_title)}/` : '')
   };
 }
 
@@ -246,6 +265,14 @@ function setStatus(stateName, label, detail) {
   elements.statusPill.title = detail || '';
 }
 
+function formatLlmIssue(llm) {
+  const parts = [];
+  if (llm.failed > 0) parts.push(`复核失败 ${llm.failed} 条`);
+  if (llm.digest_failed > 0) parts.push(`解读失败 ${llm.digest_failed} 篇`);
+  const counts = parts.length ? parts.join('，') : '本次部分调用失败';
+  return llm.error ? `${counts}（${llm.error}）` : counts;
+}
+
 function renderOverview(meta) {
   const items = state.items;
   const status = state.status;
@@ -272,12 +299,17 @@ function renderOverview(meta) {
   }
 
   const ageHours = newest ? (Date.now() - newest.getTime()) / 36e5 : Infinity;
+  const llm = status?.llm;
+  const llmUnhealthy = Boolean(llm?.enabled && llm.healthy === false);
+  const llmDetail = llmUnhealthy ? formatLlmIssue(llm) : '';
   if (totals && totals.sources_ok === 0) {
     setStatus('error', '抓取失败', '所有数据源本次都抓取失败');
   } else if (ageHours > staleHours) {
-    setStatus('warn', '更新滞后', `超过 ${staleHours} 小时没有新条目`);
+    setStatus('warn', '更新滞后', `超过 ${staleHours} 小时没有新条目${llmDetail ? `；${llmDetail}` : ''}`);
   } else if (totals && totals.sources_ok < totals.sources_total) {
-    setStatus('warn', '部分异常', `${totals.sources_total - totals.sources_ok} 个数据源抓取失败`);
+    setStatus('warn', '部分异常', `${totals.sources_total - totals.sources_ok} 个数据源抓取失败${llmDetail ? `；${llmDetail}` : ''}`);
+  } else if (llmUnhealthy) {
+    setStatus('warn', '模型异常', llmDetail);
   } else {
     setStatus('ok', '数据正常', newest ? `最新条目收录于 ${formatDateTime(newest)}` : '');
   }
@@ -285,7 +317,6 @@ function renderOverview(meta) {
   const noteParts = [];
   if (policy.schedule?.description) noteParts.push(policy.schedule.description);
   if (policy.window_days) noteParts.push(`展示最近 ${policy.window_days} 天`);
-  const llm = status?.llm;
   if (llm?.enabled) noteParts.push(`${llm.model_label || llm.model} 复核相关性`);
   else if (policy.min_relevance !== undefined) noteParts.push(`相关性 ≥ ${policy.min_relevance}`);
   elements.policyNote.textContent = noteParts.length
@@ -304,8 +335,9 @@ function renderSources() {
   const policy = status.policy || {};
   const weights = policy.weights || {};
   const llm = status.llm || {};
+  const llmNote = llm.healthy === false ? ` · ${formatLlmIssue(llm)}` : '';
   const recognition = llm.enabled
-    ? `${llm.model_label || llm.model} 复核（展示中 ${llm.coverage ?? 0}/${state.items.length} 条）${llm.healthy === false ? ' · 本次部分调用失败' : ''}`
+    ? `${llm.model_label || llm.model} 复核（展示中 ${llm.coverage ?? 0}/${state.items.length} 条）${llmNote}`
     : `关键词规则${llm.reason ? `（${llm.reason}）` : ''}`;
   const rows = [
     ['识别方式', recognition],
@@ -525,11 +557,22 @@ function createScore(item) {
   return wrap;
 }
 
+function safeTitleTarget(target) {
+  if (typeof target !== 'string') return '';
+  const http = safeHttpUrl(target);
+  if (http) return http;
+  const trimmed = target.trim();
+  return trimmed.startsWith('./blog/') ? trimmed : '';
+}
+
 function createTitle(item) {
-  const link = el('a', 'item-title');
-  link.href = item.target;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
+  const safeHref = safeTitleTarget(item.target);
+  const link = safeHref ? el('a', 'item-title') : el('span', 'item-title');
+  if (safeHref) {
+    link.href = safeHref;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+  }
 
   let text = item.title;
   // 数据集 id：owner 弱化显示
@@ -541,7 +584,7 @@ function createTitle(item) {
   // 最后一个词和外链图标绑在一起，避免图标单独换行
   const splitAt = text.lastIndexOf(' ') + 1;
   const tail = el('span', 'nowrap', text.slice(splitAt));
-  tail.insertAdjacentHTML('beforeend', ICONS.external);
+  if (safeHref) tail.insertAdjacentHTML('beforeend', ICONS.external);
   link.append(text.slice(0, splitAt), tail);
   return link;
 }

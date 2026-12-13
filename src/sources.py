@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import time
@@ -21,6 +22,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES_FILE = ROOT / "config" / "sources.yaml"
 USER_AGENT = "mtxrym-ai-coding-feed/2.0 (+https://github.com/mtxrym/mtxrym.github.io)"
+MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 
 ARXIV_NS = "{http://arxiv.org/schemas/atom}"
 DC_NS = "{http://purl.org/dc/elements/1.1/}"
@@ -63,7 +65,7 @@ class Record:
 class FetchOptions:
     timeout: float = 20
     retries: int = 2
-    limit: int = 500
+    limit: int = 800
     skip_announce_types: tuple[str, ...] = ("replace", "replace-cross")
 
 
@@ -102,18 +104,69 @@ def extract_arxiv_id(*candidates: str | None) -> str:
     return ""
 
 
-_LATEX_ACCENTS = {'"': "\u0308", "'": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", "c": "\u0327", "H": "\u030b"}
-_LATEX_ACCENT_RE = re.compile(r"\{?\\([\"'`^~]|[cH](?=[\s{]))\s*\{?([A-Za-z])\}?\}?")
+_LATEX_ACCENTS = {
+    '"': "\u0308",
+    "'": "\u0301",
+    "`": "\u0300",
+    "^": "\u0302",
+    "~": "\u0303",
+    "c": "\u0327",
+    "H": "\u030b",
+    "u": "\u0306",
+    "v": "\u030c",
+    "r": "\u030a",
+    "k": "\u0328",
+}
+_LATEX_ACCENT_RE = re.compile(
+    r"(?P<open>\{)?\\(?P<cmd>[\"'`^~]|[cHuvrk](?=[\s{]))\s*"
+    r"(?:\{(?:\\(?P<bi>[ij])|(?P<bc>[A-Za-z]))\}|(?:\\(?P<pi>[ij])(?![A-Za-z])|(?P<pc>[A-Za-z])))"
+    r"(?(open)\})"
+)
+_LATEX_SPECIAL = {
+    "aa": "å",
+    "AA": "Å",
+    "ae": "æ",
+    "AE": "Æ",
+    "oe": "œ",
+    "OE": "Œ",
+    "o": "ø",
+    "O": "Ø",
+    "l": "ł",
+    "L": "Ł",
+    "ss": "ß",
+}
+_LATEX_SPECIAL_RE = re.compile(
+    r"\{\\(" + "|".join(_LATEX_SPECIAL) + r")\s*\}|\\(" + "|".join(_LATEX_SPECIAL) + r")(?:\{\}|(?![A-Za-z]))"
+)
+_LATEX_ESCAPE_RE = re.compile(r"\\([$%&])")
 
 
 def _replace_latex_accent(match: re.Match[str]) -> str:
-    return unicodedata.normalize("NFC", match.group(2) + _LATEX_ACCENTS[match.group(1)])
+    letter = match.group("bi") or match.group("bc") or match.group("pi") or match.group("pc")
+    return unicodedata.normalize("NFC", letter + _LATEX_ACCENTS[match.group("cmd")])
+
+
+def _replace_latex_special(match: re.Match[str]) -> str:
+    return _LATEX_SPECIAL[match.group(1) or match.group(2)]
 
 
 def clean_text(value: Any) -> str:
-    """压缩空白，并把 arXiv 标题里常见的 LaTeX 重音（Schr\\"odinger）转成 Unicode（Schrödinger）。"""
+    """压缩空白，并把 arXiv 标题/作者/摘要里常见的 LaTeX 重音与转义（Schr\\"odinger、{\\aa}、\\$）转成 Unicode。"""
     text = _LATEX_ACCENT_RE.sub(_replace_latex_accent, str(value or ""))
+    text = _LATEX_SPECIAL_RE.sub(_replace_latex_special, text)
+    text = _LATEX_ESCAPE_RE.sub(r"\1", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def sanitize_http_url(value: Any) -> str:
+    """仅接受 http:// 或 https:// 绝对链接，非法协议或无效链接返回空字符串。"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    parsed = urllib.parse.urlsplit(text)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return ""
+    return text
 
 
 def build_url(url: str, params: dict[str, Any] | None) -> str:
@@ -125,19 +178,31 @@ def build_url(url: str, params: dict[str, Any] | None) -> str:
     return urllib.parse.urlunsplit(parsed._replace(query=urllib.parse.urlencode(query)))
 
 
-def http_get(url: str, *, timeout: float, retries: int, accept: str = "*/*") -> bytes:
+def http_get(
+    url: str,
+    *,
+    timeout: float,
+    retries: int,
+    accept: str = "*/*",
+    max_bytes: int = MAX_RESPONSE_BYTES,
+) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
     last_error: Exception | None = None
     for attempt in range(retries + 1):
         try:
             with urllib.request.urlopen(request, timeout=timeout) as resp:
+                if max_bytes > 0:
+                    data = resp.read(max_bytes + 1)
+                    if len(data) > max_bytes:
+                        raise RuntimeError(f"GET {url} failed: response exceeded {max_bytes} bytes")
+                    return data
                 return resp.read()
         except urllib.error.HTTPError as exc:
             last_error = exc
             # 4xx（限流除外）重试也不会成功
             if 400 <= exc.code < 500 and exc.code != 429:
                 break
-        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError) as exc:
             last_error = exc
         if attempt < retries:
             time.sleep(2**attempt)
@@ -171,7 +236,7 @@ def parse_arxiv_rss(xml_text: str | bytes, source: Source, options: FetchOptions
 
         abstract = description.split("Abstract:", 1)[1] if "Abstract:" in description else description
         creators = re.sub(r"\s*\([^)]*\)", "", item.findtext(f"{DC_NS}creator") or "")
-        link = clean_text(item.findtext("link"))
+        link = sanitize_http_url(clean_text(item.findtext("link")))
         records.append(
             Record(
                 source_id=source.id,
@@ -180,7 +245,7 @@ def parse_arxiv_rss(xml_text: str | bytes, source: Source, options: FetchOptions
                 link=link,
                 published_at=parse_datetime(item.findtext("pubDate")),
                 summary=clean_text(abstract),
-                authors=[a.strip() for a in creators.split(",") if a.strip()],
+                authors=[name for a in creators.split(",") if (name := clean_text(a))],
                 arxiv_id=extract_arxiv_id(link, item.findtext("guid")),
                 announce_type=announce,
                 prefiltered=source.prefiltered,
@@ -199,22 +264,28 @@ def parse_hf_daily_papers(payload: Any, source: Source, options: FetchOptions) -
         paper = row.get("paper") if isinstance(row, dict) else None
         if not isinstance(paper, dict) or not paper.get("id"):
             continue
-        arxiv_id = extract_arxiv_id(str(paper["id"]))
+        paper_id = str(paper["id"]).strip()
+        arxiv_id = extract_arxiv_id(paper_id)
+        hf_url = sanitize_http_url(f"https://huggingface.co/papers/{paper_id}")
         records.append(
             Record(
                 source_id=source.id,
                 category=source.category,
                 title=clean_text(paper.get("title") or row.get("title")),
-                link=f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else f"https://huggingface.co/papers/{paper['id']}",
+                link=f"https://arxiv.org/abs/{arxiv_id}" if arxiv_id else hf_url,
                 published_at=parse_datetime(paper.get("publishedAt") or row.get("publishedAt")),
                 featured_at=parse_datetime(paper.get("submittedOnDailyAt")),
                 summary=clean_text(paper.get("summary") or row.get("summary")),
-                authors=[clean_text(a.get("name")) for a in paper.get("authors") or [] if isinstance(a, dict) and a.get("name")],
+                authors=[
+                    name
+                    for a in paper.get("authors") or []
+                    if isinstance(a, dict) and (name := clean_text(a.get("name")))
+                ],
                 upvotes=int(paper.get("upvotes") or 0),
-                github_url=str(paper.get("githubRepo") or ""),
+                github_url=sanitize_http_url(paper.get("githubRepo")),
                 github_stars=int(paper.get("githubStars") or 0),
                 arxiv_id=arxiv_id,
-                hf_url=f"https://huggingface.co/papers/{paper['id']}",
+                hf_url=hf_url,
                 prefiltered=source.prefiltered,
             )
         )
@@ -228,13 +299,13 @@ def parse_hf_datasets(payload: Any, source: Source, options: FetchOptions) -> li
     for rank, row in enumerate(payload[: options.limit], start=1):
         if not isinstance(row, dict) or not row.get("id"):
             continue
-        dataset_id = str(row["id"])
+        dataset_id = str(row["id"]).strip()
         records.append(
             Record(
                 source_id=source.id,
                 category=source.category,
                 title=dataset_id,
-                link=f"https://huggingface.co/datasets/{dataset_id}",
+                link=sanitize_http_url(f"https://huggingface.co/datasets/{dataset_id}"),
                 published_at=parse_datetime(row.get("lastModified") or row.get("createdAt")),
                 summary=clean_text(row.get("description")),
                 likes=int(row.get("likes") or 0),

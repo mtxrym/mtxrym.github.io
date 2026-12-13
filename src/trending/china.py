@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
 
 from .core import FetchError, Http, Item, compact_number, extract_json_after, fetcher, rss_items, soup, to_iso
 
@@ -37,7 +37,7 @@ def weibo(http: Http) -> list[Item]:
         hot = row.select_one("td.td-02 span")
         flag = row.select_one("td.td-03")
         info = " ".join(x for x in (hot.get_text(strip=True) if hot else "", flag.get_text(strip=True) if flag else "") if x)
-        items.append(Item(id=title, title=title, url=base + link["href"], info=info))
+        items.append(Item(id=title, title=title, url=urljoin(base, link["href"]), info=info))
     return items
 
 
@@ -288,7 +288,8 @@ def chongbuluo_hot(http: Http) -> list[Item]:
         title = row.select_one(".common .xst")
         link = row.select_one(".common a")
         if title and link and link.get("href"):
-            items.append(Item(id=base + link["href"], title=title.get_text(strip=True), url=base + link["href"]))
+            full_url = urljoin(base, link["href"])
+            items.append(Item(id=full_url, title=title.get_text(strip=True), url=full_url))
     return items
 
 

@@ -25,7 +25,7 @@ import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -38,10 +38,34 @@ if str(ROOT) not in sys.path:
 from src.trending import COLUMNS, FETCHERS, FetchError, Http, SourceMeta, load_sources, normalize  # noqa: E402
 
 ATTRIBUTION = "数据源列表与抓取逻辑移植自 NewsNow（https://github.com/ourongxing/newsnow，MIT 协议）"
+STALE_TTL_HOURS_DEFAULT = 48
+STALE_TTL_HOURS_REALTIME = 12
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse_iso_utc(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        return None
+    return dt.astimezone(timezone.utc)
+
+
+def _is_within_stale_ttl(prev: dict[str, Any], source_type: str, generated_dt: datetime | None) -> bool:
+    if generated_dt is None:
+        return False
+    prev_dt = _parse_iso_utc(prev.get("updated_at"))
+    if prev_dt is None:
+        return False
+    ttl = timedelta(hours=STALE_TTL_HOURS_REALTIME if source_type == "realtime" else STALE_TTL_HOURS_DEFAULT)
+    return (generated_dt - prev_dt) <= ttl
 
 
 def run_one(meta: SourceMeta, timeout: float) -> dict[str, Any]:
@@ -63,7 +87,8 @@ def run_one(meta: SourceMeta, timeout: float) -> dict[str, Any]:
         "items": [],
     }
     try:
-        items = normalize(FETCHERS[meta.id](Http(timeout=timeout)))
+        with Http(timeout=timeout) as http:
+            items = normalize(FETCHERS[meta.id](http))
         if not items:
             raise FetchError("没有解析到条目（页面结构可能变了或被拦截）")
         result.update(status="ok", updated_at=now_iso(), items=[item.to_dict() for item in items])
@@ -81,7 +106,12 @@ def load_previous(location: str) -> dict[str, Any] | None:
         return None
     try:
         if location.startswith(("http://", "https://")):
-            resp = requests.get(location, timeout=15)
+            resp = requests.get(
+                location,
+                params={"t": int(time.time())},
+                headers={"Cache-Control": "no-cache"},
+                timeout=15,
+            )
             if not resp.ok:
                 return None
             data = resp.json()
@@ -93,21 +123,26 @@ def load_previous(location: str) -> dict[str, Any] | None:
 
 
 def annotate(results: list[dict[str, Any]], previous: dict[str, Any] | None, generated_at: str) -> None:
-    """对照上一版：补 first_seen / rank_delta，失败的源用上一版数据顶上。"""
+    """对照上一版：补 first_seen / rank_delta，失败的源在 TTL 内用上一版数据顶上。"""
     prev_sources = {s.get("id"): s for s in (previous or {}).get("sources", []) if isinstance(s, dict)}
+    generated_dt = _parse_iso_utc(generated_at)
     for result in results:
         prev = prev_sources.get(result["id"]) or {}
         prev_items = [it for it in prev.get("items") or [] if isinstance(it, dict) and it.get("id")]
         if result["status"] == "error":
-            if prev_items:
-                for item in prev_items:
-                    item.pop("rank_delta", None)
-                result.update(status="stale", items=prev_items, updated_at=prev.get("updated_at"))
+            if prev_items and _is_within_stale_ttl(prev, result.get("type", ""), generated_dt):
+                stale_items = [{k: v for k, v in item.items() if k != "rank_delta"} for item in prev_items]
+                result.update(status="stale", items=stale_items, updated_at=prev.get("updated_at"))
             continue
         if not previous:
             continue
-        # 上一版没有 first_seen（旧数据）时，用上一版的生成时间，避免把老条目都当成新上榜
+        # 上一版没有 first_seen（旧数据）或该源上一版无条目（刚恢复/新增）时，用上一版生成时间，避免整榜误标“新上榜”
         fallback_seen = previous.get("generated_at") or prev.get("updated_at") or generated_at
+        if not prev_items:
+            if fallback_seen and fallback_seen != generated_at:
+                for item in result["items"]:
+                    item["first_seen"] = fallback_seen
+            continue
         prev_index = {it["id"]: (i, it) for i, it in enumerate(prev_items)}
         for i, item in enumerate(result["items"]):
             hit = prev_index.get(item["id"])
@@ -204,7 +239,10 @@ def main() -> int:
 
 
 def dump(path: Path, data: Any) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    tmp = path.with_suffix(f"{path.suffix}.tmp")
+    tmp.write_text(payload, encoding="utf-8")
+    tmp.replace(path)
 
 
 if __name__ == "__main__":

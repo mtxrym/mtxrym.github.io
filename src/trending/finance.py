@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin
 
 from .core import FetchError, Http, Item, clean, fetcher, parse_relative_date, soup, to_iso
 
@@ -14,7 +14,7 @@ from .core import FetchError, Http, Item, clean, fetcher, parse_relative_date, s
 
 @fetcher("wallstreetcn-quick")
 def wallstreetcn_quick(http: Http) -> list[Item]:
-    res = http.json("https://api-one.wallstcn.com/apiv1/content/lives?channel=global-channel&limit=30")
+    res = http.json("https://api-one-wscn.awtmt.com/apiv1/content/lives?channel=global-channel&limit=30")
     return [
         Item(id=str(k["id"]), title=k.get("title") or k.get("content_text", ""), url=k["uri"], time=to_iso(k.get("display_time")))
         for k in res["data"]["items"]
@@ -23,7 +23,7 @@ def wallstreetcn_quick(http: Http) -> list[Item]:
 
 @fetcher("wallstreetcn-news")
 def wallstreetcn_news(http: Http) -> list[Item]:
-    res = http.json("https://api-one.wallstcn.com/apiv1/content/information-flow?channel=global-channel&accept=article&limit=30")
+    res = http.json("https://api-one-wscn.awtmt.com/apiv1/content/information-flow?channel=global-channel&accept=article&limit=30")
     items: list[Item] = []
     for k in res["data"]["items"]:
         h = k.get("resource") or {}
@@ -36,7 +36,7 @@ def wallstreetcn_news(http: Http) -> list[Item]:
 
 @fetcher("wallstreetcn-hot")
 def wallstreetcn_hot(http: Http) -> list[Item]:
-    res = http.json("https://api-one.wallstcn.com/apiv1/content/articles/hot?period=all")
+    res = http.json("https://api-one-wscn.awtmt.com/apiv1/content/articles/hot?period=all")
     return [Item(id=str(h["id"]), title=h.get("title", ""), url=h["uri"]) for h in res["data"]["day_items"]]
 
 
@@ -125,9 +125,13 @@ def xueqiu_hotstock(http: Http) -> list[Item]:
         if k.get("ad"):
             continue
         percent = k.get("percent")
-        sign = "+" if isinstance(percent, (int, float)) and percent > 0 else ""
-        items.append(Item(id=k["code"], title=k["name"], url=f"https://xueqiu.com/s/{k['code']}",
-                          info=f"{sign}{percent}% {k.get('exchange', '')}".strip()))
+        pct = ""
+        if percent is not None and percent != "":
+            sign = "+" if isinstance(percent, (int, float)) and percent > 0 else ""
+            pct = f"{sign}{percent}%"
+        exchange = str(k.get("exchange") or "").strip()
+        info = " ".join(part for part in (pct, exchange) if part)
+        items.append(Item(id=k["code"], title=k["name"], url=f"https://xueqiu.com/s/{k['code']}", info=info))
     return items
 
 
@@ -143,7 +147,7 @@ def gelonghui(http: Http) -> list[Item]:
             continue
         info = el.select_one(".time > span:nth-child(1)")
         when = el.select_one(".time > span:nth-child(3)")
-        items.append(Item(id=a["href"], title=title.get_text(strip=True), url=base + a["href"],
+        items.append(Item(id=a["href"], title=title.get_text(strip=True), url=urljoin(base, a["href"]),
                           info=info.get_text(strip=True) if info else "",
                           time=parse_relative_date(when.get_text() if when else "")))
     return items
@@ -164,10 +168,10 @@ def fastbull_express(http: Http) -> list[Item]:
         if not a or not path:
             continue
         text = clean(a.get_text())
-        match = re.search(r"【(.+)】", text)
+        match = re.search(r"【([^】]+)】", text)
         title = match.group(1) if match and len(match.group(1)) >= 4 else text
-        pathname = path if path.startswith("/") else f"/cn/fastshort/{path}"
-        items.append(Item(id=path, title=title, url=base + pathname, time=to_iso(el.get("data-date"))))
+        pathname = path if path.startswith(("http://", "https://", "/")) else f"/cn/fastshort/{path}"
+        items.append(Item(id=path, title=title, url=urljoin(base, pathname), time=to_iso(el.get("data-date"))))
     return sorted(items, key=lambda k: k.time, reverse=True)
 
 
@@ -181,7 +185,7 @@ def fastbull_news(http: Http) -> list[Item]:
         title = a.select_one(".title")
         date = a.select_one("[data-date]")
         if href and title:
-            items.append(Item(id=href, title=title.get_text(strip=True), url=href if href.startswith("http") else base + href,
+            items.append(Item(id=href, title=title.get_text(strip=True), url=urljoin(base, href),
                               time=to_iso(date.get("data-date")) if date else ""))
     return sorted(items, key=lambda k: k.time, reverse=True)
 

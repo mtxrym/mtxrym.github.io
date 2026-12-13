@@ -10,15 +10,18 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 LOG_DIR = Path("logs")
-LOG_DIR.mkdir(parents=True, exist_ok=True)
-
 logger = logging.getLogger("daily_report.reporting")
-if not logger.handlers:
-    logger.setLevel(logging.INFO)
-    file_handler = logging.FileHandler(LOG_DIR / "reporting.log", encoding="utf-8")
-    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
-    file_handler.setFormatter(formatter)
-    logger.addHandler(file_handler)
+
+
+def _get_logger() -> logging.Logger:
+    if not logger.handlers:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        logger.setLevel(logging.INFO)
+        file_handler = logging.FileHandler(LOG_DIR / "reporting.log", encoding="utf-8")
+        formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+        file_handler.setFormatter(formatter)
+        logger.addHandler(file_handler)
+    return logger
 
 
 def retry(operation_name: str, attempts: int = 3, delay_seconds: float = 1.0):
@@ -32,7 +35,7 @@ def retry(operation_name: str, attempts: int = 3, delay_seconds: float = 1.0):
                     return func(*args, **kwargs)
                 except Exception as exc:  # noqa: BLE001 - keep broad to avoid silent failures
                     last_error = exc
-                    logger.exception(
+                    _get_logger().exception(
                         "%s failed (attempt %s/%s): %s",
                         operation_name,
                         attempt,
@@ -64,7 +67,7 @@ def render_daily_report(
     )
     template = env.get_template(template_name)
     markdown = template.render(**context)
-    logger.info("Report rendered successfully: template=%s", template_name)
+    _get_logger().info("Report rendered successfully: template=%s", template_name)
     return markdown.strip() + "\n"
 
 
@@ -74,5 +77,5 @@ def save_report(content: str, output_path: str | Path) -> Path:
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
-    logger.info("Report saved: %s", path)
+    _get_logger().info("Report saved: %s", path)
     return path

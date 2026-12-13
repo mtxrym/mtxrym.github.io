@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -82,6 +82,6 @@ jobs:
           make_latest: true
           files: ${{ runner.temp }}/ai-coding-feed.apk
           body: |
-            AI Coding 资讯 Android App，数据直接读取本仓库发布到 GitHub 的 blog.json / data/status.json。
+            AI Coding 资讯与热榜聚合 Android App，完整对应网页版（`blog.json` / `data/status.json` / `/trending/data/all.json`），支持原生底部导航、论文解读与得分详情页、多平台热榜左右滑动切换、统一收藏与 JSON 导入导出。
 
             下载下面的 `ai-coding-feed.apk` 安装即可（需要 Android 8.0+，首次安装需允许“安装未知来源应用”）。

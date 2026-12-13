@@ -91,7 +91,10 @@ def abstract_from_abs_page(markup: str) -> str:
     return re.sub(r"^Abstract:\s*", "", text)
 
 
-_CONCLUSION_RE = re.compile(r"^## (?:\d+(?:\.\d+)*\s+)?(?:Conclusions?|Discussion|Summary|Limitations)\b.*$", re.M | re.I)
+_CONCLUSION_RE = re.compile(
+    r"^## (?:(?:\d+(?:\.\d+)*|[IVX]+)\.?\s+)?(?:Conclusions?|Discussion|Summary|Limitations)\b.*$",
+    re.M | re.I,
+)
 
 
 def truncate_paper(text: str, max_chars: int) -> str:

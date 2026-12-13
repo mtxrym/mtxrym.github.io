@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
@@ -110,13 +111,26 @@ class Item:
         return data
 
 
+def safe_http_url(value: Any) -> str:
+    """只接受带主机的 http(s) 链接，去除首尾空白；非法链接返回空字符串。"""
+    if not isinstance(value, str):
+        return ""
+    url = value.strip()
+    if not url:
+        return ""
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return ""
+    return url
+
+
 def normalize(items: list[Item]) -> list[Item]:
-    """清洗标题、去掉空条目和重复条目，最多保留 MAX_ITEMS 条。"""
+    """清洗标题、校验 http(s) 链接、去掉空条目和重复条目，最多保留 MAX_ITEMS 条。"""
     result: list[Item] = []
     seen: set[str] = set()
     for item in items:
         title = clean(item.title)
-        url = (item.url or "").strip()
+        url = safe_http_url(item.url)
         if not title or not url:
             continue
         key = str(item.id or url)
@@ -124,6 +138,7 @@ def normalize(items: list[Item]) -> list[Item]:
             continue
         seen.add(key)
         item.id, item.title, item.url = key, title, url
+        item.mobile_url = safe_http_url(item.mobile_url)
         item.info = clean(item.info)
         item.hover = clean(item.hover)[:160]
         result.append(item)
@@ -156,6 +171,23 @@ def fetcher(*ids: str) -> Callable[[Fetcher], Fetcher]:
 # ---------------------------------------------------------------------------
 
 
+def _format_request_error(exc: requests.RequestException) -> str:
+    name = type(exc).__name__
+    inner: Any = exc
+    for _ in range(5):
+        if getattr(inner, "reason", None) is not None:
+            inner = inner.reason
+        elif isinstance(inner, Exception) and len(inner.args) == 1 and isinstance(inner.args[0], Exception):
+            inner = inner.args[0]
+        else:
+            break
+    detail = re.sub(r"(?:HTTPS?Connection\([^)]*\)|<[^>]+ object at 0x[0-9a-fA-F]+>):\s*", "", str(inner))
+    detail = re.sub(r"\s+", " ", detail).strip()
+    if len(detail) > 120:
+        detail = detail[:119].rstrip() + "…"
+    return f"{name}: {detail}" if detail else name
+
+
 class Http:
     """普通的公开请求：如实标明身份的 UA，不伪造 cookie、签名或来源页，不处理反爬验证。
 
@@ -171,6 +203,15 @@ class Http:
         self.timeout = timeout
         self.retries = retries
 
+    def close(self) -> None:
+        self.session.close()
+
+    def __enter__(self) -> Http:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
     def request(self, method: str, url: str, *, check: bool = True, **kwargs: Any) -> requests.Response:
         kwargs.setdefault("timeout", self.timeout)
         last: str = ""
@@ -178,7 +219,7 @@ class Http:
             try:
                 resp = self.session.request(method, url, **kwargs)
             except requests.RequestException as exc:
-                last = type(exc).__name__
+                last = _format_request_error(exc)
             else:
                 if resp.status_code == 429 or resp.status_code >= 500:
                     last = f"HTTP {resp.status_code}"
@@ -233,8 +274,9 @@ def short_host(url: str) -> str:
 def clean(value: Any) -> str:
     if value is None:
         return ""
-    text = html.unescape(str(value))
+    text = str(value)
     text = re.sub(r"<[^>]+>", " ", text) if "<" in text else text
+    text = html.unescape(text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -296,15 +338,30 @@ def parse_relative_date(text: str, now: datetime | None = None) -> str:
         return to_utc_iso(now)
     match = re.match(r"^(\d+)\s*(秒|分钟|分|小时|天)前", text)
     if match:
-        return to_utc_iso(now - timedelta(**{_REL_UNITS[match.group(2)]: int(match.group(1))}))
+        try:
+            return to_utc_iso(now - timedelta(**{_REL_UNITS[match.group(2)]: int(match.group(1))}))
+        except (OverflowError, ValueError):
+            return ""
     match = re.match(r"^(今天|今日|昨天|昨日|前天)\s*(\d{1,2}):(\d{2})", text)
     if match:
         offset = {"今天": 0, "今日": 0, "昨天": 1, "昨日": 1, "前天": 2}[match.group(1)]
         day = now - timedelta(days=offset)
-        return to_utc_iso(day.replace(hour=int(match.group(2)), minute=int(match.group(3)), second=0, microsecond=0))
+        try:
+            dt = day.replace(hour=int(match.group(2)), minute=int(match.group(3)), second=0, microsecond=0)
+        except ValueError:
+            return ""
+        return to_utc_iso(dt)
     match = re.match(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$", text)
     if match:
-        dt = now.replace(hour=int(match.group(1)), minute=int(match.group(2)), second=int(match.group(3) or 0), microsecond=0)
+        try:
+            dt = now.replace(
+                hour=int(match.group(1)),
+                minute=int(match.group(2)),
+                second=int(match.group(3) or 0),
+                microsecond=0,
+            )
+        except ValueError:
+            return ""
         if dt > now + timedelta(minutes=5):
             dt -= timedelta(days=1)
         return to_utc_iso(dt)
@@ -314,10 +371,10 @@ def parse_relative_date(text: str, now: datetime | None = None) -> str:
         try:
             dt = datetime(year, int(match.group(2)), int(match.group(3)), int(match.group(4) or 0),
                           int(match.group(5) or 0), int(match.group(6) or 0), tzinfo=CST)
+            if not match.group(1) and dt > now + timedelta(days=1):
+                dt = dt.replace(year=year - 1)
         except ValueError:
             return ""
-        if not match.group(1) and dt > now + timedelta(days=1):
-            dt = dt.replace(year=year - 1)
         return to_utc_iso(dt)
     return ""
 

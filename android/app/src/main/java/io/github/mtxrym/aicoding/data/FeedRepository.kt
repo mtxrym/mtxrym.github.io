@@ -1,6 +1,7 @@
 package io.github.mtxrym.aicoding.data
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +28,17 @@ data class FeedSnapshot(
     val fromCache: Boolean,
 )
 
+/** 原子写入文本文件，避免写入中途崩溃留下截断的半截 JSON。 */
+internal fun File.writeTextAtomic(text: String) {
+    parentFile?.mkdirs()
+    val tmp = File(parentFile, "$name.tmp")
+    tmp.writeText(text)
+    if (!tmp.renameTo(this)) {
+        writeText(text)
+        tmp.delete()
+    }
+}
+
 /**
  * 从 GitHub 读取数据。依次尝试：
  * 1. GitHub Pages（与网页同源，部署后即最新）
@@ -35,7 +47,7 @@ data class FeedSnapshot(
  */
 class FeedRepository(
     private val context: Context,
-    private val client: OkHttpClient = defaultClient(),
+    private val client: OkHttpClient = sharedClient,
     private val json: Json = defaultJson,
 ) {
     private val cacheFile: File get() = File(context.filesDir, CACHE_FILE)
@@ -53,11 +65,20 @@ class FeedRepository(
         }.getOrNull()
     }
 
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        runCatching {
+            cacheFile.delete()
+            File(cacheFile.parentFile, "${cacheFile.name}.tmp").delete()
+        }
+    }
+
     suspend fun fetch(): FeedSnapshot = withContext(Dispatchers.IO) {
         var lastError: Exception? = null
         for (mirror in MIRRORS) {
             try {
                 return@withContext fetchFrom(mirror)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 lastError = e
             }
@@ -67,22 +88,36 @@ class FeedRepository(
 
     private suspend fun fetchFrom(mirror: Mirror): FeedSnapshot = coroutineScope {
         val blogDeferred = async { get(mirror.base + "blog.json") }
-        val statusDeferred = async { runCatching { get(mirror.base + "data/status.json") }.getOrNull() }
+        val statusDeferred = async {
+            try {
+                get(mirror.base + "data/status.json")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+        }
         val blog = blogDeferred.await()
         val items = parseItems(blog) // 格式不对时抛异常，换下一个镜像
-        val statusText = statusDeferred.await()
+        // 若 status.json 暂时拉取失败，保留先前缓存的 status.json，不清空策略与来源状态
+        val statusText = statusDeferred.await() ?: readCachedStatusText()
         val now = Instant.now()
         runCatching {
-            cacheFile.writeText(
+            cacheFile.writeTextAtomic(
                 json.encodeToString(CachedFeed.serializer(), CachedFeed(blog, statusText, now.toEpochMilli(), mirror.name)),
             )
         }
         FeedSnapshot(items, statusText?.let(::parseStatus), now, mirror.name, fromCache = false)
     }
 
+    private fun readCachedStatusText(): String? = runCatching {
+        if (!cacheFile.exists()) return null
+        json.decodeFromString(CachedFeed.serializer(), cacheFile.readText()).status
+    }.getOrNull()
+
     /** 最近一次定时更新任务的运行情况（GitHub API 匿名访问，每小时 60 次，失败时返回 null）。 */
     suspend fun latestWorkflowRun(): WorkflowRun? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val body = get(WORKFLOW_RUNS_URL, accept = "application/vnd.github+json")
             val run = json.parseToJsonElement(body).jsonObject["workflow_runs"]!!.jsonArray.first().jsonObject
             WorkflowRun(
@@ -91,7 +126,11 @@ class FeedRepository(
                 updatedAt = parseInstant(run["updated_at"]?.jsonPrimitive?.content),
                 htmlUrl = run["html_url"]!!.jsonPrimitive.content,
             )
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun parseItems(text: String): List<FeedItem> = json.decodeFromString<List<FeedItem>>(text)
@@ -140,10 +179,14 @@ class FeedRepository(
             explicitNulls = false
         }
 
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .callTimeout(20, TimeUnit.SECONDS)
-            .build()
+        val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .callTimeout(20, TimeUnit.SECONDS)
+                .build()
+        }
+
+        fun defaultClient(): OkHttpClient = sharedClient
     }
 }

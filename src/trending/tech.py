@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import time
 from datetime import datetime
+from urllib.parse import urljoin
 
 from .core import CST, FetchError, Http, Item, clean, fetcher, parse_relative_date, rss_items, soup, to_iso
 
@@ -25,7 +26,7 @@ def github_trending_today(http: Http) -> list[Item]:
             f"★ {clean(stars.get_text())}" if stars else "",
             clean(today.get_text()).replace("stars today", "今日") if today else "",
         ) if x)
-        items.append(Item(id=a["href"], title=repo, url="https://github.com" + a["href"], info=info,
+        items.append(Item(id=a["href"], title=repo, url=urljoin("https://github.com", a["href"]), info=info,
                           hover=desc.get_text() if desc else ""))
     return items
 
@@ -122,7 +123,7 @@ def kr36_quick(http: Http) -> list[Item]:
         a = el.select_one("a.item-title")
         when = el.select_one(".time")
         if a and a.get("href"):
-            items.append(Item(id=a["href"], title=a.get_text(strip=True), url=base + a["href"],
+            items.append(Item(id=a["href"], title=a.get_text(strip=True), url=urljoin(base, a["href"]),
                               time=parse_relative_date(when.get_text() if when else "")))
     return items
 
@@ -146,11 +147,11 @@ def kr36_renqi(http: Http) -> list[Item]:
         items.append(Item(
             id=href,
             title=a.get_text(strip=True),
-            url=href if href.startswith("http") else base + href,
+            url=urljoin(base, href),
             info=" · ".join(x.get_text(strip=True) for x in (author, hot) if x),
             hover=desc.get_text() if desc else "",
         ))
-    return items or kr36_quick(http)
+    return items
 
 
 @fetcher("aihot")
