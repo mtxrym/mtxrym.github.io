@@ -4111,12 +4111,28 @@ def t5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress(
         )
 
         # Manually close ONE details.optional-deep -> BOTH toggle buttons flip to false
-        first_summary = page.locator("#chapter-content details.optional-deep > summary").first
+        # (HTML5 dispatches <details> `toggle` asynchronously in a queued task after <summary> click)
+        first_deep = page.locator("#chapter-content details.optional-deep").first
+        first_summary = first_deep.locator("> summary")
         first_summary.click()
+        page.wait_for_function(
+            "() => document.getElementById('toggle-deep-dives')?.getAttribute('aria-pressed') === 'false'"
+            " && document.getElementById('toc-toggle-deep-dives')?.getAttribute('aria-pressed') === 'false'",
+            timeout=2000,
+        )
+        assert not first_deep.evaluate("el => el.open")
         assert page.locator("#toggle-deep-dives").get_attribute("aria-pressed") == "false"
         assert page.locator("#toc-toggle-deep-dives").get_attribute("aria-pressed") == "false"
         # Re-open that single details -> BOTH flip back to true
         first_summary.click()
+        page.wait_for_function(
+            "() => document.getElementById('toggle-deep-dives')?.getAttribute('aria-pressed') === 'true'"
+            " && document.getElementById('toc-toggle-deep-dives')?.getAttribute('aria-pressed') === 'true'",
+            timeout=2000,
+        )
+        assert page.evaluate(
+            "() => Array.from(document.querySelectorAll('#chapter-content details.optional-deep')).every(d => d.open)"
+        )
         assert page.locator("#toggle-deep-dives").get_attribute("aria-pressed") == "true"
         assert page.locator("#toc-toggle-deep-dives").get_attribute("aria-pressed") == "true"
 
