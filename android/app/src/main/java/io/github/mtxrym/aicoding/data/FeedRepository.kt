@@ -115,7 +115,7 @@ class FeedRepository(
         json.decodeFromString(CachedFeed.serializer(), cacheFile.readText()).status
     }.getOrNull()
 
-    /** 最近一次定时更新任务的运行情况（GitHub API 匿名访问，每小时 60 次，失败时返回 null）。 */
+    /** 最近一次 GitHub Pages 部署的运行情况（GitHub API 匿名访问，每小时 60 次，失败时返回 null）。 */
     suspend fun latestWorkflowRun(): WorkflowRun? = withContext(Dispatchers.IO) {
         try {
             val body = get(WORKFLOW_RUNS_URL, accept = "application/vnd.github+json")
@@ -163,9 +163,10 @@ class FeedRepository(
         private const val CACHE_FILE = "feed_cache.json"
         private const val REPO = "mtxrym/mtxrym.github.io"
         const val SITE_URL = "https://mtxrym.github.io/"
+        const val LLM_GUIDE_URL = "https://mtxrym.github.io/llm/"
         const val REPO_URL = "https://github.com/$REPO"
         private const val WORKFLOW_RUNS_URL =
-            "https://api.github.com/repos/$REPO/actions/workflows/update-content.yml/runs?per_page=1"
+            "https://api.github.com/repos/$REPO/actions/workflows/deploy-pages.yml/runs?per_page=1"
 
         private val MIRRORS = listOf(
             Mirror("GitHub Pages", SITE_URL),

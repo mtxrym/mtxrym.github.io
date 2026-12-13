@@ -170,7 +170,7 @@ data class Totals(
     @SerialName("sources_total") val sourcesTotal: Int = 0,
 )
 
-/** GitHub Actions 中“Update AI Coding Feed”最近一次运行。 */
+/** GitHub Actions 中“Deploy GitHub Pages”最近一次站点部署运行。 */
 data class WorkflowRun(
     val status: String,
     val conclusion: String?,

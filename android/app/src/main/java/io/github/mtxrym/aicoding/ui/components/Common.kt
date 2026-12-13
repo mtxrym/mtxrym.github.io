@@ -215,7 +215,7 @@ fun TopBarSearchField(
 
 /** 骨架屏加载占位卡片，比裸转圈更有 App 质感。 */
 @Composable
-fun SkeletonList(count: Int = 5, modifier: Modifier = Modifier) {
+fun SkeletonList(modifier: Modifier = Modifier, count: Int = 5) {
     val transition = rememberInfiniteTransition(label = "skeleton")
     val alpha by transition.animateFloat(
         initialValue = 0.35f,

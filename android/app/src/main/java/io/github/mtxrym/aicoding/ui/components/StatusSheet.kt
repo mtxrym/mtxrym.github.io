@@ -62,20 +62,23 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
         ) {
             Text("数据源与更新策略", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 
-            SectionTitle("GitHub 自动更新")
+            SectionTitle("站点部署与数据")
             if (run != null) {
                 val (label, color) = when {
-                    run.status != "completed" -> "运行中" to colors.warn
+                    run.status != "completed" -> "部署中" to colors.warn
                     run.conclusion == "success" -> "成功" to colors.ok
                     else -> "失败（${run.conclusion ?: "未知"}）" to colors.error
                 }
-                InfoRow("最近运行") {
+                InfoRow("最近部署") {
                     Dot(color)
                     Text(label + (run.updatedAt?.let { " · ${relativeTime(it)}" } ?: ""), color = color, fontWeight = FontWeight.Medium)
                 }
                 TextButton(onClick = { openUrl(context, run.htmlUrl) }, modifier = Modifier.padding(start = 0.dp)) { Text("在 GitHub Actions 中查看") }
             } else {
-                Text("暂时无法读取 GitHub Actions 状态（可能触发了匿名访问频率限制）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text("暂时无法读取 GitHub Pages 部署状态（可能触发了匿名访问频率限制）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+            }
+            status?.generatedInstant?.let {
+                InfoRow("数据生成") { Text(relativeTime(it)) }
             }
             snapshot?.let {
                 InfoRow("数据地址") { Text(it.origin + if (it.fromCache) "（离线缓存）" else "") }

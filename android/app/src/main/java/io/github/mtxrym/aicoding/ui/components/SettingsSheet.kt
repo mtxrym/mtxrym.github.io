@@ -127,6 +127,13 @@ fun SettingsSheet(
             )
 
             ListItem(
+                modifier = Modifier.clickable { openUrl(context, FeedRepository.LLM_GUIDE_URL) },
+                headlineContent = { Text("打开网页版 · LLM 工程指南") },
+                supportingContent = { Text("AI Infra / 训练 / Agent · mtxrym.github.io/llm/") },
+                trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
+            )
+
+            ListItem(
                 modifier = Modifier.clickable { openUrl(context, FeedRepository.REPO_URL) },
                 headlineContent = { Text("GitHub 仓库") },
                 supportingContent = { Text("版本 v${BuildConfig.VERSION_NAME}") },

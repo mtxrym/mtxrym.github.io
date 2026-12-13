@@ -345,7 +345,10 @@ fun FeedTabScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.outline,
                             )
-                            TextButton(onClick = { openUrl(context, FeedRepository.SITE_URL) }) { Text("在网页中打开") }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { openUrl(context, FeedRepository.SITE_URL) }) { Text("在网页中打开") }
+                                TextButton(onClick = { openUrl(context, FeedRepository.LLM_GUIDE_URL) }) { Text("LLM 工程指南") }
+                            }
                         }
                     }
                 }
