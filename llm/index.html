@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>大模型工程教学 — AI Infra · 模型训练 · Agent 机制</title>
-  <meta name="description" content="面向专业开发者的大模型全栈机制与量化工程教学：覆盖 AI Infra（Roofline、FlashAttention-4、vLLM/SGLang、PD 分离、Wide-EP）、模型训练（MLA、混合注意力、5D 并行、DualPipe、FP8/MuonClip、GRPO/DAPO/GSPO）与 Agent 机制（Harness、KV 缓存上下文工程、MCP/A2A、沙箱、评估与安全），配 6 个交互式工程计算器与 ReAct 轨迹步进器。">
+  <meta name="description" content="面向专业开发者与训练/推理工程师的大模型全栈机制与量化工程手册：18 篇核心章节覆盖 AI Infra（Vera Rubin NVL72、FlashAttention-4、vLLM V1/SGLang、PD 分离、Wide-EP、UEC/DeepEP、万卡可靠性）、模型训练（MLA、稀疏与混合线性、5D 并行/激活重算、NVFP4/MuonClip、GRPO/GSPO/CISPO、缩放定律、异步 RL 设施与测试时计算）与 Agent 机制（Harness/XGrammar-2、KV 上下文工程、MCP/A2A/Firecracker、Coding/GUI/Voice、Agentic RL 与评测/OTel/CaMeL 安全），配 9 个交互式量化计算器与 4 场景 ReAct 轨迹步进器。">
   <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -62,7 +62,7 @@
       </div>
 
       <div class="header-controls">
-        <button id="search-trigger" class="search-trigger" type="button" aria-label="搜索章节与术语（快捷键 /）" aria-haspopup="dialog" aria-controls="search-modal" title="搜索 (/)">
+        <button id="search-trigger" class="search-trigger" type="button" aria-label="搜索章节与术语（快捷键 / 或 Ctrl+K）" aria-haspopup="dialog" aria-controls="search-modal" title="搜索 (/ 或 Ctrl+K)">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
           <span class="search-trigger-label">搜索章节与术语</span>
           <kbd aria-hidden="true">/</kbd>
@@ -137,9 +137,14 @@
     <aside id="right-toc" class="right-toc" aria-label="本页目录">
       <div class="toc-sticky">
         <p class="toc-heading">本页目录</p>
+        <div id="toc-progress" class="toc-progress" aria-live="off">已读 0% · 约剩 18 分钟</div>
         <nav aria-label="当前章节小节">
           <ul id="toc-list" class="toc-list"></ul>
         </nav>
+        <div class="toc-footer">
+          <button id="toc-toggle-deep-dives" class="toc-footer-btn" type="button" aria-pressed="false" hidden>展开深入块</button>
+          <button id="back-to-top-btn" class="toc-footer-btn" type="button" aria-label="返回页面顶部">返回顶部 ↑</button>
+        </div>
       </div>
     </aside>
   </div>
@@ -150,13 +155,35 @@
       <h2 id="search-modal-title" class="sr-only">搜索大模型工程教学站内容</h2>
       <div class="search-input-row">
         <svg class="ui-icon search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
-        <input id="search-input" type="search" placeholder="搜索章节、术语或机制（如 Roofline / MLA / DualPipe / GRPO / MCP / 屋顶线）" autocomplete="off" spellcheck="false" aria-label="搜索章节、术语或机制">
+        <input id="search-input" type="search" placeholder="搜索章节、小节或术语（如 Roofline / Vera Rubin / MLA / DualPipe / GRPO / MCP / CaMeL / 屋顶线）" autocomplete="off" spellcheck="false" aria-label="搜索章节、小节或术语">
         <button id="search-close" class="icon-btn" type="button" aria-label="关闭搜索" title="关闭 (Esc)">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
         </button>
       </div>
+      <div id="search-track-filters" class="search-track-filters" role="group" aria-label="按主题轨道筛选搜索结果">
+        <button type="button" class="search-filter-chip" data-track="all" aria-pressed="true">全部</button>
+        <button type="button" class="search-filter-chip" data-track="overview" aria-pressed="false">导读</button>
+        <button type="button" class="search-filter-chip" data-track="infra" aria-pressed="false">Track A · Infra</button>
+        <button type="button" class="search-filter-chip" data-track="training" aria-pressed="false">Track B · 训练</button>
+        <button type="button" class="search-filter-chip" data-track="agent" aria-pressed="false">Track C · Agent</button>
+        <button type="button" class="search-filter-chip" data-track="labs" aria-pressed="false">实验室</button>
+        <button type="button" class="search-filter-chip" data-track="references" aria-pressed="false">参考文献</button>
+      </div>
       <div id="search-meta" class="search-meta" aria-live="polite">输入中文或英文关键词 · ↑↓ 选择 · Enter 跳转 · Esc 关闭</div>
       <ul id="search-results" class="search-results" role="listbox" aria-label="搜索结果"></ul>
+    </div>
+  </div>
+
+  <div id="diagram-lightbox" class="diagram-lightbox" role="dialog" aria-modal="true" aria-labelledby="lightbox-caption" aria-hidden="true">
+    <div id="lightbox-backdrop" class="lightbox-backdrop" aria-hidden="true"></div>
+    <div class="lightbox-dialog">
+      <div class="lightbox-toolbar">
+        <span id="lightbox-caption" class="lightbox-caption">技术架构图放大视图</span>
+        <button id="lightbox-close" class="icon-btn" type="button" aria-label="关闭架构图放大视图" title="关闭 (Esc)">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
+        </button>
+      </div>
+      <div id="lightbox-stage" class="lightbox-stage" tabindex="0" role="region" aria-label="架构图可滚动查看区域"></div>
     </div>
   </div>
 
@@ -165,10 +192,14 @@
   <script src="./js/data-registry.js" defer></script>
   <script src="./js/content-overview.js" defer></script>
   <script src="./js/content-infra.js" defer></script>
+  <script src="./js/content-infra-2.js" defer></script>
   <script src="./js/content-training.js" defer></script>
+  <script src="./js/content-training-2.js" defer></script>
   <script src="./js/content-agent.js" defer></script>
+  <script src="./js/content-agent-2.js" defer></script>
   <script src="./js/calc-engine.js" defer></script>
   <script src="./js/labs.js" defer></script>
+  <script src="./js/labs-v2.js" defer></script>
   <script src="./js/app.js" defer></script>
 </body>
 </html>

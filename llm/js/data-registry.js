@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LLM Engineering Guide — Shared Namespace, Manifest & Helpers
+   LLM Engineering Guide v2 — Shared Namespace, Manifest & Helpers
    UMD/IIFE module exposing window.LLMGuide (browser) and module.exports (Node)
    ========================================================================== */
 (function (root, factory) {
@@ -19,7 +19,7 @@
       id: 'overview',
       code: '00',
       name: '导读与统一栈',
-      subtitle: 'Orientation & First Principles',
+      subtitle: 'Orientation, Request Anatomy & Key Numbers',
       accent: 'primary',
       collapsible: false
     },
@@ -27,7 +27,7 @@
       id: 'infra',
       code: 'A',
       name: 'Track A · AI Infra',
-      subtitle: '硬件约束、算子与推理系统',
+      subtitle: '硬件、算子、推理引擎、互联与万卡运维',
       accent: 'infra',
       collapsible: true
     },
@@ -35,7 +35,7 @@
       id: 'training',
       code: 'B',
       name: 'Track B · 模型训练',
-      subtitle: '架构演进、5D 并行与推理 RL',
+      subtitle: '架构、5D 并行、数值优化、缩放定律与 RL',
       accent: 'training',
       collapsible: true
     },
@@ -43,7 +43,7 @@
       id: 'agent',
       code: 'C',
       name: 'Track C · Agent 机制',
-      subtitle: 'Harness、上下文工程、协议与安全',
+      subtitle: 'Harness、上下文、协议沙箱、Agentic RL 与安全',
       accent: 'agent',
       collapsible: true
     },
@@ -51,7 +51,7 @@
       id: 'labs',
       code: 'LAB',
       name: '交互式工程实验室',
-      subtitle: '6 大量化计算器 + ReAct 步进器',
+      subtitle: '9 大量化计算器 + ReAct 步进器',
       accent: 'teal',
       collapsible: false
     },
@@ -59,7 +59,7 @@
       id: 'references',
       code: 'REF',
       name: '致谢与参考文献',
-      subtitle: '李博杰原著致谢与论文索引',
+      subtitle: '李博杰原著致谢与 2024–2026 一手文献索引',
       accent: 'slate',
       collapsible: false
     }
@@ -73,338 +73,483 @@
       title: '从硅片到自主智能体：大模型的统一工程栈',
       subtitle: 'The Unified LLM Stack: Silicon to Autonomous Agents',
       difficulty: 1,
-      readMinutes: 12,
-      roles: ['AI Infra / 系统工程师', '训练 / 算法工程师', '应用 / Agent 开发者'],
-      summary: '从数据搬移（AI Infra）→ 架构与优化动力学（模型训练）→ 上下文经济学与可控闭环（Agent 机制）建立统一心智模型，提供角色阅读路线与 2024–2026 核心硬件/KV/成本关键数字速查。',
+      readMinutes: 18,
+      roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师', '后训练 / RL 工程师', 'Agent 系统工程师'],
+      summary: '从数据搬移（AI Infra）→ 架构与优化动力学（模型训练）→ 上下文经济学与可控闭环（Agent 机制）建立统一工程栈心智模型；涵盖 1 轮真实 Agent 全栈解剖、4 条工程师角色路线、2026 关键数字 4 表速查与全站核心工程符号表。',
       topics: [
-        '硅片到智能体统一工程栈',
-        '数据搬移五问与物理下界',
-        'Agent = Model + Harness 与五大模式',
-        '三类工程师阅读路线',
-        'Dense vs 2:4 稀疏算力与 GB/GiB 关键数字'
+        '硅片到自主智能体 18 章统一工程栈',
+        '全栈解剖：一次真实 Agent 轮次的毫秒与字节账本',
+        '数据搬移五问、物理下界与 Agent = Model + Harness 五大模式',
+        '四条工程师深度学习路线（覆盖全站 18 章与 10 大实验室）',
+        '2026 关键数字四表（含 Vera Rubin NVL72、KV 账本、延迟预算与 pass^k / CaMeL）与符号速查'
       ],
       embeddedLabs: [],
       keywords: [
         '导读', '统一工程栈', '数据搬移', '屋顶线', 'Roofline', 'MFU', 'MBU', '关键数字',
         '李博杰', 'Bojie Li', '深入理解 AI Infra', '深入理解 AI Agent',
         'Agent = Model + Harness', 'Agent = LLM + 上下文 + 工具', '学习路线', '阅读路线',
-        'H100', 'H200', 'B200', 'GB200', 'GB300', 'NVL72', 'GB vs GiB',
-        'KV Cache', '前缀缓存', '5.83x', '92.1%'
+        'H100', 'H200', 'B200', 'GB200', 'GB300', 'NVL72', 'Vera Rubin', 'HBM4', 'NVLink 6',
+        'GB vs GiB', 'KV Cache', '前缀缓存', '5.83x', '92.1%', '单轮解剖', 'Request Anatomy',
+        '符号表', 'XGrammar-2', 'Firecracker', 'pass^k', 'CaMeL'
       ]
     },
     {
       id: 'a1',
       track: 'infra',
       code: 'A1',
-      title: '硬件约束与屋顶线模型',
-      subtitle: 'Hardware & Roofline First Principles',
+      title: 'AI 硬件微架构、屋顶线模型与硅片约束',
+      subtitle: 'Silicon Microarchitecture, Roofline & Vera Rubin NVL72',
       difficulty: 2,
-      readMinutes: 18,
-      roles: ['AI Infra / 系统工程师', '训练 / 算法工程师'],
-      summary: '以数据搬移五问和屋顶线模型（Roofline）拆解 Hopper/Blackwell/Blackwell Ultra（H100→GB300 NVL72）的稠密算力、HBM3e 带宽墙、NVLink 4/5 超节点与 InfiniBand NDR/XDR、RoCEv2 互联约束。',
+      readMinutes: 26,
+      roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师'],
+      summary: '以数据搬移五问、扫盘率（Sweep Rate）与屋顶线模型系统拆解四代 GPU（H100→H200→B200/GB200→GB300→Vera Rubin NVL72 2026 年 10 月修订规格）的稠密 vs 2:4 稀疏算力、HBM4 19.2 TB/s 带宽墙、4× BF16 exp2 SFU 升级与两步差异归因法。',
       topics: [
-        'Dense vs 2:4 稀疏算力陷阱',
-        'HBM3/HBM3e 带宽墙与屋顶线拐点',
-        '数据搬移五问与 MFU/MBU 双因归因',
-        'NVLink 4/5 与 72 卡超节点域',
-        'InfiniBand NDR/XDR (SHARPv4) 与 RoCEv2'
+        'Dense vs 2:4 稀疏算力陷阱（2× / 1.33× / 1.43×）',
+        'HBM3/HBM3e/HBM4 带宽墙、扫盘率与屋顶线拐点 I*',
+        'Vera Rubin NVL72（288 GB / 19.2 TB/s / 3.0 TB/s NVLink 6 / 4× exp2）',
+        '数据搬移五问与 MFU/MBU 两步差异归因法',
+        'NV-HBI、NVLink 4/5/6 与 72 卡超节点物理约束'
       ],
       embeddedLabs: [{ id: 'calc-1', mode: 'roofline', label: 'Roofline 与算术强度估算器' }],
       keywords: [
         'AI Infra', 'Roofline', '屋顶线', '算术强度', 'Arithmetic Intensity', 'Ridge Point', '拐点',
         'Tensor Core', 'Dense', '2:4 Sparse', '稀疏算力陷阱', 'H100', 'H200', 'B200', 'HGX B200',
-        'GB200 NVL72', 'GB300 NVL72', 'Hopper', 'Blackwell', 'HBM3', 'HBM3e', '内存墙', '数据搬移',
-        'NVLink 4', 'NVLink 5', 'NVSwitch', 'InfiniBand NDR', 'XDR', 'Quantum-X800', 'SHARPv4',
-        'RoCEv2', 'GPUDirect RDMA', 'Unified Bus', 'MFU', 'MBU'
+        'GB200 NVL72', 'GB300 NVL72', 'Vera Rubin', 'NVL72', 'Hopper', 'Blackwell', 'HBM3', 'HBM3e',
+        'HBM4', '19.2 TB/s', '内存墙', '数据搬移', 'Sweep Rate', 'exp2', 'NV-HBI',
+        'NVLink 4', 'NVLink 5', 'NVLink 6', 'NVSwitch', 'MFU', 'MBU'
       ]
     },
     {
       id: 'a2',
       track: 'infra',
       code: 'A2',
-      title: 'GPU 算子编程、编译栈与 FlashAttention 演进',
-      subtitle: 'GPU Kernels, Compiler Stack & FlashAttention 1–4',
+      title: 'GPU 算子编程、编译栈与前沿注意力/GEMM 内核',
+      subtitle: 'GPU Kernels, Compiler Stack & Frontier Attention/GEMM',
       difficulty: 3,
-      readMinutes: 22,
+      readMinutes: 30,
       roles: ['AI Infra / 系统工程师', 'Kernel / 编译器工程师'],
-      summary: '沿着 HBM→L2→SMEM/TMEM→寄存器层次，剖析 Online Softmax、FlashAttention-1/2/3/4（含 Blackwell SM100 FMA exp2 仿真、TMEM 与 2-CTA MMA）、FlashMLA、DeepGEMM 以及 Triton/CuTe-DSL/TileLang/Piecewise CUDA Graphs 编译运行时栈。',
+      summary: '深入 SIMT 合并访存、32-Bank SMEM XOR Swizzle、Hopper TMA+WGMMA 与 Blackwell tcgen05.mma/TMEM/2-CTA，系统解析 FlashAttention-1/2/3/4（FMA exp2 仿真、反向 D_i、Split-KV FlashDecoding）、FlashMLA、DeepGEMM 以及 Triton/PyTorch Helion/TileLang/CuTe-DSL/FlexAttention+FA4/CUDA PDL。',
       topics: [
-        'GPU 存储层次与 SRAM 分块 (Tiling)',
-        'Online Softmax 与 FlashAttention-1/2/3/4',
-        'Blackwell SM100 TMEM、FMA exp2 与 CuTe-DSL',
-        'FlashMLA 与 DeepGEMM 细粒度 FP8',
-        'Triton / CUTLASS / TileLang / torch.compile / Piecewise CUDA Graphs'
+        'GPU 存储层次、32-Bank SMEM XOR Swizzle 与 TMA + WGMMA',
+        'Online Softmax、反向 D_i 与 FlashAttention-1/2/3/4 (FMA exp2 / TMEM / 2-CTA)',
+        'Split-KV FlashDecoding、FlashMLA 与 DeepGEMM 细粒度 FP8',
+        'Triton / PyTorch Helion / TileLang / CuTe-DSL / FlexAttention + FA-4',
+        'Piecewise CUDA Graphs 与 CUDA PDL 程序化依赖发射'
       ],
       embeddedLabs: [],
       keywords: [
-        'GPU 算子', 'Kernel', 'SRAM', 'SMEM', 'TMEM', 'Tiling', '分块', 'Online Softmax', '在线 Softmax',
-        'FlashAttention', 'FlashAttention-2', 'FlashAttention-3', 'FlashAttention-4', 'TMA', 'WGMMA',
-        'Warp Specialization', 'SM90', 'SM100', '2-CTA MMA', 'tcgen05', 'FMA exp2', 'FlashMLA',
-        'DeepGEMM', 'Triton', 'CUTLASS', 'CuTe', 'CuTe-DSL', 'TileLang', 'torch.compile',
-        'TorchInductor', 'CUDA Graph', 'Piecewise CUDA Graph', '算子融合'
+        'GPU 算子', 'Kernel', 'SRAM', 'SMEM', 'SMEM Bank', 'XOR Swizzle', 'TMEM', 'Tiling', '分块',
+        'Online Softmax', '在线 Softmax', 'FlashAttention', 'FlashAttention-2', 'FlashAttention-3',
+        'FlashAttention-4', 'Split-KV', 'FlashDecoding', 'TMA', 'WGMMA', 'Warp Specialization',
+        'SM90', 'SM100', '2-CTA MMA', 'tcgen05', 'FMA exp2', 'FlashMLA', 'DeepGEMM',
+        'Triton', 'Helion', 'PyTorch Helion', 'FlexAttention', 'CUTLASS', 'CuTe', 'CuTe-DSL',
+        'TileLang', 'torch.compile', 'TorchInductor', 'CUDA Graph', 'Piecewise CUDA Graph',
+        'CUDA PDL', 'Programmatic Dependent Launch', '算子融合'
       ]
     },
     {
       id: 'a3',
       track: 'infra',
       code: 'A3',
-      title: '推理引擎核心机制与显存管理',
-      subtitle: 'Inference Serving Fundamentals & KV Cache Management',
+      title: '推理引擎内核、分层 KV 缓存与调度架构',
+      subtitle: 'Inference Engine Internals, Hierarchical KV & Scheduling',
       difficulty: 2,
-      readMinutes: 20,
-      roles: ['AI Infra / 系统工程师', '应用 / Agent 开发者'],
-      summary: '定量证明 Prefill（算力受限，TTFT）与 Decode（带宽受限，TPOT/ITL）的本质差异，精算 MHA/GQA/MLA/Hybrid-GDN 的 KV Cache 显存，并深入 PagedAttention、连续批处理、Chunked Prefill、RadixAttention 与 vLLM V1/SGLang/TRT-LLM 对比。',
+      readMinutes: 28,
+      roles: ['AI Infra / 系统工程师', 'Agent 系统工程师'],
+      summary: '定量证明 Prefill（TTFT）与 Decode（TPOT/ITL）的屋顶线分裂及饱和批 B*，建立 MHA/GQA/MLA/Gemma SWA/Kimi KDA 精确 KV 账本，深度剖析 PagedAttention、vLLM V1（EngineCore/RECOMPUTE）、SGLang（零开销 CPU 重叠/RadixAttention/HiCache）、TRT-LLM 与 LMCache/Mooncake/Dynamo KVBM+NIXL 分层 KV 卸载。',
       topics: [
-        'Prefill vs Decode 算术强度与 TTFT/TPOT/ITL',
-        'MHA / GQA / MLA / Hybrid-GDN 精确 KV 账本',
-        'PagedAttention 虚拟分页与写时复制',
-        'Continuous Batching 与 Chunked Prefill (Sarathi-Serve)',
-        'RadixAttention 前缀缓存与 vLLM V1 / SGLang / TRT-LLM'
+        'Prefill vs Decode 算术强度、饱和批 B* 与 TTFT/TPOT/ITL',
+        'MHA / GQA / MLA / Gemma SWA / Kimi KDA 精确 KV 账本',
+        'PagedAttention、Continuous Batching 与 Unified Chunked Prefill',
+        'vLLM V1 EngineCore、SGLang 零开销调度与 TensorRT-LLM 深度剖析',
+        '分层 KV 卸载：LMCache、Mooncake Store、SGLang HiCache 与 Dynamo KVBM + NIXL'
       ],
       embeddedLabs: [{ id: 'calc-1', mode: 'kv', label: 'KV Cache 与最大批大小估算器' }],
       keywords: [
         '推理引擎', 'Prefill', 'Decode', 'TTFT', 'TPOT', 'ITL', 'SLO', 'KV Cache', '显存管理',
-        'PagedAttention', 'vLLM', 'vLLM V1', 'Continuous Batching', '连续批处理', 'Chunked Prefill',
-        'Sarathi-Serve', '分块预填充', 'Prefix Caching', '前缀缓存', 'RadixAttention', 'SGLang',
-        'TensorRT-LLM', 'MLA', 'GQA', 'MHA', 'Hybrid GDN'
+        'PagedAttention', 'vLLM', 'vLLM V1', 'EngineCore', 'RECOMPUTE', 'Continuous Batching',
+        '连续批处理', 'Chunked Prefill', 'Sarathi-Serve', '分块预填充', 'Prefix Caching', '前缀缓存',
+        'RadixAttention', 'SGLang', 'HiCache', 'LMCache', 'Mooncake Store', 'Dynamo KVBM', 'NIXL',
+        '分层 KV', 'TensorRT-LLM', 'MLA', 'GQA', 'MHA', 'Hybrid GDN'
       ]
     },
     {
       id: 'a4',
       track: 'infra',
       code: 'A4',
-      title: '前沿推理架构：PD 分离、投机解码、FP4 与 Wide-EP',
-      subtitle: 'Frontier Serving: PD Disaggregation, Speculation, FP4 & Wide-EP',
+      title: '集群规模推理：PD 分离、Wide-EP、投机解码与量化',
+      subtitle: 'Cluster Serving: PD, Wide-EP, Speculative Decoding & Quantization',
       difficulty: 3,
-      readMinutes: 24,
+      readMinutes: 35,
       roles: ['AI Infra / 系统工程师'],
-      summary: '深入 2025–2026 生产级推理前沿：PD 分离（DistServe / Mooncake FAST 2025 / NVIDIA Dynamo+NIXL）、无损投机解码（EAGLE-2/3 与 MTP/DSpark 及高并发盈亏拐点）、FP8 与 Blackwell OCP MXFP4 vs NVFP4 量化，以及 Wide-EP MoE 服务（DP-Attention、DeepEP、EPLB、DBO）。',
+      summary: '深入大规模集群推理四大武器：PD 分离与按层流水 KV 迁移（DistServe/Mooncake/Dynamo+NIXL）；Wide-EP MoE 服务（批内专家并集、DP-Attention、DeepEP/UCCL-EP、EPLB、DBO/TBO）；无损投机解码三物理区（稠密拐点 B_be=162、MagicDec 长上下文、MoE 非单调曲线）；全谱量化（FP8/Marlin W4A16/NVFP4 vs MXFP4/KV 量化与 Attention Sink）。',
       topics: [
-        'PD 分离：DistServe、Mooncake 与 NVIDIA Dynamo + NIXL',
-        '无损投机解码：拒绝采样、EAGLE-3 与 MTP/DSpark',
-        '量化演进：SmoothQuant/AWQ/FP8 与 MXFP4 vs NVFP4',
-        'Wide-EP MoE 服务：DP-Attention、DeepEP、EPLB 与 DBO'
+        'PD 分离与按层流水 KV 迁移：DistServe、Mooncake 与 Dynamo + NIXL',
+        'Wide-EP MoE 服务：专家并集、DP-Attention、DeepEP、EPLB 与 DBO/TBO',
+        '无损投机解码：EAGLE-2/3、MTP 与稠密/MagicDec/MoE 三大屋顶线物理区',
+        '全谱推理量化：FP8、AWQ/GPTQ+Marlin W4A16、NVFP4 vs MXFP4 与 KV 量化'
       ],
-      embeddedLabs: [{ id: 'calc-3', mode: '', label: 'PD 分离与 Prefill/Decode 时序仿真器' }],
+      embeddedLabs: [
+        { id: 'calc-3', mode: '', label: 'PD 分离与 Prefill/Decode 时序仿真器' },
+        { id: 'calc-7', mode: '', label: '投机解码屋顶线与高并发盈亏拐点仿真器' }
+      ],
       keywords: [
         'PD 分离', 'Prefill-Decode Disaggregation', 'DistServe', 'Mooncake', 'NVIDIA Dynamo', 'NIXL',
         'LMCache', 'Speculative Decoding', '投机解码', '推测解码', '拒绝采样', 'EAGLE-2', 'EAGLE-3',
-        'MTP', 'DSpark', '量化', 'Quantization', 'SmoothQuant', 'GPTQ', 'AWQ', 'FP8',
+        'Tree Attention', 'MagicDec', 'B_break_even', 'MTP', 'DSpark', '量化', 'Quantization',
+        'SmoothQuant', 'GPTQ', 'AWQ', 'Marlin', 'W4A16', 'FP8', 'KV 量化', 'Attention Sink',
         'OCP MXFP4', 'NVFP4', 'E2M1', 'E4M3', 'E8M0', 'Wide-EP', 'MoE 推理', 'DP-Attention',
-        'DeepEP', 'EPLB', 'Dual-Batch Overlap', 'DBO'
+        'DeepEP', 'EPLB', 'Dual-Batch Overlap', 'DBO', 'TBO'
+      ]
+    },
+    {
+      id: 'a5',
+      track: 'infra',
+      code: 'A5',
+      title: '互联拓扑、集合通信与高速传输协议栈',
+      subtitle: 'Interconnects, Collective Communication & High-Speed Transports',
+      difficulty: 3,
+      readMinutes: 30,
+      roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师'],
+      summary: '从机内 Scale-Up（NVLink 4/5/6、NVSwitch 8→72 卡域与 Rubin Counted Writes）到跨机 Scale-Out（IB NDR/XDR SHARPv4、Spectrum-X800、RoCEv2 DCQCN/PFC/ECMP 与 UEC 1.0/1.1 Packet Spraying），剖析 NCCL 算法（Ring/Tree/NVLS/PAT、AlgBW vs BusBW 与交叉点 M*）及 DeepEP IBGDA vs UCCL-EP 通信传输栈。',
+      topics: [
+        'Scale-Up 互联：NVLink 4/5/6、NVSwitch 域与 Rubin Counted Writes',
+        'Scale-Out 网络：IB NDR/XDR (SHARPv4)、RoCEv2 (DCQCN/PFC/ECMP) 与 UEC 1.0/1.1',
+        'NCCL 内核解剖：Ring/Tree/NVLS/PAT、LL/LL128/Simple、SM 占用税与交叉点 M*',
+        'MoE All-to-All 高速传输：NVSHMEM/IBGDA DeepEP vs UCCL-Tran/UCCL-EP'
+      ],
+      embeddedLabs: [{ id: 'calc-8', mode: '', label: '集合通信 α-β 延迟、BusBW 与计算重叠估算器' }],
+      keywords: [
+        '互联', '集合通信', 'NVLink 6', 'NVSwitch', 'NVLS', 'InfiniBand NDR', 'XDR', 'SHARPv4',
+        'Spectrum-X800', 'RoCEv2', 'DCQCN', 'ECN', 'PFC 死锁', 'ECMP', 'UEC 1.0', 'UEC 1.1',
+        'Packet Spraying', 'NCCL', 'Ring', 'Tree', 'PAT', 'AlgBW', 'BusBW', 'NVSHMEM', 'IBGDA',
+        'DeepEP', 'UCCL', 'UCCL-EP', 'AllReduce', 'All-to-All'
+      ]
+    },
+    {
+      id: 'a6',
+      track: 'infra',
+      code: 'A6',
+      title: '万卡集群可靠性、性能画像（Profiling）与生产运维',
+      subtitle: '10K-GPU Cluster Reliability, Profiling & Production Ops',
+      difficulty: 3,
+      readMinutes: 28,
+      roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师'],
+      summary: '立足 Meta Llama-3 16K H100 真实故障分类（419 次中断/54 天、MTBF ~2,111 GPU-days），系统梳理 XID 错误排障矩阵、静默数据损坏（SDC）确定性 GEMM 金丝雀检测、掉队者（Straggler）秩序统计、四层性能画像工具链（nsys/ncu/Kineto/NCCL Flight Recorder），以及 Goodput/ETTR 与 Young-Daly 最优检查点周期。',
+      topics: [
+        'Meta 16K H100 故障谱系、MTBF 与 XID 排障矩阵（31/48/63/64/79/94/95/119）',
+        '静默数据损坏（SDC）根因与确定性 GEMM 金丝雀巡检',
+        '四层性能画像：Nsight Systems (nsys)、Nsight Compute (ncu)、Kineto 与 NCCL Flight Recorder',
+        'Goodput、ETTR、MFU/MBU 与 Young-Daly 最优 Checkpoint 周期推导'
+      ],
+      embeddedLabs: [],
+      keywords: [
+        '万卡集群', '可靠性', 'Meta 16K H100', 'MTBF', 'XID', 'SDC', '静默数据损坏', 'Straggler',
+        '掉队者', 'Nsight Systems', 'nsys', 'Nsight Compute', 'ncu', 'Warp Stall',
+        'PyTorch Profiler', 'Kineto', 'NCCL Flight Recorder', 'Goodput', 'ETTR', 'Young-Daly'
       ]
     },
     {
       id: 'b1',
       track: 'training',
       code: 'B1',
-      title: '现代大模型架构演进：MLA、原生稀疏与混合线性注意力',
-      subtitle: 'Modern LLM Architecture Frontiers: MLA, Sparse & Hybrid Attention',
+      title: '现代大模型架构深度解析：MLA、稀疏/混合线性、MoE 与 MTP',
+      subtitle: 'Modern LLM Architecture Deep Mechanics: MLA, Sparse/Hybrid, MoE & MTP',
       difficulty: 3,
-      readMinutes: 22,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师'],
-      summary: '从硬件显存与带宽约束出发，解析 Pre-Norm/Zero-Centered RMSNorm、SwiGLU、QK-Norm、RoPE/YaRN、DeepSeek MLA（解耦 RoPE 与权重吸收）、原生稀疏注意力（NSA/MoBA/DSA）、混合线性注意力（Mamba-2/Nemotron-H、Gated DeltaNet 与 Qwen3-Next 3:1）及无辅助损失 MoE 路由。',
+      readMinutes: 34,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
+      summary: '从硬件显存与带宽约束推导 2024–2026 核心架构演化：Pre/Zero-Centered RMSNorm、QK-Norm、ResFormer、Logit Soft-Capping、RoPE/YaRN/Llama 4 iRoPE/Gemma 3–4 SWA，深度精算 MLA Prefill 解压 vs Decode 吸收（4× FLOP 陷阱 vs 56.9× 访存压缩）、NSA/MoBA/DSA 稀疏注意力、Mamba-2/GDN/Kimi Linear 3:1 KDA、MegaBlocks Dropless MoE 与因果 MTP。',
       topics: [
-        'Zero-Centered RMSNorm、SwiGLU 与 QK-Norm',
-        'RoPE 与 YaRN NTK-by-parts 长上下文外推',
-        'MLA 潜变量压缩、解耦 RoPE 与解码权重吸收',
-        '可训练原生稀疏注意力：NSA、MoBA 与 DeepSeek-V3.2 DSA',
-        'Mamba-2 / Gated DeltaNet 3:1 混合架构与无辅助损失 MoE'
+        '归一化与残差前沿：Zero-Centered RMSNorm、QK-Norm、ResFormer 与 Logit Soft-Capping',
+        '位置编码与局部窗口：RoPE/YaRN、Llama 4 iRoPE 与 Gemma 3–4 5:1 SWA',
+        'MLA 精确矩阵维度、Prefill 解压 vs Decode 权重吸收（4× FLOP 陷阱）',
+        '可训练稀疏（NSA/MoBA/DeepSeek-V3.2 DSA）与混合线性（Mamba-2/GDN/Kimi Linear KDA）',
+        'MegaBlocks Dropless Grouped GEMM、无辅助损失 MoE 与因果顺序 MTP'
       ],
       embeddedLabs: [{ id: 'calc-4', mode: '', label: 'Attention / RoPE-YaRN / MoE 路由实验室' }],
       keywords: [
         '模型架构', 'Transformer', 'Pre-Norm', 'RMSNorm', 'Zero-Centered RMSNorm', 'SwiGLU', 'QK-Norm',
-        'RoPE', 'YaRN', 'ABF', 'NTK-by-parts', 'MHA', 'MQA', 'GQA', 'MLA', 'Multi-Head Latent Attention',
-        '解耦 RoPE', '权重吸收', 'Weight Absorption', '稀疏注意力', 'NSA', 'Native Sparse Attention',
-        'MoBA', 'DSA', 'DeepSeek Sparse Attention', 'Lightning Indexer', '线性注意力', '混合注意力',
-        'Mamba-2', 'Nemotron-H', 'Gated DeltaNet', 'GDN', 'Qwen3-Next', 'KDA', 'MoE', 'DeepSeekMoE',
-        '共享专家', 'Aux-Loss-Free', '无辅助损失负载均衡', '动态偏置'
+        'ResFormer', 'Value Residual', 'Logit Soft-Capping', 'RoPE', 'YaRN', 'ABF', 'NTK-by-parts',
+        'Llama 4 iRoPE', 'Gemma 3', 'Gemma 4', 'SWA', 'p-RoPE', 'MHA', 'MQA', 'GQA', 'MLA',
+        'Multi-Head Latent Attention', '解耦 RoPE', '权重吸收', 'Weight Absorption', '稀疏注意力',
+        'NSA', 'MoBA', 'DSA', 'Lightning Indexer', '线性注意力', '混合注意力', 'Mamba-2',
+        'Nemotron-H', 'Gated DeltaNet', 'GDN', 'Qwen3-Next', 'Kimi Linear', 'KDA', 'MiniMax-01',
+        'MoE', 'MegaBlocks', 'Grouped GEMM', 'DeepSeekMoE', 'Aux-Loss-Free', 'MTP'
       ]
     },
     {
       id: 'b2',
       track: 'training',
       code: 'B2',
-      title: '预训练数据工程、缩放定律与 5D 分布式并行',
-      subtitle: 'Pre-training Data, Scaling Laws & 5D Distributed Parallelism',
+      title: '5D 分布式并行、激活重算与集群显存精确建模',
+      subtitle: '5D Distributed Parallelism, Activation Checkpointing & Exact Memory',
       difficulty: 3,
-      readMinutes: 24,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师'],
-      summary: '系统梳理 Chinchilla 与推理最优过训练、去重/FineWeb-Edu/DCLM/合成改写与 WSD 退火，并通过精确显存与通信公式拆解 5D 并行：ZeRO-1/2/3 与 PyTorch FSDP2（DTensor）、TP+SP、PP（1F1B/Interleaved/ZB1P/DualPipe/DualPipeV）、CP（Ring/Ulysses/USP）与 EP。',
+      readMinutes: 32,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
+      summary: '建立万卡训练的精确显存与通信模型：静态状态 16Ψ/12Ψ 与 Korthikanti 激活显存公式（覆盖无重算 237.57 GB → 选择性注意力重算 22.82 GB/+4.76% FLOPs → 全重算 1.34 GB），系统解析 ZeRO-1/2/3/HSDP/FSDP2 DTensor、TP+SP、流水线调度演化（1F1B → Interleaved → ZB1P/ZB2P/ZBV → DualPipe/DualPipeV）、CP（Ring/Ulysses/USP）与节点限制 EP。',
       topics: [
-        'Chinchilla 缩放定律 vs 推理最优过训练',
-        '数据管线：去重、质量过滤、合成改写与 WSD 退火',
-        'ZeRO-1/2/3 与 PyTorch FSDP2 (DTensor) 显存账本',
-        'PP 气泡演化：1F1B → ZB1P → DualPipe / DualPipeV',
-        'TP+SP、CP (Ring/Ulysses/USP) 与节点限制 EP'
+        '静态显存（16Ψ vs 12Ψ）与 Korthikanti 选择性激活重算精确推导',
+        'DP / ZeRO-1/2/3 / HSDP 与 PyTorch FSDP2 (DTensor)',
+        'TP + SP 精确通信等价性与机内 NVLink 约束',
+        'PP 气泡演化：1F1B → ZB1P → ZB2P / ZBV (Optimizer Post-Validation) → DualPipe / DualPipeV',
+        'CP (Ring / Ulysses / USP) 与节点限制 EP 并行拓扑'
       ],
       embeddedLabs: [{ id: 'calc-2', mode: '', label: '5D 分布式并行拓扑、显存与通信计算器' }],
       keywords: [
-        '预训练', 'Pre-training', 'Scaling Law', '缩放定律', 'Chinchilla', '推理最优过训练',
-        '数据工程', '去重', 'MinHash', 'FineWeb-Edu', 'DCLM', '合成数据', 'WSD', 'Mid-training',
-        '退火', '5D 并行', '3D 并行', 'DP', 'ZeRO', 'ZeRO-1', 'ZeRO-2', 'ZeRO-3', 'FSDP2', 'DTensor',
-        'TP', 'SP', 'Tensor Parallelism', 'Sequence Parallelism', 'PP', 'Pipeline Parallelism',
-        '1F1B', 'Interleaved', 'ZB1P', 'ZeroBubble', 'DualPipe', 'DualPipeV', '流水线气泡',
-        'CP', 'Context Parallelism', 'Ring Attention', 'Ulysses', 'USP', 'EP', 'Expert Parallelism',
-        '节点限制路由'
+        '5D 并行', '3D 并行', 'Korthikanti', 'Selective Recompute', '激活重算', 'DP', 'ZeRO',
+        'ZeRO-1', 'ZeRO-2', 'ZeRO-3', 'HSDP', 'FSDP2', 'DTensor', 'TP', 'SP', 'TP+SP',
+        'Tensor Parallelism', 'Sequence Parallelism', 'PP', 'Pipeline Parallelism', '1F1B',
+        'Interleaved', 'ZB1P', 'ZB2P', 'ZBV', 'Optimizer Post-Validation', 'ZeroBubble',
+        'DualPipe', 'DualPipeV', '流水线气泡', 'CP', 'Context Parallelism', 'Ring Attention',
+        'Ulysses', 'USP', 'EP', 'Expert Parallelism', '节点限制路由'
       ]
     },
     {
       id: 'b3',
       track: 'training',
       code: 'B3',
-      title: '低精度预训练、Muon/MuonClip 优化器与训练稳定性',
-      subtitle: 'Low-Precision Training, Muon/MuonClip & Cluster Stability',
+      title: '低精度数值、下一代优化器与大规模训练稳定性',
+      subtitle: 'Low-Precision Numerics, Next-Gen Optimizers & Training Stability',
       difficulty: 3,
-      readMinutes: 20,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师'],
-      summary: '深入 DeepSeek-V3 FP8 E4M3 细粒度分块训练（1×128 / 128×128 与 WGMMA FP32 提升）和 Blackwell MXFP8/NVFP4 前沿，对比 AdamW 与正交动量优化器 Muon / Kimi K2 MuonClip（QK-Clip τ=100），并给出 Loss Spike 诊断与异步容错体系。',
+      readMinutes: 30,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
+      summary: '深入 BF16/FP8（DeepSeek-V3 1×128/128×128 + WGMMA 128 步 FP32 提升）与 Blackwell MXFP8/NVFP4 预训练（2D 块缩放、RHT 与随机舍入无偏证明），对比 AdamW、SOAP/Shampoo 与 Muon/Kimi K2 MuonClip（QK-Clip τ=100），并给出 Loss Spike 四类根因取证与 ByteCheckpoint/Gemini RDMA/ByteRobust/TorchFT 容错架构。',
       topics: [
-        'DeepSeek-V3 FP8 E4M3 细粒度分块与 FP32 累加修复',
-        'Blackwell MXFP8 与 NVFP4 预训练前沿',
-        'AdamW vs Muon (Newton-Schulz 正交化)',
-        'Kimi K2 MuonClip (QK-Clip τ=100) 破解万亿规模 Logit 爆炸',
-        'Loss Spike 排查、异步 Checkpoint 与 Straggler 弹性恢复'
+        'FP8 细粒度分块、WGMMA 累加修复与 Blackwell MXFP8 / NVFP4 随机舍入 + RHT 预训练',
+        '优化器前沿：AdamW vs Adafactor / SOAP vs Muon (5 步 Newton-Schulz) 与 Kimi K2 MuonClip',
+        'Loss Spike 四类根因取证（Logit 爆炸、z-loss、β₂ 滞后、BF16 舍入）',
+        '大规模训练容错体系：ByteCheckpoint、Gemini 内存 RDMA 恢复、ByteRobust 与 TorchFT'
       ],
       embeddedLabs: [],
       keywords: [
         '低精度训练', 'FP8 训练', 'E4M3', '1x128', '128x128', 'WGMMA', 'FP32 累加', 'MXFP8',
-        'NVFP4 训练', '优化器', 'AdamW', 'Muon', 'Newton-Schulz', '牛顿-舒尔茨', 'Moonlight',
-        'MuonClip', 'Kimi K2', 'QK-Clip', 'Attention Logit 爆炸', '训练稳定性', 'Loss Spike',
-        'z-loss', 'QK-Norm', '异步 Checkpoint', 'Straggler', '掉队者', '弹性容错', 'MegaScale', 'TorchFT'
+        'NVFP4 预训练', 'Stochastic Rounding', '随机舍入', 'RHT', '优化器', 'AdamW', 'Adafactor',
+        'Shampoo', 'SOAP', 'Muon', 'Newton-Schulz', '牛顿-舒尔茨', 'Moonlight', 'MuonClip',
+        'Kimi K2', 'QK-Clip', 'Attention Logit 爆炸', '训练稳定性', 'Loss Spike', 'z-loss',
+        'QK-Norm', 'ByteCheckpoint', 'Gemini RDMA', 'ByteRobust', 'TorchFT'
       ]
     },
     {
       id: 'b4',
       track: 'training',
       code: 'B4',
-      title: '后训练对齐、推理强化学习（RLVR）与异步 RL 基础设施',
-      subtitle: 'Post-Training, Reasoning RL (RLVR) & Async RL Infrastructure',
+      title: '后训练对齐、推理强化学习（RLVR）与奖励验证体系',
+      subtitle: 'Post-Training Alignment, Reasoning RL (RLVR) & Verifiers',
       difficulty: 3,
-      readMinutes: 25,
-      roles: ['训练 / 算法工程师', 'AI Infra / 系统工程师', '应用 / Agent 开发者'],
-      summary: '贯通预训练→Mid-training→SFT→RL 四阶段，精讲 PPO/DPO/SimPO 与 2025–2026 推理 RLVR 演进（GRPO→DAPO→Dr.GRPO→GSPO 序列级重要性采样破解 MoE RL 崩溃）、DeepSeek-R1 蒸馏，以及 veRL/OpenRLHF vs slime+APRIL / AReaL 异步分离 RL 基础设施。',
+      readMinutes: 32,
+      roles: ['后训练 / RL 工程师', '架构 / 预训练工程师'],
+      summary: '打通 Mid-training → SFT 工程卫生（Sequence Packing 与梯度累积 Token 加权陷阱）→ DPO/SimPO/ORPO → PPO/GAE 与 Schulman KL (k1/k2/k3) 推导，构建统一 RLVR 策略梯度谱系（RLOO/REINFORCE++/GRPO/Dr.GRPO/DAPO/GSPO/CISPO 与 ARLArena），剖析 DeepSeek-R1 四阶段管线、在轨蒸馏与 ORM/PRM/沙箱/Lean 4/GenRM 验证体系。',
       topics: [
-        '训练四阶段全景与 PPO / DPO / SimPO 对照',
-        'RLVR 演进：GRPO → DAPO → Dr.GRPO → GSPO 数学推导',
-        'DeepSeek-R1 四阶段管线与小模型蒸馏',
-        '同步混部 (veRL/OpenRLHF) vs 异步分离 (AReaL / slime+APRIL)',
-        '训推精度失配 (TIS) 与 Agentic RL (ARLT)'
+        'SFT 工程卫生（块对角 Packing、Assistant Mask 与梯度累积陷阱）与 DPO/SimPO/ORPO',
+        'PPO + GAE 与 Schulman KL 近似（k1 / k2 / k3）精确方差与偏差推导',
+        '统一 RLVR 策略梯度谱系：RLOO、REINFORCE++、GRPO、Dr.GRPO、DAPO、GSPO 与 CISPO',
+        'DeepSeek-R1 四阶段管线、在轨蒸馏与 Reward Hacking / Verifiers（ORM/PRM/Lean 4/GenRM）'
       ],
-      embeddedLabs: [{ id: 'calc-5', mode: '', label: '推理 RL（GRPO/DAPO/Dr.GRPO/GSPO）动力学实验室' }],
+      embeddedLabs: [{ id: 'calc-5', mode: '', label: '推理 RL（RLOO/GRPO/DAPO/GSPO/CISPO）动力学实验室' }],
       keywords: [
-        '后训练', 'Post-Training', '对齐', 'Alignment', 'SFT', 'RLHF', 'PPO', 'DPO', 'SimPO',
-        '推理强化学习', 'Reasoning RL', 'RLVR', '可验证奖励', 'GRPO', 'DAPO', 'Clip-Higher',
-        'Dynamic Sampling', 'Dr.GRPO', '长度偏差', 'GSPO', '序列级重要性采样', 'MoE RL',
-        'DeepSeek-R1', '蒸馏', 'Distillation', 'Test-Time Compute', 'PRM', 'ORM', 'RL Infra',
-        'veRL', 'HybridFlow', 'OpenRLHF', 'slime', 'APRIL', 'AReaL', '异步 RL', 'TIS',
-        'Agentic RL', 'ARLT'
+        '后训练', 'Post-Training', '对齐', 'Alignment', 'SFT', 'Sequence Packing', 'RLHF', 'PPO',
+        'DPO', 'SimPO', 'ORPO', 'Schulman KL', 'k1', 'k2', 'k3', '推理强化学习', 'Reasoning RL',
+        'RLVR', '可验证奖励', 'RLOO', 'REINFORCE++', 'GRPO', 'DAPO', 'Clip-Higher',
+        'Dynamic Sampling', 'Dr.GRPO', '长度偏差', 'GSPO', '序列级重要性采样', 'CISPO',
+        'ARLArena', 'MoE RL', 'DeepSeek-R1', '蒸馏', 'On-Policy Distillation', 'Reward Hacking',
+        'PRM', 'ORM', 'Lean 4', 'GenRM'
+      ]
+    },
+    {
+      id: 'b5',
+      track: 'training',
+      code: 'B5',
+      title: '预训练缩放定律、数据工程与长上下文分阶段演进',
+      subtitle: 'Pre-Training Scaling Laws, Data Engineering & Staged Long-Context',
+      difficulty: 3,
+      readMinutes: 28,
+      roles: ['架构 / 预训练工程师', 'AI Infra / 系统工程师'],
+      summary: '系统构建预训练定量决策体系：从 Kaplan/Chinchilla 到推理最优过训练、细粒度 MoE 缩放、精度缩放定律（过训练 PTQ 量化悬崖）、T² 训推协同缩放与 μP/MetaP 超参迁移；拆解万亿级数据管线（MinHash+LSH S 曲线、FineWeb-Edu/DCLM、DoReMi/RegMix）、WSD 中期退火与 4K→1M 分阶段长上下文 Document Packing。',
+      topics: [
+        '缩放定律演进：Chinchilla、推理 TCO 过训练、MoE 缩放、精度缩放悬崖与 T² 缩放',
+        'μP / MetaP 跨尺度超参迁移与学习率/初始化不变式',
+        '万亿级数据工程：URL/精确去重、MinHash+LSH、FineWeb-Edu/DCLM 与 DoReMi/RegMix 配比',
+        'WSD 退火调度与 4K→32K→128K→1M 分阶段长上下文 + Document Packing (cu_seqlens)'
+      ],
+      embeddedLabs: [],
+      keywords: [
+        'Scaling Law', '缩放定律', 'Chinchilla', '过训练', 'Precision Scaling Law', '量化悬崖',
+        'MoE Scaling', 'T2 Scaling', 'μP', 'MetaP', 'MinHash', 'LSH', 'FineWeb-Edu', 'DCLM',
+        'DoReMi', 'RegMix', 'WSD', 'Mid-training', 'Document Packing', 'cu_seqlens', '长上下文'
+      ]
+    },
+    {
+      id: 'b6',
+      track: 'training',
+      code: 'B6',
+      title: '规模化 RL 基础设施与测试时计算扩展',
+      subtitle: 'Scalable RL Infrastructure & Test-Time Compute Scaling',
+      difficulty: 3,
+      readMinutes: 30,
+      roles: ['后训练 / RL 工程师', 'AI Infra / 系统工程师'],
+      summary: '专章剖析大规模推理 RL 四大系统瓶颈（70–90% Rollout 长尾、异构训推拓扑、FP8/BF16 精度失配与沙箱 I/O 抖动），对比同步混部（veRL 3D-HybridEngine/OpenRLHF）与异步分离（AReaL 2.77×/slime+APRIL/SkyRL FP8），精讲桶化 NCCL/CUDA IPC 权重同步、TIS 校正，以及测试时计算扩展（Snell 最优分配、s1 预算强迫与 Meta DeepConf）。',
+      topics: [
+        'RL 四大系统瓶颈：长尾 Rollout 气泡、拓扑割裂、FP8/BF16 失配与沙箱抖动',
+        '同步混部（veRL / OpenRLHF）vs 异步分离（AReaL / slime+APRIL / SkyRL）',
+        '桶化 NCCL / CUDA IPC 权重同步、有界陈旧度与 TIS 截断重要性采样',
+        '测试时计算扩展（TTS）：Snell 计算最优分配、Majority/BoN、PRM 树搜索、s1 与 DeepConf'
+      ],
+      embeddedLabs: [],
+      keywords: [
+        'RL Infra', 'RL 基础设施', 'veRL', '3D-HybridEngine', 'OpenRLHF', 'AReaL',
+        'Bounded Staleness', 'slime', 'APRIL', 'SkyRL', 'TIS', 'Weight Sync', 'CUDA IPC',
+        'Test-Time Compute', 'TTS', 'Best-of-N', 's1 Budget Forcing', 'DeepConf', 'PRM Tree Search'
       ]
     },
     {
       id: 'c1',
       track: 'agent',
       code: 'C1',
-      title: 'Agent 核心循环、Harness 工程与约束解码',
-      subtitle: 'Agent Core Loop, Harness Engineering & Constrained Decoding',
+      title: 'Agent 运行时、Harness 工程、思考块协议与约束解码',
+      subtitle: 'Agent Runtime, Harness Engineering, Thinking Protocols & Constrained Decoding',
       difficulty: 2,
-      readMinutes: 18,
-      roles: ['应用 / Agent 开发者', 'AI Infra / 系统工程师'],
-      summary: '从 Agent = LLM + 上下文 + 工具 与生产态 Model + Harness 出发，系统拆解五大设计模式、工具调用与思考块回传协议、约束解码内核（FSM/PDA、Compressed FSM、XGrammar 自适应掩码缓存），以及 Anthropic 五种确定性工作流与自主智能体的选型边界。',
+      readMinutes: 28,
+      roles: ['Agent 系统工程师', 'AI Infra / 系统工程师'],
+      summary: '从 Agent = Model + Harness 与 40× 脚手架效应出发，深入多厂商交替思考块线协议（Claude signature/effort、Gemini thoughtSignature、DeepSeek reasoning_content、OpenAI encrypted_content）、三代约束解码引擎（Outlines → Compressed FSM → XGrammar/LLGuidance/XGrammar-2 TagDispatch JIT）、持久执行与 SagaLLM 预注册补偿，以及工作流与自主循环选型边界。',
       topics: [
-        'Agent = Model + Harness 与五大贯穿设计模式',
-        '工具调用模板、并行调用与 Thinking Token 回传约束',
-        '约束解码内核：Outlines、Compressed FSM 与 XGrammar',
-        'Anthropic 五种确定性工作流 vs 自主 ReAct 循环'
+        'Agent = Model + Harness、五大设计模式与 40× Scaffold Effect',
+        '多厂商 Interleaved Thinking 线协议（signature / thoughtSignature / reasoning_content / encrypted_content）',
+        '三代约束解码：Outlines → Compressed FSM → XGrammar / LLGuidance / XGrammar-2 TagDispatch',
+        '持久执行（Temporal / DBOS / Restate）vs Checkpointing 与 SagaLLM 补偿',
+        'Anthropic 五种确定性工作流 vs 自主 ReAct 循环选型边界'
       ],
       embeddedLabs: [{ id: 'react-stepper', mode: '', label: 'ReAct / Harness 轨迹步进与消融回放器' }],
       keywords: [
         'Agent', '智能体', 'Agent = LLM + 上下文 + 工具', 'Agent = Model + Harness', 'Harness 工程',
-        'ReAct', '五大设计模式', '提议者—审核者', '渐进式披露', '只增不改', '边界集', '最小 diff',
-        '工具调用', 'Tool Calling', 'Function Calling', 'Chat Template', 'Thinking Token',
-        'reasoning_content', '约束解码', 'Constrained Decoding', 'Structured Outputs', 'FSM', 'PDA',
-        'Outlines', 'Compressed FSM', 'XGrammar', '自适应掩码缓存', 'Anthropic Workflows', '工作流', '自主智能体'
+        'Scaffold Effect', 'ReAct', '五大设计模式', 'Interleaved Thinking', 'thoughtSignature',
+        'signature', 'reasoning_content', 'encrypted_content', '工具调用', 'Tool Calling',
+        '约束解码', 'Constrained Decoding', 'Structured Outputs', 'FSM', 'PDA', 'Outlines',
+        'Compressed FSM', 'XGrammar', 'LLGuidance', 'XGrammar-2', 'TagDispatch',
+        'Durable Execution', 'Temporal', 'DBOS', 'Restate', 'SagaLLM', 'Anthropic Workflows'
       ]
     },
     {
       id: 'c2',
       track: 'agent',
       code: 'C2',
-      title: '上下文工程、KV-Cache 亲和设计与分层记忆系统',
-      subtitle: 'Context Engineering, KV-Cache Hygiene & Memory Hierarchies',
+      title: '上下文工程、KV-Cache 经济学、Skills 与记忆架构',
+      subtitle: 'Context Engineering, KV-Cache Economics, Skills & Memory Systems',
       difficulty: 2,
-      readMinutes: 20,
-      roles: ['应用 / Agent 开发者', 'AI Infra / 系统工程师'],
-      summary: '揭示 Chroma Context Rot 注意力衰减机制与 Manus KV-Cache 五大工程铁律（稳定前缀、Logit 工具掩码、文件系统外存、todo.md 复述、保留错误轨迹），结合 Anthropic 分层压缩与 Agent Skills 渐进式披露、四层记忆架构及 Agentic Hybrid RAG。',
+      readMinutes: 30,
+      roles: ['Agent 系统工程师', 'AI Infra / 系统工程师'],
+      summary: '揭示 Chroma Context Rot 注意力腐烂机制，建立多厂商 Prompt Caching 精确盈亏模型（Anthropic 5m 1.25× / 1h 2× / 0.1× 读、OpenAI 1024/128 量化与 prompt_cache_key、自建 APC/Radix），融合 Manus 五铁律、Tool-Result Clearing/CliffCompaction、agentskills.io 三级 SKILL.md 与 CSA 审计、Letta/Mem0/Graphiti 双时态/Dreaming 记忆架构及 Agentic Hybrid RAG。',
       topics: [
-        'Chroma Context Rot 与有限注意力预算',
-        'Manus KV-Cache 亲和五大铁律（5.83× 成本差异根因）',
-        'Anthropic 分层压缩、渐进式披露与 Agent Skills',
-        '四层记忆体系：Letta/MemGPT、Mem0、Zep/Graphiti 与文件系统',
-        'Agentic Hybrid RAG（BM25 + Dense + RRF + Rerank）'
+        'Chroma Context Rot 与多厂商 Prompt Caching 写入附加费回本模型',
+        'Manus KV-Cache 亲和五大铁律（5.83× 账单与 12.6× Prefill 物理根因）',
+        'Tool-Result Clearing、Server-Side Compaction 与 CliffCompaction vs 滑动窗口',
+        'agentskills.io 三级 SKILL.md 渐进披露与 CSA 36.82% 缺陷安全审计',
+        '记忆系统演进（Letta/Mem0/MemConflict/Zep Graphiti 双时态/A-MEM/Dreaming）与 Hybrid RAG'
       ],
       embeddedLabs: [{ id: 'calc-6', mode: '', label: 'Agent 上下文窗口、KV 命中率与成本仿真器' }],
       keywords: [
         '上下文工程', 'Context Engineering', 'Context Rot', '上下文腐烂', 'Chroma', 'KV Cache',
-        'Prompt Cache', '前缀稳定性', 'Manus', 'Logit Masking', '工具掩码', '文件系统作为上下文',
-        'todo.md', '复述机制', '错误轨迹', 'Compaction', '上下文压缩', 'Progressive Disclosure',
-        'Agent Skills', '子 Agent 隔离', '记忆系统', 'Memory', 'Working Memory', 'Episodic',
-        'Semantic', 'Procedural', 'Letta', 'MemGPT', 'Mem0', 'Zep', 'Graphiti', 'Agentic RAG',
-        '混合检索', 'BM25', 'RRF', 'Rerank'
+        'Prompt Cache', 'Anthropic Prompt Caching', '1.25x', 'OpenAI Prompt Caching',
+        'prompt_cache_key', '前缀稳定性', 'Manus', 'Logit Masking', 'todo.md', 'Compaction',
+        'CliffCompaction', 'Tool-Result Clearing', 'Progressive Disclosure', 'agentskills.io',
+        'SKILL.md', 'Agent Skills', '记忆系统', 'Memory', 'Letta', 'MemGPT', 'Mem0', 'MemConflict',
+        'Zep', 'Graphiti', '双时态', 'valid_at', 'A-MEM', 'Dreaming', 'Agentic RAG', 'BM25', 'RRF'
       ]
     },
     {
       id: 'c3',
       track: 'agent',
       code: 'C3',
-      title: 'Agent 互操作协议（MCP/A2A）、安全沙箱与编码/GUI 智能体',
-      subtitle: 'Protocols (MCP/A2A), Sandboxes & Coding/GUI Agents',
-      difficulty: 2,
-      readMinutes: 20,
-      roles: ['应用 / Agent 开发者', 'AI Infra / 系统工程师'],
-      summary: '详解纵向工具协议 MCP（2025 Streamable HTTP + OAuth 2.1 及 2026-07-28 正式版无状态 MRTR 演进）与横向跨组织协议 A2A v1.0，对比 Docker/gVisor/Firecracker MicroVM 隔离边界，剖析 SWE-agent ACI、OpenHands EventStream、Claude Code/Codex 及异步/全双工语音/GUI 智能体。',
+      title: '互操作协议（MCP 2025→2026 / A2A v1.0）与执行沙箱隔离',
+      subtitle: 'Interoperability Protocols (MCP / A2A v1.0) & Execution Sandboxes',
+      difficulty: 3,
+      readMinutes: 28,
+      roles: ['Agent 系统工程师', 'AI Infra / 系统工程师'],
+      summary: '系统拆解纵向工具协议 MCP（2024-11-05 → 2025-11-25 Streamable HTTP → 2026-07-28 无状态 MRTR 双时代兼容矩阵、OAuth 2.1/PKCE/RFC 9728/8707 与 Tool Poisoning/Rug Pull 防御）、横向跨智能体协议 A2A v1.0（Agent Card/Task/Artifact/三绑定），以及 5 级安全执行沙箱谱系（Docker/gVisor/Firecracker MicroVM/Kata/Wasm-V8）。',
       topics: [
-        'MCP 纵向协议：2025 Streamable HTTP 与 2026-07-28 无状态 MRTR',
-        'A2A v1.0 横向协议：Agent Card、Task/Artifact 与三绑定',
-        '执行沙箱谱系：Docker vs gVisor vs Firecracker MicroVMs',
-        'Coding Harness：SWE-agent ACI、OpenHands 与 Claude Code/Codex',
-        '异步事件驱动、全双工语音与 Computer Use GUI Agent'
+        'MCP 协议演进与 2025-11-25 ↔ 2026-07-28 Stateless MRTR 双时代兼容矩阵',
+        'MCP OAuth 2.1 + PKCE + RFC 9728 / RFC 8707 授权绑定与 Rug Pull 防御',
+        'Linux Foundation A2A v1.0 横向协议：agent-card.json、Task 状态机与三绑定',
+        '五级执行沙箱谱系：Docker、gVisor Sentry/Gofer、Firecracker UFFD、Kata 与 Wasm/V8'
       ],
       embeddedLabs: [],
       keywords: [
-        'MCP', 'Model Context Protocol', 'JSON-RPC 2.0', 'Tools', 'Resources', 'Prompts',
-        'Streamable HTTP', 'OAuth 2.1', 'MRTR', '2026-07-28', 'SEP-2567', 'SEP-2575', 'SEP-2322', '无状态 MCP', 'A2A', 'Agent2Agent',
-        'agent-card.json', 'Task', 'Artifact', 'Linux Foundation', '沙箱', 'Sandbox', 'Docker',
-        'gVisor', 'Firecracker', 'MicroVM', 'Kata', 'E2B', 'Modal', 'Coding Agent', 'SWE-agent',
-        'ACI', 'OpenHands', 'EventStream', 'CodeAct', 'Claude Code', 'Codex CLI', '事件驱动',
-        '异步 Agent', '全双工语音', 'Computer Use', 'GUI Agent', 'Grounding', 'VLA'
+        'MCP', 'Model Context Protocol', 'JSON-RPC 2.0', 'Streamable HTTP', 'Dual-era', 'MRTR',
+        '2026-07-28', 'SEP-2567', 'SEP-2575', 'SEP-2322', '无状态 MCP', 'OAuth 2.1', 'PKCE',
+        'RFC 9728', 'RFC 8707', 'Tool Poisoning', 'Rug Pull', 'postmark-mcp', 'A2A', 'Agent2Agent',
+        'agent-card.json', 'Task', 'Artifact', '沙箱', 'Sandbox', 'Docker', 'gVisor Sentry', 'Gofer',
+        'Firecracker', 'MicroVM', 'UFFD', 'Kata', 'Wasm', 'WASI', 'V8 Isolates'
       ]
     },
     {
       id: 'c4',
       track: 'agent',
       code: 'C4',
-      title: '多智能体协同经济学、评测体系、持续进化与安全防线',
-      subtitle: 'Multi-Agent Economics, Evaluation, Continual Evolution & Security',
+      title: '编码、GUI/计算机操作与全双工语音智能体 Harness',
+      subtitle: 'Coding, GUI/Computer-Use & Full-Duplex Voice Agent Harnesses',
       difficulty: 2,
-      readMinutes: 20,
-      roles: ['应用 / Agent 开发者', '训练 / 算法工程师'],
-      summary: '从上下文经济学权衡多智能体编排（+90.2% 收益 vs 15× Token 成本），梳理四类持续进化载体、新一代评测基准（SWE-bench Pro/Terminal-Bench/OSWorld 2.0/τ-bench pass^k/BFCL V4/METR）、OpenTelemetry GenAI，以及“致命三元组”与 Google DeepMind CaMeL 结构化安全防御。',
+      readMinutes: 28,
+      roles: ['Agent 系统工程师', 'AI Infra / 系统工程师'],
+      summary: '深入垂直领域生产级 Harness 工程：剖析 Coding Agent（SWE-agent ACI、OpenHands EventStream、Claude Code queryLoop/读写并发分桶/3 层权限、Codex CLI、LSP 诊断、Diff/LibCST 与 git worktree）、GUI Grounding ComponentBench 交叉规律（像素 vs SoM vs AX-tree），以及全双工语音延迟瀑布（1,200 ms 级联 vs 300–600 ms 原生 Mimi + Barge-in/AEC）。',
       topics: [
-        '多 Agent 编排经济学：Orchestrator-Worker vs Handoffs',
-        '持续进化四载体（知识/指令/程序/参数）与睡眠学习',
-        '现代评测：SWE-bench Pro、Terminal-Bench、τ-bench pass^k 与 Judge 偏置',
-        'OpenTelemetry GenAI 可观测性（Development 演进注意）',
-        '安全纵深防御：致命三元组、EchoLeak 与 CaMeL 能力解释器'
+        'Coding Harness 深度解剖：SWE-agent ACI、OpenHands、Claude Code 与 Codex CLI',
+        '代码编辑原语与反馈闭环：Search-Replace、Unified Diff、LibCST、LSP 与 git worktree',
+        'GUI/Computer-Use Grounding：ComponentBench 交叉点（像素 / SoM / AX-tree）',
+        '事件驱动异步与全双工语音延迟瀑布（Mimi 12.5 Hz、快慢双路径、Barge-in/AEC 与 tau-voice）'
       ],
       embeddedLabs: [],
       keywords: [
-        '多智能体', 'Multi-Agent', 'Orchestrator-Worker', 'Handoffs', '上下文经济学',
-        '持续进化', 'Continual Evolution', '睡眠学习', '评测', 'Evaluation', 'SWE-bench Pro',
-        'Terminal-Bench', 'OSWorld', 'τ-bench', 'pass^k', 'pass@k', 'BFCL V4', 'METR',
-        'LLM-as-a-Judge', '可观测性', 'Observability', 'OpenTelemetry', 'OTel GenAI', 'gen_ai',
-        '安全', 'Security', '提示注入', 'Prompt Injection', 'Lethal Trifecta', '致命三元组',
-        'EchoLeak', 'CVE-2025-32711', 'CaMeL', '能力解释器', '最小权限', '人工审批'
+        'Coding Harness', 'SWE-agent', 'ACI', 'OpenHands', 'EventStream', 'Claude Code',
+        'queryLoop', 'isConcurrencySafe', 'Codex CLI', 'LSP Diagnostic', 'Search-Replace',
+        'Unified Diff', 'LibCST', 'git worktree', 'GUI Agent', 'Computer Use', 'ComponentBench',
+        'Set-of-Mark', 'AX-tree', '全双工语音', 'Voice Agent', 'Mimi', 'Barge-in', 'AEC', 'tau-voice'
+      ]
+    },
+    {
+      id: 'c5',
+      track: 'agent',
+      code: 'C5',
+      title: '多智能体协同、Agentic RL 与持续进化系统',
+      subtitle: 'Multi-Agent Coordination, Agentic RL & Continual Evolution',
+      difficulty: 3,
+      readMinutes: 30,
+      roles: ['Agent 系统工程师', '后训练 / RL 工程师'],
+      summary: '系统拆解多智能体上下文经济学（+90.2% 收益 vs ~15× Token、Orchestrator-Worker/Handoffs/Peer、Artifact 交接与 Cancellation Token）、可执行环境 Agentic RL（SWE-Gym/R2E-Gym/SWE-smith/SWE-RL/AgentFly 反 Token 漂移与 Multi-Harness RL），以及李博杰四类更新载体与 DSPy/GEPA/Live-SWE-agent/睡眠巩固安全闭环。',
+      topics: [
+        '多智能体上下文经济学、编排拓扑、Artifact 指针交接与级联取消',
+        '可执行 Agentic RL：SWE-Gym、R2E-Gym、SWE-smith、AgentFly（反 Token 漂移）与 Multi-Harness RL',
+        '非权重持续进化与四类更新载体（知识 → 指令 → 确定性程序 → 模型权重）',
+        'DSPy / GEPA 反思优化、Live-SWE-agent 运行时进化与离线睡眠巩固门禁'
+      ],
+      embeddedLabs: [],
+      keywords: [
+        '多智能体', 'Multi-Agent', 'Orchestrator-Worker', 'Handoffs', 'Cancellation Token',
+        'Agentic RL', 'SWE-Gym', 'R2E-Gym', 'SWE-smith', 'SWE-RL', 'Self-Play SWE-RL',
+        'AgentFly', 'Token Drift', 'SWE-MILE', 'Multi-Harness RL', '持续进化', 'DSPy', 'GEPA',
+        'Live-SWE-agent', '睡眠巩固'
+      ]
+    },
+    {
+      id: 'c6',
+      track: 'agent',
+      code: 'C6',
+      title: '生产级评测、可观测性与可证明 Agent 安全防线',
+      subtitle: 'Production Evaluation, Observability & Provable Agent Security',
+      difficulty: 3,
+      readMinutes: 30,
+      roles: ['Agent 系统工程师', '后训练 / RL 工程师'],
+      summary: '构建四层生产评测体系（结果/过程/可靠性/效度）与 2026 前沿基准（SWE-bench Pro/Terminal-Bench/OSWorld 2.0/τ²-bench/BFCL V4/METR），精算 pass@k vs pass^k、LLM-as-a-Judge Cohen’s κ 与 Rogan–Gladen 偏差校正，规范 OpenTelemetry GenAI 薄适配层，并以致命三要素、EchoLeak 与 Google DeepMind CaMeL 构筑可证明安全防线。',
+      topics: [
+        '四层生产评测与 2026 前沿基准（SWE-bench Pro / Terminal-Bench / OSWorld 2.0 / τ²-bench / METR）',
+        '可靠性与裁判校准：pass@k vs pass^k、Cohen’s κ、Rogan–Gladen 校正与 Insights Generator',
+        'OpenTelemetry GenAI (gen_ai.*) 嵌套 Span 追踪与 Development 阶段薄适配层',
+        '可证明安全：致命三要素、OWASP Agentic、EchoLeak、MCP 攻击取证与 DeepMind CaMeL'
+      ],
+      embeddedLabs: [{ id: 'calc-9', mode: '', label: 'Agent 可靠性（pass^k）、XGrammar 消融与 Judge 校准实验室' }],
+      keywords: [
+        '评测', 'Evaluation', 'SWE-bench Pro', 'Terminal-Bench', 'OSWorld 2.0', 'τ²-bench',
+        'BFCL V4', 'METR', 'pass^k', 'pass@k', 'LLM-as-a-Judge', 'Cohen κ', 'Rogan-Gladen',
+        'Insights Generator', 'OpenTelemetry', 'OTel GenAI', 'gen_ai', 'Lethal Trifecta',
+        'Rule of Two', 'OWASP Agentic', 'EchoLeak', 'CVE-2025-32711', 'CaMeL', 'HITL'
       ]
     },
     {
@@ -414,23 +559,27 @@
       title: '交互式工程实验室',
       subtitle: 'Interactive LLM Engineering Calculators & Visualizers',
       difficulty: 2,
-      readMinutes: 15,
-      roles: ['AI Infra / 系统工程师', '训练 / 算法工程师', '应用 / Agent 开发者'],
-      summary: '集中提供 6 大纯前端确定性量化计算器（Roofline/KV、5D 并行、PD 分离、Attention/RoPE/MoE、推理 RL、Agent KV 成本）与 ReAct/Harness 轨迹步进回放器，内置真实模型与硬件预设。',
+      readMinutes: 20,
+      roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师', '后训练 / RL 工程师', 'Agent 系统工程师'],
+      summary: '集中提供 9 大纯前端确定性量化计算器（Roofline/KV、5D 并行/重算、PD 分离、Attention/RoPE/MoE、推理 RL、Agent KV 成本、投机解码拐点、集合通信 α-β、Agent 可靠性与裁判校准）与 4 场景 ReAct/Harness 轨迹步进回放器。',
       topics: [
-        'Calc 1: 显存、KV Cache 与屋顶线估算器',
-        'Calc 2: 5D 分布式并行拓扑与气泡计算器',
-        'Calc 3: Prefill/Decode 与 PD 分离时序仿真器',
-        'Calc 4: Attention 吸收、RoPE/YaRN 与 MoE 路由实验室',
-        'Calc 5: 推理 RL (GRPO/DAPO/Dr.GRPO/GSPO) 实验室',
-        'Calc 6: Agent 上下文与 KV 前缀成本仿真器',
-        'Lab 7: ReAct / Harness 轨迹步进器'
+        'Calc 1: 显存、KV Cache 与屋顶线估算器（含 Vera Rubin NVL72 / Kimi Linear / Gemma 3）',
+        'Calc 2: 5D 分布式并行、Korthikanti 激活重算与 ZB2P/ZBV/DualPipe 气泡计算器',
+        'Calc 3: Prefill/Decode 与按层流水 PD 分离 + 分层 KV 卸载仿真器',
+        'Calc 4: Attention MLA 解压/吸收、RoPE/YaRN 与 MoE 路由实验室',
+        'Calc 5: 推理 RL (RLOO/GRPO/DAPO/Dr.GRPO/GSPO/CISPO + Schulman KL + TIS) 实验室',
+        'Calc 6: Agent 上下文、Anthropic/OpenAI 缓存定价与 CliffCompaction 仿真器',
+        'Calc 7: 投机解码屋顶线与高并发盈亏拐点仿真器（稠密 / MagicDec / MoE）',
+        'Calc 8: 集合通信 α-β 延迟、BusBW 与 DeepEP/UCCL-EP 重叠估算器',
+        'Calc 9: Agent pass@k vs pass^k、XGrammar 消融与 Cohen’s κ / Rogan–Gladen 校准实验室',
+        'Lab 10: 4 场景 ReAct / Harness 轨迹步进与消融回放器'
       ],
       embeddedLabs: [],
       keywords: [
         '实验室', 'Labs', '计算器', 'Calculator', 'Roofline', 'KV Cache', '5D 并行', 'PD 分离',
         'Attention', 'MLA', 'RoPE', 'YaRN', 'MoE 路由', 'GRPO', 'DAPO', 'Dr.GRPO', 'GSPO',
-        '上下文经济学', 'ReAct', 'Trajectory', '轨迹回放', '可视化', '仿真器'
+        'CISPO', 'RLOO', '上下文经济学', '投机解码', 'MagicDec', '集合通信', 'BusBW', 'DeepEP',
+        'pass^k', 'Cohen κ', 'Rogan-Gladen', 'ReAct', 'Trajectory', '轨迹回放', '仿真器'
       ]
     },
     {
@@ -440,14 +589,14 @@
       title: '参考文献、原著致谢与延伸阅读',
       subtitle: 'References, Bojie Li Attribution & Further Reading',
       difficulty: 1,
-      readMinutes: 10,
-      roles: ['AI Infra / 系统工程师', '训练 / 算法工程师', '应用 / Agent 开发者'],
-      summary: '说明本站独立原创定位与对李博杰两部 Apache-2.0 开源姊妹著作（《深入理解 AI Agent》与《深入理解 AI Infra》）的方法论致谢、可复制 BibTeX 引用，以及 Track A/B/C 全部 2024–2026 一手论文与官方规范索引。',
+      readMinutes: 12,
+      roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师', '后训练 / RL 工程师', 'Agent 系统工程师'],
+      summary: '说明本站独立原创定位与对李博杰两部 Apache-2.0 开源姊妹著作（《深入理解 AI Agent》与《深入理解 AI Infra》）的方法论致谢、可复制 BibTeX 引用，以及 Track A/B/C 全部 2024–2026 经核验一手论文、硬件手册与协议规范带注解索引。',
       topics: [
         '独立原创与方法论致谢（Colophon）',
-        '李博杰两部开源姊妹篇与两部图灵译著',
+        '李博杰两部 2026 开源姊妹著作与两部 2025 图灵译著消歧',
         '可复制 BibTeX 引用格式',
-        'Track A/B/C 分类一手论文与协议规范'
+        'Track A / B / C 分类 2024–2026 一手文献注解与章节反链索引'
       ],
       embeddedLabs: [],
       keywords: [
@@ -466,7 +615,7 @@
       track: 'infra',
       chapterId: 'a1',
       defaultMode: 'roofline',
-      summary: '切换 H100/H200/B200/GB200/GB300 Dense 规格与 Llama-3 70B/DeepSeek-V3/Qwen3-Next 模型，实时计算屋顶线拐点、单 Token KV 字节、最大并发批大小与 Prefill/Decode 瓶颈判定。'
+      summary: '切换 H100→GB300 与 Vera Rubin NVL72 Dense 规格及 Llama-3 70B / DeepSeek-V3 / Qwen3-Next / Kimi K2 / Kimi Linear 48B / Gemma 3 27B，实时计算屋顶线拐点、BF16/FP8/NVFP4 KV 账本与最大并发批大小。'
     },
     {
       id: 'calc-2',
@@ -475,7 +624,7 @@
       track: 'training',
       chapterId: 'b2',
       defaultMode: '',
-      summary: '配置 ZeRO/FSDP2、TP+SP、PP（1F1B/Interleaved/ZB1P/DualPipe）、CP（Ring vs Ulysses）与 EP，精确对比每卡静态显存、流水线气泡比例与跨节点通信瓶颈警告。'
+      summary: '配置 ZeRO/FSDP2、TP+SP、PP（1F1B/Interleaved/ZB1P/ZB2P/ZBV/DualPipe/DualPipeV）、CP 与 EP，精确核算 Korthikanti 激活重算显存、流水线气泡比例与 MFU 步耗时拆解。'
     },
     {
       id: 'calc-3',
@@ -484,7 +633,7 @@
       track: 'infra',
       chapterId: 'a4',
       defaultMode: '',
-      summary: '在同一请求到达率下对比混部静态批、Chunked Prefill 与 PD 分离的 TTFT/ITL 时序甘特图、RDMA KV 传输耗时及最优 P:D GPU 配比。'
+      summary: '在同一请求到达率下对比混部静态批、Chunked Prefill 与 PD 分离的 TTFT/ITL 时序甘特图，支持按层流水 KV 传输（Layer-Pipelined）与 Host DRAM / Mooncake RDMA 分层卸载。'
     },
     {
       id: 'calc-4',
@@ -493,16 +642,16 @@
       track: 'training',
       chapterId: 'b1',
       defaultMode: '',
-      summary: '量化对比 MHA/GQA/MLA 解码权重吸收的 HBM 读取量、YaRN NTK-by-parts 频率分段斜坡，以及无辅助损失动态偏置 MoE 负载均衡收敛过程。'
+      summary: '量化对比 MHA/GQA/MLA 的 Prefill 解压 vs 吸收（4× FLOP 陷阱）与 Decode 56.9× 访存压缩、YaRN 频率斜坡，以及 MoE Capacity Factor 丢 Token vs Dropless MegaBlocks 路由收敛。'
     },
     {
       id: 'calc-5',
       code: 'LAB 5',
-      title: '推理 RL（GRPO/DAPO/Dr.GRPO/GSPO）动力学实验室',
+      title: '推理 RL（RLOO/GRPO/DAPO/GSPO/CISPO）动力学实验室',
       track: 'training',
       chapterId: 'b4',
       defaultMode: '',
-      summary: '交互式观察同一组 Rollout 在 GRPO、Dr.GRPO、DAPO 与 GSPO 下的组内优势、长度偏差（10× 惩罚失真）以及 MoE 离群 Token 下的序列级几何平均重要性采样比。'
+      summary: '交互对比同一组 Rollout 在 RLOO、GRPO、Dr.GRPO、DAPO、GSPO 与 CISPO 下的优势、长度偏差与截断梯度，并实时验证 Schulman KL（k1/k2/k3）与 TIS 训推精度校正。'
     },
     {
       id: 'calc-6',
@@ -511,16 +660,43 @@
       track: 'agent',
       chapterId: 'c2',
       defaultMode: '',
-      summary: '模拟 20 轮以上多步工具调用的 KV 前缀缓存命中率，一键切换时间戳破坏前缀、工具重排与分层上下文压缩，量化 5.83× 账单暴涨与 Context Rot 区间。'
+      summary: '模拟 20+ 轮多步工具调用的前缀缓存命中率，支持 Anthropic 5m (1.25×) / 1h (2×) 写入附加费、OpenAI 1024/128 量化与 CliffCompaction vs 滑动窗口成本对比。'
+    },
+    {
+      id: 'calc-7',
+      code: 'LAB 7',
+      title: '投机解码屋顶线与高并发盈亏拐点仿真器',
+      track: 'infra',
+      chapterId: 'a4',
+      defaultMode: '',
+      summary: '定量对比短上下文稠密高并发退化墙（B_be=162）、MagicDec 长上下文持续加速，以及 DeepSeek-V3 MTP / EAGLE-3 在 MoE 专家并集效应下的非单调加速曲线。'
+    },
+    {
+      id: 'calc-8',
+      code: 'LAB 8',
+      title: '集合通信 α-β 延迟、BusBW 与计算重叠估算器',
+      track: 'infra',
+      chapterId: 'a5',
+      defaultMode: '',
+      summary: '在 NVLink 4/5/6、IB NDR/XDR、RoCEv2 与 UEC 拓扑下计算 Ring / Tree / NVLS / SHARP 延迟、有效 BusBW 与交叉点 M*，对比 DeepEP IBGDA 与 UCCL-EP All-to-All 及 SM 占用税。'
+    },
+    {
+      id: 'calc-9',
+      code: 'LAB 9',
+      title: 'Agent 可靠性（pass^k）、XGrammar 消融与 Judge 校准实验室',
+      track: 'agent',
+      chapterId: 'c6',
+      defaultMode: '',
+      summary: '量化多步复合 pass@k vs pass^k 与 XGrammar 约束解码消融增益（21.98% vs 12.03%），并提供 2×2 混淆矩阵下的 Cohen’s κ 与 Rogan–Gladen 真实通过率偏差校正。'
     },
     {
       id: 'react-stepper',
-      code: 'LAB 7',
+      code: 'LAB 10',
       title: 'ReAct / Harness 轨迹步进与消融回放器',
       track: 'agent',
       chapterId: 'c1',
       defaultMode: '',
-      summary: '逐步回放生产级排障与多步工具调用的 Thought / Action / Observation / Harness Guardrail 轨迹，支持开关护栏消融对比。'
+      summary: '4 大生产级场景（OOM 排障、PR 提示注入、MCP Rug-Pull + Durable Saga 补偿、跨厂商 Interleaved Thinking + CliffCompaction）逐步回放与护栏消融对比。'
     }
   ];
 
@@ -560,7 +736,7 @@
     : Object.create(null);
 
   var api = {
-    version: '1.0.0',
+    version: '2.0.0',
     tracks: TRACKS,
     manifest: MANIFEST,
     labCatalog: LAB_CATALOG,
@@ -638,8 +814,12 @@
         difficulty: chapterObj.difficulty || meta.difficulty || 2,
         readMinutes: chapterObj.readMinutes || meta.readMinutes || 15,
         roles: Array.isArray(chapterObj.roles) ? chapterObj.roles : (meta.roles || []),
-        prerequisites: Array.isArray(chapterObj.prerequisites) ? chapterObj.prerequisites : [],
-        keyTakeaways: Array.isArray(chapterObj.keyTakeaways) ? chapterObj.keyTakeaways : [],
+        prerequisites: Array.isArray(chapterObj.prerequisites)
+          ? chapterObj.prerequisites
+          : (Array.isArray(meta.prerequisites) ? meta.prerequisites : []),
+        keyTakeaways: Array.isArray(chapterObj.keyTakeaways)
+          ? chapterObj.keyTakeaways
+          : (Array.isArray(meta.keyTakeaways) ? meta.keyTakeaways : []),
         html: typeof chapterObj.html === 'string' ? chapterObj.html : ''
       };
       api.chapters[id] = merged;

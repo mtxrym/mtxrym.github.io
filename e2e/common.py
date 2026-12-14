@@ -9,7 +9,9 @@ Provides:
   and WCAG 2.1 contrast calculation
 - Non-vacuous Node calc-engine.js UMD bridge obeying the Golden Non-Vacuity Invariant
   (extractSemanticField NEVER receives expected values)
-- Contract-scoped live browser LabInteractor for Calcs 1-6 + ReAct Stepper
+- Contract-scoped live browser LabInteractor for Calcs 1-9 + 4-Scenario ReAct Stepper
+- Shared v2 readability & UX helpers (visible CJK counter, code-tabs, SVG lightbox,
+  mobile-toc, deep-dives, chapter mastery, debounced section search + Track filter chips)
 """
 
 from __future__ import annotations
@@ -37,31 +39,37 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CANONICAL_ROUTES: list[str] = [
     "overview",
-    "a1", "a2", "a3", "a4",
-    "b1", "b2", "b3", "b4",
-    "c1", "c2", "c3", "c4",
+    "a1", "a2", "a3", "a4", "a5", "a6",
+    "b1", "b2", "b3", "b4", "b5", "b6",
+    "c1", "c2", "c3", "c4", "c5", "c6",
     "labs",
     "references",
-]
+]  # 21 canonical routes (PROJECT.md §5.1)
 
 CORE_CHAPTERS: list[str] = [
-    "a1", "a2", "a3", "a4",
-    "b1", "b2", "b3", "b4",
-    "c1", "c2", "c3", "c4",
-]
+    "a1", "a2", "a3", "a4", "a5", "a6",
+    "b1", "b2", "b3", "b4", "b5", "b6",
+    "c1", "c2", "c3", "c4", "c5", "c6",
+]  # 18 core chapters (6 + 6 + 6)
 
-QUANT_MATH_CHAPTERS: set[str] = {"a1", "a3", "a4", "b1", "b2", "b3", "b4", "c2"}
+NEW_V2_CHAPTERS: tuple[str, ...] = ("a5", "a6", "b5", "b6", "c5", "c6")
+
+QUANT_MATH_CHAPTERS: set[str] = set(CORE_CHAPTERS)  # All 18 core chapters include .formula-card / .math-block
 
 REQUIRED_LLM_JS_FILES: list[str] = [
     "data-registry.js",
     "content-overview.js",
     "content-infra.js",
+    "content-infra-2.js",
     "content-training.js",
+    "content-training-2.js",
     "content-agent.js",
+    "content-agent-2.js",
     "calc-engine.js",
     "labs.js",
+    "labs-v2.js",
     "app.js",
-]
+]  # All 12 scripts in exact PROJECT.md §5.3 <script defer> load order
 
 REQUIRED_LAB_IDS: list[str] = [
     "calc-1",
@@ -70,8 +78,33 @@ REQUIRED_LAB_IDS: list[str] = [
     "calc-4",
     "calc-5",
     "calc-6",
+    "calc-7",
+    "calc-8",
+    "calc-9",
     "react-stepper",
+]  # All 10 interactive labs (PROJECT.md §5.2)
+
+# All 11 embedded chapter lab slots: (route, lab_id, optional data-mode)
+CHAPTER_LAB_MOUNTS: list[tuple[str, str, str | None]] = [
+    ("a1", "calc-1", "roofline"),
+    ("a3", "calc-1", "kv"),
+    ("a4", "calc-3", None),
+    ("a4", "calc-7", None),
+    ("a5", "calc-8", None),
+    ("b1", "calc-4", None),
+    ("b2", "calc-2", None),
+    ("b4", "calc-5", None),
+    ("c1", "react-stepper", None),
+    ("c2", "calc-6", None),
+    ("c6", "calc-9", None),
 ]
+
+
+def lab_mount_selector(lab_id: str, mode: str | None = None) -> str:
+    if mode:
+        return f'.lab-mount[data-lab="{lab_id}"][data-mode="{mode}"], .lab-mount[data-lab="{lab_id}"]'
+    return f'.lab-mount[data-lab="{lab_id}"]'
+
 
 REQUIRED_GPU_PRESETS: list[str] = [
     "h100_sxm",
@@ -79,6 +112,7 @@ REQUIRED_GPU_PRESETS: list[str] = [
     "hgx_b200",
     "gb200_gpu",
     "gb300_gpu",
+    "vera_rubin_gpu",
 ]
 
 REQUIRED_MODEL_PRESETS: list[str] = [
@@ -86,8 +120,30 @@ REQUIRED_MODEL_PRESETS: list[str] = [
     "deepseek_v3",
     "qwen3_next_80b",
     "kimi_k2",
+    "kimi_linear_48b",
+    "gemma3_27b",
 ]
 
+REQUIRED_CALC_FUNCTIONS: list[str] = [
+    "calcRooflineAndMemory",
+    "calcParallelism5D",
+    "calcPDDisaggregation",
+    "calcAttentionRoPEMoE",
+    "calcReasoningRL",
+    "calcAgentContextEconomics",
+    "calcSpeculativeDecoding",
+    "calcCollectiveComm",
+    "calcAgentReliabilityAndEval",
+]
+
+REQUIRED_REACT_SCENARIO_IDS: list[str] = [
+    "oom-kv-regression",
+    "pr-prompt-injection",
+    "mcp-rugpull-saga",
+    "interleaved-cliff-compaction",
+]
+
+# Existing 22 shell IDs (preserved verbatim per PROJECT.md §5.2)
 CONTRACTED_SHELL_IDS: list[str] = [
     "llm-header",
     "back-to-home",
@@ -112,6 +168,86 @@ CONTRACTED_SHELL_IDS: list[str] = [
     "search-results",
     "search-close",
 ]
+
+# New v2 shell DOM IDs (present in llm/index.html or mounted at boot in /llm/)
+CONTRACTED_V2_SHELL_IDS: list[str] = [
+    "diagram-lightbox",
+    "lightbox-stage",
+    "lightbox-caption",
+    "lightbox-close",
+    "search-track-filters",
+]
+
+# New v2 dynamic chapter/TOC IDs rendered per chapter
+CONTRACTED_V2_CHAPTER_DYNAMIC_IDS: list[str] = [
+    "mobile-toc",
+    "toggle-deep-dives",
+    "back-to-top-btn",
+]
+
+CONTRACTED_SEARCH_TRACK_FILTERS: list[str] = [
+    "all",
+    "overview",
+    "infra",
+    "training",
+    "agent",
+    "labs",
+    "references",
+]
+
+CONTRACTED_V2_COMPONENT_CLASSES: list[str] = [
+    "chapter-tldr",
+    "formula-card",
+    "formula-header",
+    "formula-tag",
+    "formula-expr",
+    "formula-legend",
+    "formula-intuition",
+    "compare-grid",
+    "compare-col",
+    "step-timeline",
+    "step-item",
+    "code-tabs",
+    "code-tablist",
+    "code-tab-panel",
+    "runbook-box",
+    "runbook-table",
+    "optional-deep",
+    "deep-derivation",
+    "deep-runbook",
+    "deep-spec",
+    "cross-link",
+    "mobile-toc",
+    "toc-progress",
+    "chapter-mastery-btn",
+    "search-filter-chip",
+]
+
+V2_ANTI_PURPLE_SELECTORS: list[str] = [
+    ".chapter-tldr",
+    "#toggle-deep-dives",
+    ".formula-card",
+    ".formula-tag",
+    ".compare-col",
+    ".step-timeline",
+    ".step-num",
+    ".step-badge",
+    ".code-tabs",
+    ".code-tablist button",
+    ".runbook-box",
+    ".optional-deep",
+    ".cross-link",
+    ".mobile-toc",
+    ".toc-progress",
+    "#back-to-top-btn",
+    ".chapter-mastery-btn",
+    "#search-track-filters .search-filter-chip",
+    "#diagram-lightbox",
+    "#lightbox-close",
+]
+
+MIN_CORE_CHAPTER_CJK: int = 9000  # PROJECT.md §1.1 & §6 hard floor
+SUBNORMAL_MIN: float = 5e-324  # IEEE-754 float64 Number.MIN_VALUE
 
 LOCAL_HOSTS: set[str | None] = {"127.0.0.1", "localhost", "::1", None}
 ALLOWED_SCHEMES: set[str] = {"data", "blob", "about"}
@@ -576,21 +712,50 @@ def assert_single_h1(page: Any, label: str = "") -> str:
 
 def check_no_horizontal_overflow(page: Any, label: str = "") -> tuple[int, int]:
     metrics = page.evaluate(
-        """() => ({
-            scrollWidth: document.documentElement.scrollWidth,
-            clientWidth: document.documentElement.clientWidth,
-            innerWidth: window.innerWidth,
-        })"""
+        """() => {
+            const doc = document.documentElement;
+            const body = document.body;
+            const main = document.getElementById('main-content');
+            const art = document.getElementById('chapter-content');
+            const measure = (el) => {
+                if (!el) return null;
+                const st = getComputedStyle(el);
+                if (st.display === 'none' || st.visibility === 'hidden') return null;
+                return { scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+            };
+            return {
+                doc: { scrollWidth: doc.scrollWidth, clientWidth: doc.clientWidth },
+                body: body ? { scrollWidth: body.scrollWidth, clientWidth: body.clientWidth } : null,
+                main: measure(main),
+                art: measure(art),
+                innerWidth: window.innerWidth,
+            };
+        }"""
     )
-    sw = int(metrics["scrollWidth"])
-    cw = int(metrics["clientWidth"])
-    if sw > cw + 1:
+    doc_sw = int(metrics["doc"]["scrollWidth"])
+    doc_cw = int(metrics["doc"]["clientWidth"])
+    overflows: list[str] = []
+    if doc_sw > doc_cw + 1:
+        overflows.append(f"doc(scrollWidth={doc_sw} > clientWidth={doc_cw})")
+    body = metrics.get("body")
+    if body is not None:
+        b_sw = int(body["scrollWidth"])
+        if b_sw > doc_cw + 1:
+            overflows.append(f"body(scrollWidth={b_sw} > clientWidth={doc_cw})")
+    for name, key in (("#main-content", "main"), ("#chapter-content", "art")):
+        m = metrics.get(key)
+        if m is not None and int(m["clientWidth"]) > 0:
+            m_sw = int(m["scrollWidth"])
+            m_cw = int(m["clientWidth"])
+            if m_sw > m_cw + 1:
+                overflows.append(f"{name}(scrollWidth={m_sw} > clientWidth={m_cw})")
+    if overflows:
         prefix = f"[{label}] " if label else ""
         raise AssertionError(
-            f"{prefix}Horizontal overflow detected: scrollWidth={sw} > clientWidth={cw} "
+            f"{prefix}Horizontal overflow detected: {', '.join(overflows)} "
             f"(innerWidth={metrics['innerWidth']})"
         )
-    return sw, cw
+    return doc_sw, doc_cw
 
 
 def check_root_mobile_header_fit(page: Any, viewport_width: int, label: str = "") -> dict[str, Any]:
@@ -978,6 +1143,75 @@ def normalize_bytes_from_path(path: str, val: float) -> float:
     return float(val)
 
 
+def normalize_us_from_path(path: str, val: float) -> float:
+    """Normalize latency metrics to microseconds strictly by leaf key unit tokens."""
+    if not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise AssertionError(f"Non-finite latency value at {path}: {val!r}")
+    leaf = path.split(".")[-1] if path else ""
+    leaf_toks = set(_tokenize_path(leaf))
+    if "ms" in leaf_toks or "millis" in leaf_toks or "milliseconds" in leaf_toks:
+        return float(val) * 1000.0
+    if "ns" in leaf_toks or "nanos" in leaf_toks or "nanoseconds" in leaf_toks:
+        return float(val) * 1e-3
+    if "us" in leaf_toks or "micros" in leaf_toks or "microseconds" in leaf_toks:
+        return float(val)
+    if "s" in leaf_toks or "sec" in leaf_toks or "secs" in leaf_toks or "seconds" in leaf_toks:
+        return float(val) * 1e6
+    return float(val)
+
+
+def normalize_ms_from_path(path: str, val: float) -> float:
+    """Normalize latency metrics to milliseconds strictly by leaf key unit tokens (unitless defaults to ms)."""
+    if not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise AssertionError(f"Non-finite latency value at {path}: {val!r}")
+    leaf = path.split(".")[-1] if path else ""
+    leaf_toks = set(_tokenize_path(leaf))
+    if "us" in leaf_toks or "micros" in leaf_toks or "microseconds" in leaf_toks:
+        return float(val) / 1000.0
+    if "ns" in leaf_toks or "nanos" in leaf_toks or "nanoseconds" in leaf_toks:
+        return float(val) / 1e6
+    if "s" in leaf_toks or "sec" in leaf_toks or "secs" in leaf_toks or "seconds" in leaf_toks:
+        return float(val) * 1000.0
+    return float(val)
+
+
+def normalize_mb_from_path(path: str, val: float) -> float:
+    """Normalize message/crossover size metrics to decimal MB strictly by leaf key unit tokens."""
+    if not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise AssertionError(f"Non-finite size value at {path}: {val!r}")
+    leaf = path.split(".")[-1] if path else ""
+    leaf_toks = set(_tokenize_path(leaf))
+    if "gib" in leaf_toks:
+        return float(val) * (1024 ** 3) / 1e6
+    if "gb" in leaf_toks:
+        return float(val) * 1000.0
+    if "mib" in leaf_toks:
+        return float(val) * (1024 ** 2) / 1e6
+    if "mb" in leaf_toks:
+        return float(val)
+    if "kib" in leaf_toks:
+        return float(val) * 1024.0 / 1e6
+    if "kb" in leaf_toks:
+        return float(val) / 1000.0
+    if "bytes" in leaf_toks or "byte" in leaf_toks:
+        return float(val) / 1e6
+    return float(val)
+
+
+def normalize_pct_from_path(path: str, val: float) -> float:
+    """Normalize percentage/probability metrics to [0, 100] scale strictly via key path tokens
+    (`pct`/`percent`) or `[0, 1]` fraction convention, NEVER receiving `expected`."""
+    if not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise AssertionError(f"Non-finite percentage value at {path}: {val!r}")
+    leaf = path.split(".")[-1] if path else ""
+    leaf_toks = set(_tokenize_path(leaf))
+    if "pct" in leaf_toks or "percent" in leaf_toks or "percentage" in leaf_toks:
+        return float(val)
+    if 0.0 <= float(val) <= 1.0:
+        return float(val) * 100.0
+    return float(val)
+
+
 def _tokenize_path(path: str) -> list[str]:
     parts = re.split(r"[.\-_\[\]/]+", path)
     tokens: list[str] = []
@@ -1040,8 +1274,27 @@ function byteScaleFromPath(p) {
   return null;
 }
 
+function timeScaleUsFromPath(p) {
+  const leaf = String(p).split('.').pop() || '';
+  const leafToks = new Set(tokenizePath(leaf));
+  if (leafToks.has('us') || leafToks.has('micros') || leafToks.has('microseconds')) return 1;
+  if (leafToks.has('ms') || leafToks.has('millis') || leafToks.has('milliseconds')) return 1000;
+  if (leafToks.has('ns') || leafToks.has('nanos') || leafToks.has('nanoseconds')) return 1e-3;
+  if (leafToks.has('s') || leafToks.has('sec') || leafToks.has('secs') || leafToks.has('seconds')) return 1e6;
+  return null;
+}
+
+function isPctLeafPath(p) {
+  const leaf = String(p).split('.').pop() || '';
+  const leafToks = new Set(tokenizePath(leaf));
+  return leafToks.has('pct') || leafToks.has('percent') || leafToks.has('percentage');
+}
+
 function matchesType(v, expectedType) {
   if (expectedType === 'number') return typeof v === 'number' && Number.isFinite(v);
+  if (expectedType === 'number|null') {
+    return v === null || (typeof v === 'number' && Number.isFinite(v));
+  }
   if (expectedType === 'number[]') {
     return Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number' && Number.isFinite(x));
   }
@@ -1186,9 +1439,16 @@ function extractSemanticField(rootObj, descriptor) {
     return matches[0];
   }
 
-  // Multiple matches: allow ONLY if numeric and all values agree within 0.1%
-  // (or agree within 0.1% after byte-unit normalization for byte/size fields)
-  if (expectedType === 'number') {
+  // Multiple matches: allow ONLY if all null (for number|null) OR all numeric agreeing within 0.1%
+  // (or agreeing within 0.1% after byte-unit or time_us normalization)
+  if (expectedType === 'number|null' && matches.every(m => m.value === null)) {
+    matches.sort((a, b) => a.path.length - b.path.length);
+    return matches[0];
+  }
+  if (
+    expectedType === 'number'
+    || (expectedType === 'number|null' && matches.every(m => typeof m.value === 'number'))
+  ) {
     const ref = matches[0].value;
     const allAgree = matches.every(m => Math.abs(m.value - ref) <= Math.max(Math.abs(ref) * 0.001, 1e-9));
     if (allAgree) {
@@ -1213,6 +1473,53 @@ function extractSemanticField(rootObj, descriptor) {
           return a.m.path.length - b.m.path.length;
         });
         return scaled[0].m;
+      }
+    }
+    const isTimeGroup = descriptor.unitGroup === 'time_us' || matches.every(m => timeScaleUsFromPath(m.path) !== null);
+    if (isTimeGroup) {
+      const scaled = matches.map(m => {
+        const scale = timeScaleUsFromPath(m.path) || 1;
+        return { m, scale, us: m.value * scale };
+      });
+      const refUs = scaled[0].us;
+      const allAgreeUs = scaled.every(
+        x => Math.abs(x.us - refUs) <= Math.max(Math.abs(refUs) * 0.001, 1e-9)
+      );
+      if (allAgreeUs) {
+        scaled.sort((a, b) => {
+          const aRaw = a.scale === 1 ? 0 : 1;
+          const bRaw = b.scale === 1 ? 0 : 1;
+          if (aRaw !== bRaw) return aRaw - bRaw;
+          return a.m.path.length - b.m.path.length;
+        });
+        return scaled[0].m;
+      }
+    }
+    const isPctGroup = descriptor.unitGroup === 'pct';
+    if (isPctGroup) {
+      const hasExplicitPct = matches.some(m => isPctLeafPath(m.path));
+      const hasNonPct = matches.some(m => !isPctLeafPath(m.path));
+      if (hasExplicitPct && hasNonPct) {
+        const scaled = matches.map(m => {
+          const explicitPct = isPctLeafPath(m.path);
+          const pctVal = explicitPct
+            ? m.value
+            : (m.value >= 0 && m.value <= 1.000001 ? m.value * 100 : m.value);
+          return { m, explicitPct, pctVal };
+        });
+        const refPct = scaled[0].pctVal;
+        const allAgreePct = scaled.every(
+          x => Math.abs(x.pctVal - refPct) <= Math.max(Math.abs(refPct) * 0.001, 1e-6)
+        );
+        if (allAgreePct) {
+          scaled.sort((a, b) => {
+            const aPref = a.explicitPct ? 0 : 1;
+            const bPref = b.explicitPct ? 0 : 1;
+            if (aPref !== bPref) return aPref - bPref;
+            return a.m.path.length - b.m.path.length;
+          });
+          return scaled[0].m;
+        }
       }
     }
   }
@@ -1286,6 +1593,9 @@ try {
       'calcAttentionRoPEMoE',
       'calcReasoningRL',
       'calcAgentContextEconomics',
+      'calcSpeculativeDecoding',
+      'calcCollectiveComm',
+      'calcAgentReliabilityAndEval',
     ];
     const fnTypes = {};
     for (const f of fnNames) fnTypes[f] = typeof CalcEngine[f];
@@ -1293,6 +1603,8 @@ try {
       ? CalcEngine.GPU_PRESETS : null;
     const modelPresets = CalcEngine.MODEL_PRESETS && typeof CalcEngine.MODEL_PRESETS === 'object'
       ? CalcEngine.MODEL_PRESETS : null;
+    const interconnectPresets = CalcEngine.INTERCONNECT_PRESETS && typeof CalcEngine.INTERCONNECT_PRESETS === 'object'
+      ? CalcEngine.INTERCONNECT_PRESETS : null;
     const reactScenarios = CalcEngine.REACT_SCENARIOS;
     console.log(JSON.stringify({
       ok: true,
@@ -1302,6 +1614,8 @@ try {
         gpuPresets,
         modelKeys: modelPresets ? Object.keys(modelPresets) : [],
         modelPresets,
+        interconnectKeys: interconnectPresets ? Object.keys(interconnectPresets) : [],
+        interconnectPresets,
         reactScenarios,
         reactIsArray: Array.isArray(reactScenarios),
       }
@@ -1418,9 +1732,19 @@ def calc1_params(
     prompt_len: int | None = None,
     attention_mode: str | None = None,
     flash_mla_fp8: bool = False,
+    include_kv_bytes: bool = True,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    prec_bytes = {"bf16": 2, "fp16": 2, "fp8": 1, "fp4": 0.5, "nvfp4": 0.5, "mxfp4": 0.5, "int4": 0.5}
+    prec_bytes = {
+        "bf16": 2,
+        "fp16": 2,
+        "fp8": 1,
+        "fp4": 0.5,
+        "nvfp4": 0.5625,
+        "mxfp4": 0.53125,
+        "int4": 0.5,
+        "int4_g64": 0.5625,
+    }
     p_low = precision.lower()
     kp_low = (kv_precision or precision).lower()
     bw = prec_bytes.get(p_low, 2)
@@ -1442,8 +1766,6 @@ def calc1_params(
         "b_w": bw,
         "kvPrecision": kp_low,
         "kvDtype": kp_low,
-        "kvBytes": bkv,
-        "b_kv": bkv,
         "flashMlaFp8": flash_mla_fp8,
         "batchSize": batch_size,
         "batch": batch_size,
@@ -1458,6 +1780,9 @@ def calc1_params(
         "memEff": 0.75,
         "etaM": 0.75,
     }
+    if include_kv_bytes:
+        out["kvBytes"] = bkv
+        out["b_kv"] = bkv
     if attention_mode is not None:
         out.update(
             {
@@ -1485,12 +1810,16 @@ def calc2_params(
     ep: int = 1,
     dp: int | None = None,
     microbatches: int = 32,
+    micro_batch: int = 1,
     seq_len: int = 4096,
     zero_stage: int = 1,
     optimizer: str = "adamw",
     pp_schedule: str = "1F1B",
     interleaved_v: int = 1,
     cp_mode: str = "ring",
+    activation_checkpointing: str | None = None,
+    use_sp: bool | None = None,
+    gpu: str | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     if dp is None:
@@ -1519,7 +1848,8 @@ def calc2_params(
         "numMicrobatches": microbatches,
         "M": microbatches,
         "globalBatch": microbatches * dp,
-        "microBatch": 1,
+        "microBatch": micro_batch,
+        "b": micro_batch,
         "seqLen": seq_len,
         "F": 1,
         "B": 2,
@@ -1536,6 +1866,17 @@ def calc2_params(
         "v": interleaved_v,
         "cpMode": cp_mode,
     }
+    if activation_checkpointing is not None:
+        out["activationCheckpointing"] = activation_checkpointing
+        out["recomputeMode"] = activation_checkpointing
+        out["checkpointing"] = activation_checkpointing
+    if use_sp is not None:
+        out["useSP"] = use_sp
+        out["sequenceParallel"] = use_sp
+        out["sp"] = use_sp
+    if gpu is not None:
+        out["gpu"] = gpu
+        out["gpuId"] = gpu
     if extra:
         out.update(extra)
     return out
@@ -1555,6 +1896,9 @@ def calc3_params(
     link_bw_gbs: float = 50.0,
     net_eff: float = 0.85,
     mode: str = "disaggregated",
+    kv_transfer_mode: str | None = None,
+    prefix_offload_tier: str | None = None,
+    prefix_hit_rate: float | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
@@ -1594,6 +1938,15 @@ def calc3_params(
         "tpotSloMs": 50,
         "mode": mode,
     }
+    if kv_transfer_mode is not None:
+        out["kvTransferMode"] = kv_transfer_mode
+        out["transferMode"] = kv_transfer_mode
+    if prefix_offload_tier is not None:
+        out["prefixOffloadTier"] = prefix_offload_tier
+        out["offloadTier"] = prefix_offload_tier
+    if prefix_hit_rate is not None:
+        out["prefixHitRate"] = prefix_hit_rate
+        out["cacheHitRate"] = prefix_hit_rate
     if extra:
         out.update(extra)
     return out
@@ -1613,6 +1966,8 @@ def calc4_params(
     bias_rate: float | None = 0.05,
     routing_mode: str = "aux_loss_free",
     seed: int = 42,
+    capacity_factor: float | None = None,
+    zipf_skew: float | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
@@ -1649,6 +2004,12 @@ def calc4_params(
     if bias_rate is not None:
         out["biasRate"] = bias_rate
         out["gamma"] = bias_rate
+    if capacity_factor is not None:
+        out["capacityFactor"] = capacity_factor
+        out["cf"] = capacity_factor
+    if zipf_skew is not None:
+        out["zipfSkew"] = zipf_skew
+        out["skewAlpha"] = zipf_skew
     if extra:
         out.update(extra)
     return out
@@ -1666,13 +2027,19 @@ def calc5_params(
     eps_low: float = 0.2,
     eps_high: float = 0.2,
     dapo_eps_high: float = 0.28,
+    cispo_ratio: float | None = None,
+    log_pi_ref_over_pi_theta: float | None = None,
+    rollout_logp_drift: float | None = None,
+    tis_cap: float | None = None,
+    outlier_rollout_index: int | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rews = rewards if rewards is not None else [1, 0, 0, 0]
     lens = lengths if lengths is not None else [200, 100, 500, 1000]
+    target_outlier_idx = (len(rews) - 1) if outlier_rollout_index is None else outlier_rollout_index
     rollouts = []
     for idx, (r, ln) in enumerate(zip(rews, lens)):
-        is_last = idx == len(rews) - 1
+        is_outlier_target = idx == target_outlier_idx
         rollouts.append(
             {
                 "id": idx + 1,
@@ -1682,8 +2049,8 @@ def calc5_params(
                 "len": ln,
                 "meanRatio": gspo_base_ratio,
                 "baseRatio": gspo_base_ratio,
-                "outlierCount": gspo_outlier_tokens if is_last else 0,
-                "outlierRatio": gspo_outlier_ratio if is_last else gspo_base_ratio,
+                "outlierCount": gspo_outlier_tokens if is_outlier_target else 0,
+                "outlierRatio": gspo_outlier_ratio if is_outlier_target else gspo_base_ratio,
             }
         )
     out: dict[str, Any] = {
@@ -1707,6 +2074,22 @@ def calc5_params(
         "outlierCount": gspo_outlier_tokens,
         "outlierRatio": gspo_outlier_ratio,
     }
+    if cispo_ratio is not None:
+        out["cispoRatio"] = cispo_ratio
+        out["probeRatio"] = cispo_ratio
+        out["tokenRatio"] = cispo_ratio
+        out["rho"] = cispo_ratio
+    if log_pi_ref_over_pi_theta is not None:
+        out["logPiRefOverPiTheta"] = log_pi_ref_over_pi_theta
+        out["klLogRatio"] = log_pi_ref_over_pi_theta
+        out["logRatio"] = log_pi_ref_over_pi_theta
+    if rollout_logp_drift is not None:
+        out["rolloutLogpDrift"] = rollout_logp_drift
+        out["logpDrift"] = rollout_logp_drift
+        out["tisDrift"] = rollout_logp_drift
+    if tis_cap is not None:
+        out["tisCap"] = tis_cap
+        out["C_tis"] = tis_cap
     if extra:
         out.update(extra)
     return out
@@ -1728,6 +2111,9 @@ def calc6_params(
     compaction_enabled: bool = False,
     context_window: int = 128000,
     subagents: int = 0,
+    cache_model: str | None = None,
+    compaction_mode: str | None = None,
+    compact_threshold: int | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
@@ -1774,6 +2160,160 @@ def calc6_params(
         "subAgents": subagents,
         "numSubagents": subagents,
         "M": subagents,
+    }
+    if cache_model is not None:
+        out["cacheModel"] = cache_model
+        out["providerCacheModel"] = cache_model
+        out["billingModel"] = cache_model
+    if compaction_mode is not None:
+        out["compactionMode"] = compaction_mode
+        out["compactionStrategy"] = compaction_mode
+    if compact_threshold is not None:
+        out["compactThreshold"] = compact_threshold
+        out["compactionThreshold"] = compact_threshold
+    if extra:
+        out.update(extra)
+    return out
+
+
+def calc7_params(
+    *,
+    gpu: str = "h100_sxm",
+    model: str = "llama3_70b",
+    weight_precision: str = "fp8",
+    kv_precision: str = "fp8",
+    num_gpus: int = 2,
+    batch_size: int = 1,
+    seq_len: int = 512,
+    gamma: int = 4,
+    alpha: float = 0.75,
+    draft_cost_ratio: float = 0.04,
+    tree_nodes: int | None = None,
+    compute_util: float = 0.60,
+    mem_bw_util: float = 0.75,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "gpu": gpu,
+        "gpuId": gpu,
+        "model": model,
+        "modelId": model,
+        "weightPrecision": weight_precision,
+        "precision": weight_precision,
+        "kvPrecision": kv_precision,
+        "numGpus": num_gpus,
+        "gpuCount": num_gpus,
+        "Ng": num_gpus,
+        "batchSize": batch_size,
+        "batch": batch_size,
+        "B": batch_size,
+        "seqLen": seq_len,
+        "contextLen": seq_len,
+        "S": seq_len,
+        "gamma": gamma,
+        "draftSteps": gamma,
+        "alpha": alpha,
+        "acceptRate": alpha,
+        "acceptanceRate": alpha,
+        "draftCostRatio": draft_cost_ratio,
+        "c": draft_cost_ratio,
+        "draftRatio": draft_cost_ratio,
+        "computeUtil": compute_util,
+        "computeEff": compute_util,
+        "etaC": compute_util,
+        "memBwUtil": mem_bw_util,
+        "memEff": mem_bw_util,
+        "etaM": mem_bw_util,
+    }
+    if tree_nodes is not None:
+        out["treeNodes"] = tree_nodes
+        out["V"] = tree_nodes
+    if extra:
+        out.update(extra)
+    return out
+
+
+def calc8_params(
+    *,
+    collective: str = "allreduce",
+    ranks: int = 8,
+    message_mb: float = 64.0,
+    interconnect: str = "nvlink4_8gpu",
+    compute_window_ms: float = 0.50,
+    comm_backend: str = "nccl_sm_tax",
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "collective": collective,
+        "op": collective,
+        "collectiveOp": collective,
+        "ranks": ranks,
+        "worldSize": ranks,
+        "numRanks": ranks,
+        "N": ranks,
+        "messageMB": message_mb,
+        "messageSizeMB": message_mb,
+        "M": message_mb,
+        "interconnect": interconnect,
+        "interconnectId": interconnect,
+        "fabric": interconnect,
+        "computeWindowMs": compute_window_ms,
+        "computeMs": compute_window_ms,
+        "commBackend": comm_backend,
+        "backend": comm_backend,
+    }
+    if extra:
+        out.update(extra)
+    return out
+
+
+def calc9_params(
+    *,
+    step_semantic_acc: float = 0.98,
+    step_syntax_err: float = 0.008,
+    constrained_decoding: bool = False,
+    steps_per_task: int = 15,
+    trials_k: int = 5,
+    cost_per_run: float = 0.25,
+    target_sla: float = 0.90,
+    tp: int = 72,
+    fp: int = 18,
+    fn: int = 8,
+    tn: int = 102,
+    unlabeled_judge_pass_rate: float = 0.55,
+    extra: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "stepSemanticAcc": step_semantic_acc,
+        "pSem": step_semantic_acc,
+        "semanticAcc": step_semantic_acc,
+        "stepSyntaxErr": step_syntax_err,
+        "pSyn": step_syntax_err,
+        "syntaxErr": step_syntax_err,
+        "constrainedDecoding": constrained_decoding,
+        "xgrammarEnabled": constrained_decoding,
+        "stepsPerTask": steps_per_task,
+        "steps": steps_per_task,
+        "N": steps_per_task,
+        "trialsK": trials_k,
+        "k": trials_k,
+        "trials": trials_k,
+        "costPerRun": cost_per_run,
+        "runCost": cost_per_run,
+        "targetSla": target_sla,
+        "targetReliability": target_sla,
+        "tp": tp,
+        "TP": tp,
+        "fp": fp,
+        "FP": fp,
+        "fn": fn,
+        "FN": fn,
+        "tn": tn,
+        "TN": tn,
+        "unlabeledJudgePassRate": unlabeled_judge_pass_rate,
+        "judgePassRate": unlabeled_judge_pass_rate,
+        "rawPassRate": unlabeled_judge_pass_rate,
+        "pJudge": unlabeled_judge_pass_rate,
     }
     if extra:
         out.update(extra)
@@ -2076,20 +2616,21 @@ DESC_CALC6_UNCACHED = {
 DESC_CALC6_HIT_RATE = {
     "name": "hitRate",
     "exactPaths": [
-        "hitRate", "hitRatePct", "cacheHitRate", "kvHitRate",
-        "stable.hitRate", "stable.hitRatePct",
+        "hitRate", "hitRatePct", "cacheHitRate", "cacheHitRatePct", "kvHitRate",
+        "stable.hitRate", "stable.hitRatePct", "stable.cacheHitRate", "stable.cacheHitRatePct",
     ],
     "requiredTokenGroups": [["hit", "rate"], ["hit", "pct"]],
     "forbiddenTokens": ["mutated"],
+    "unitGroup": "pct",
     "expectedType": "number",
 }
 
 DESC_CALC6_ACTIVE_HIT_RATE = {
     "name": "activeHitRate",
     "exactPaths": [
-        "active.hitRatePct", "active.hitRate",
-        "hitRate", "hitRatePct", "cacheHitRate", "kvHitRate",
-        "mutated.hitRate", "mutated.hitRatePct",
+        "active.hitRatePct", "active.hitRate", "active.cacheHitRatePct", "active.cacheHitRate",
+        "hitRate", "hitRatePct", "cacheHitRate", "cacheHitRatePct", "kvHitRate",
+        "mutated.hitRate", "mutated.hitRatePct", "mutated.cacheHitRate", "mutated.cacheHitRatePct",
     ],
     "requiredTokenGroups": [
         ["active", "hit", "rate"],
@@ -2098,6 +2639,7 @@ DESC_CALC6_ACTIVE_HIT_RATE = {
         ["hit", "pct"],
     ],
     "forbiddenTokens": ["stable"],
+    "unitGroup": "pct",
     "expectedType": "number",
 }
 
@@ -2169,6 +2711,630 @@ DESC_CALC6_COST_MULT = {
     ],
     "requiredTokenGroups": [["cost", "multiplier"], ["cost", "ratio"], ["mutation", "multiplier"]],
     "forbiddenTokens": ["prefill", "compute", "multi"],
+    "expectedType": "number",
+}
+
+# --- v2 Non-Vacuous Semantic Descriptors (ZERO 'expected' key!) ---
+
+DESC_CALC2_ACT_STAGE_PEAK = {
+    "name": "actStagePeak",
+    "exactPaths": [
+        "activation.stagePeakBytes", "activation.stagePeakGB", "activation.stagePeakGiB",
+        "memory.stageActivationPeakBytes", "memory.stageActivationPeakGB", "memory.stageActivationPeakGiB",
+        "memory.activationPeakBytes", "memory.activationPeakGB", "memory.activationPeakGiB",
+        "memory.activationBytes", "memory.activationGB", "memory.activationGiB",
+        "activationPeakBytes", "activationPeakGB", "activationPeakGiB",
+        "stageActivationGB", "stageActivationBytes", "activationMemoryGB", "activationMemGB",
+        "activationBytes", "activationGB", "activationGiB",
+    ],
+    "requiredTokenGroups": [
+        ["activation", "bytes"], ["activation", "gb"], ["activation", "gib"],
+        ["activation", "mem"], ["act", "peak", "gb"],
+    ],
+    "forbiddenTokens": ["per", "layer", "share", "pct", "ratio", "static", "total", "inflight", "multiplier", "mult", "kv"],
+    "unitGroup": "bytes",
+    "expectedType": "number",
+}
+
+DESC_CALC2_ACT_ATTN_SHARE = {
+    "name": "actAttnShare",
+    "exactPaths": [
+        "activation.attnSharePct", "activation.attentionSharePct", "activation.attnShare",
+        "memory.attnActivationSharePct", "memory.attnSharePct",
+        "attnActivationSharePct", "attnSharePct",
+    ],
+    "requiredTokenGroups": [["attn", "share"], ["attention", "share"]],
+    "forbiddenTokens": ["bytes", "gb"],
+    "expectedType": "number",
+}
+
+DESC_CALC2_RECOMPUTE_OVERHEAD_PCT = {
+    "name": "recomputeOverheadPct",
+    "exactPaths": [
+        "activation.recomputeFlopOverheadPct", "activation.recomputeOverheadPct",
+        "memory.recomputeFlopOverheadPct", "memory.recomputeOverheadPct",
+        "mfuBreakdown.recomputeFlopOverheadPct", "mfuBreakdown.recomputeOverheadPct",
+        "recomputeFlopOverheadPct", "recomputeOverheadPct",
+    ],
+    "requiredTokenGroups": [
+        ["recompute", "overhead", "pct"], ["recompute", "flop", "pct"],
+        ["recompute", "pct"], ["recompute", "overhead"],
+    ],
+    "forbiddenTokens": ["bytes", "gb", "flops"],
+    "expectedType": "number",
+}
+
+DESC_CALC2_MFU_BREAKDOWN = {
+    "name": "mfuBreakdown",
+    "exactPaths": ["mfuBreakdown", "mfu", "stepBreakdown"],
+    "requiredTokenGroups": [["mfu", "breakdown"]],
+    "forbiddenTokens": [],
+    "expectedType": "object",
+}
+
+DESC_CALC2_USEFUL_FLOPS = {
+    "name": "usefulTrainFlops",
+    "exactPaths": ["mfuBreakdown.usefulTrainFlops", "mfuBreakdown.usefulFlops", "usefulTrainFlops"],
+    "requiredTokenGroups": [["useful", "flops"]],
+    "forbiddenTokens": ["recompute", "pct"],
+    "expectedType": "number",
+}
+
+DESC_CALC2_RECOMPUTE_FLOPS = {
+    "name": "recomputeFlops",
+    "exactPaths": ["mfuBreakdown.recomputeFlops", "recomputeFlops"],
+    "requiredTokenGroups": [["recompute", "flops"]],
+    "forbiddenTokens": ["useful", "pct", "overhead"],
+    "expectedType": "number",
+}
+
+DESC_CALC2_PP_ACT_MULT = {
+    "name": "ppActMult",
+    "exactPaths": [
+        "pipeline.inFlightMicrobatches", "pipeline.activationPeak",
+        "pipeline.inFlightPeak", "pipeline.activationPeakStages",
+        "memory.inFlightPeak", "pp.inFlightMicrobatches", "pp.activationPeak",
+        "inFlightMicrobatches", "activationPeak", "inFlightPeak", "activationStages",
+        "pipeline.activationMultiplier", "pipeline.actMultiplier",
+        "pp.activationMultiplier",
+        "activationMultiplier", "actMemMultiplier", "activationPeakMultiplier",
+    ],
+    "requiredTokenGroups": [
+        ["in", "flight"], ["activation", "peak"],
+        ["activation", "multiplier"], ["activation", "mult"], ["act", "mult"],
+    ],
+    "forbiddenTokens": ["gb", "gib", "bytes", "mb", "flops"],
+    "expectedType": "number",
+}
+
+DESC_CALC2_MFU_PCT = {
+    "name": "mfuPct",
+    "exactPaths": [
+        "mfuBreakdown.estimatedMfuPct", "mfuBreakdown.mfuPct", "mfuBreakdown.mfu",
+        "estimatedMfuPct", "mfuPct",
+    ],
+    "requiredTokenGroups": [["mfu", "pct"], ["estimated", "mfu"]],
+    "forbiddenTokens": ["bytes", "flops", "time"],
+    "expectedType": "number",
+}
+
+DESC_CALC3_EXPOSED_KV_MS = {
+    "name": "exposedKvMs",
+    "exactPaths": [
+        "baseLatencies.exposedKvTransferMs", "baseLatencies.kvTransferExposedMs",
+        "baseLatencies.effectiveKvTransferMs", "kvTransfer.exposedMs",
+        "modes.disaggregated.exposedKvTransferMs", "modes.disaggregated.exposedKvMs",
+        "modes.disaggregated.kvTransferMs", "disaggregated.exposedKvMs",
+        "exposedKvTransferMs", "exposedKvMs", "kvExposedMs", "tKvExposedMs",
+        "baseLatencies.kvTransferMs",
+    ],
+    "requiredTokenGroups": [
+        ["exposed", "kv"], ["effective", "kv", "transfer"], ["kv", "transfer", "ms"],
+    ],
+    "forbiddenTokens": ["bw", "bytes", "gb"],
+    "expectedType": "number",
+}
+
+DESC_CALC3_TTFT_MS = {
+    "name": "disaggTtftMs",
+    "exactPaths": [
+        "modes.disaggregated.ttftMs", "modes.disagg.ttftMs",
+        "disaggregated.ttftMs", "active.ttftMs", "summary.ttftMs", "ttftMs",
+    ],
+    "requiredTokenGroups": [["disaggregated", "ttft"], ["disagg", "ttft"]],
+    "forbiddenTokens": ["slo", "colocated", "static", "chunk", "chunked"],
+    "expectedType": "number",
+}
+
+DESC_CALC4_MLA_PREFILL_DECOMPRESSED = {
+    "name": "mlaPrefillDecompressed",
+    "exactPaths": [
+        "attention.mlaPrefillDecompressedFlops", "attention.prefillDecompressedFlops",
+        "attention.mlaPrefill.decompressedFlops", "mla.prefillDecompressedFlops",
+        "mlaPrefill.decompressedFlops", "mlaPrefillDecompressedFlops",
+    ],
+    "requiredTokenGroups": [
+        ["mla", "prefill", "decompressed"], ["prefill", "decompressed", "flops"],
+        ["mla", "prefill", "decomp"],
+    ],
+    "forbiddenTokens": ["absorbed", "ratio", "bytes"],
+    "expectedType": "number",
+}
+
+DESC_CALC4_MLA_PREFILL_ABSORBED = {
+    "name": "mlaPrefillAbsorbed",
+    "exactPaths": [
+        "attention.mlaPrefillAbsorbedFlops", "attention.prefillAbsorbedFlops",
+        "attention.mlaPrefill.absorbedFlops", "mla.prefillAbsorbedFlops",
+        "mlaPrefill.absorbedFlops", "mlaPrefillAbsorbedFlops",
+    ],
+    "requiredTokenGroups": [
+        ["mla", "prefill", "absorbed"], ["prefill", "absorbed", "flops"],
+        ["mla", "prefill", "absorb"],
+    ],
+    "forbiddenTokens": ["decompressed", "ratio", "bytes"],
+    "expectedType": "number",
+}
+
+DESC_CALC4_MLA_PREFILL_RATIO = {
+    "name": "mlaPrefillRatio",
+    "exactPaths": [
+        "attention.mlaPrefillFlopRatio", "attention.mlaPrefill.flopRatio",
+        "mla.prefillFlopRatio", "mla.absorbedToDecompressedRatio", "mlaPrefillFlopRatio",
+    ],
+    "requiredTokenGroups": [["mla", "prefill", "ratio"], ["absorbed", "decompressed", "ratio"]],
+    "forbiddenTokens": ["bytes"],
+    "expectedType": "number",
+}
+
+DESC_CALC4_MOE_DROPPED_PCT = {
+    "name": "moeDroppedPct",
+    "exactPaths": [
+        "moeRouting.capacity.droppedTokenPct", "moeRouting.tokenChoice.droppedTokenPct",
+        "moeRouting.capacityMetrics.droppedTokenPct", "moeRouting.droppedTokenPct",
+        "moe.droppedTokenPct", "moe.droppedPct", "droppedTokenPct",
+    ],
+    "requiredTokenGroups": [
+        ["dropped", "token", "pct"], ["drop", "pct"], ["dropped", "pct"], ["dropped", "rate"],
+    ],
+    "forbiddenTokens": ["dropless", "megablocks"],
+    "expectedType": "number",
+}
+
+DESC_RLOO_ADV = {
+    "name": "rlooAdvantages",
+    "exactPaths": ["rloo.advantages", "rlooAdvantages", "rloo.adv"],
+    "arrayObjectPaths": [
+        {"arrayPath": "rloo.rollouts", "itemFields": ["advantage", "adv", "A"]},
+        {"arrayPath": "rollouts", "itemFields": ["rloo.advantage", "rloo.adv", "rloo.A", "rlooAdvantage", "rlooAdv"]},
+    ],
+    "requiredTokenGroups": [["rloo", "advantages"], ["rloo", "adv"]],
+    "forbiddenTokens": ["grpo", "drgrpo", "weight", "token", "cispo"],
+    "expectedType": "number[]",
+}
+
+DESC_CISPO_GRAD_MULT = {
+    "name": "cispoGradMult",
+    "exactPaths": [
+        "cispo.effectiveGradMult", "cispo.gradMult", "cispo.gradientMult",
+        "cispo.gradientMultiplier", "summary.cispoGradMult",
+        "cispoEffectiveGradMult", "cispoGradMult",
+    ],
+    "arrayObjectPaths": [
+        {"arrayPath": "rollouts", "itemFields": ["cispo.effectiveGradMult", "cispo.gradMult"], "selectIndex": 0},
+    ],
+    "requiredTokenGroups": [["cispo", "grad"], ["cispo", "mult"]],
+    "forbiddenTokens": ["grpo", "dapo", "weight", "clip", "baseline"],
+    "expectedType": "number",
+}
+
+DESC_GRPO_CLIPPED_GRAD_MULT = {
+    "name": "grpoClippedGradMult",
+    "exactPaths": [
+        "cispo.grpoGradMult", "cispo.dapoGradMult", "cispo.baselineGradMult",
+        "cispo.clippedGrpoGradMult", "cispo.grpoEffectiveGradMult", "grpoClippedGradMult",
+    ],
+    "requiredTokenGroups": [["cispo", "grpo", "grad"], ["cispo", "dapo", "grad"], ["grpo", "clipped", "grad"]],
+    "forbiddenTokens": [],
+    "expectedType": "number",
+}
+
+DESC_KL_K1 = {
+    "name": "klK1",
+    "exactPaths": ["klEstimators.k1", "kl.k1", "schulmanKl.k1", "k1"],
+    "requiredTokenGroups": [["kl", "k1"], ["schulman", "k1"]],
+    "forbiddenTokens": ["k2", "k3"],
+    "expectedType": "number",
+}
+
+DESC_KL_K2 = {
+    "name": "klK2",
+    "exactPaths": ["klEstimators.k2", "kl.k2", "schulmanKl.k2", "k2"],
+    "requiredTokenGroups": [["kl", "k2"], ["schulman", "k2"]],
+    "forbiddenTokens": ["k1", "k3"],
+    "expectedType": "number",
+}
+
+DESC_KL_K3 = {
+    "name": "klK3",
+    "exactPaths": ["klEstimators.k3", "kl.k3", "schulmanKl.k3", "k3"],
+    "requiredTokenGroups": [["kl", "k3"], ["schulman", "k3"]],
+    "forbiddenTokens": ["k1", "k2"],
+    "expectedType": "number",
+}
+
+DESC_TIS_WEIGHT = {
+    "name": "tisWeight",
+    "exactPaths": [
+        "tis.wTis", "tis.w_tis", "tis.weight", "tis.factor", "tis.truncatedWeight",
+        "wTis", "w_tis", "tisWeight", "tisFactor",
+    ],
+    "requiredTokenGroups": [["tis", "weight"], ["tis", "factor"], ["w", "tis"]],
+    "forbiddenTokens": ["cap", "raw", "drift", "unclipped"],
+    "expectedType": "number",
+}
+
+DESC_CALC6_BREAKEVEN_READS = {
+    "name": "breakEvenReads",
+    "exactPaths": [
+        "cacheEconomics.breakEvenReads", "cacheModel.breakEvenReads",
+        "cachePolicy.breakEvenReads", "pricing.breakEvenReads", "provider.breakEvenReads",
+        "active.breakEvenReads", "stable.breakEvenReads",
+        "writeBreakEvenReads", "breakEvenReads", "breakEvenReadCount",
+    ],
+    "requiredTokenGroups": [["break", "even", "reads"], ["breakeven", "reads"], ["break", "even"]],
+    "forbiddenTokens": ["batch", "tokens"],
+    "expectedType": "number",
+}
+
+DESC_SPEC_EXPECTED_TOKENS = {
+    "name": "specExpectedTokens",
+    "exactPaths": [
+        "expectedAcceptedTokens", "expectedTokens", "eTau", "E_tau",
+        "expectedTau", "meanAcceptedTokens", "acceptance.expectedTokens",
+        "speculative.expectedAcceptedTokens", "speculative.eTau",
+        "speculation.expectedAcceptedTokens", "metrics.expectedAcceptedTokens",
+        "metrics.eTau", "summary.expectedAcceptedTokens",
+    ],
+    "requiredTokenGroups": [
+        ["expected", "accepted"], ["expected", "tau"], ["e", "tau"], ["expected", "tokens"],
+    ],
+    "forbiddenTokens": ["tree", "rate", "alpha", "curve", "ratio", "cost", "draft"],
+    "expectedType": "number",
+}
+
+DESC_SPEC_SPEEDUP = {
+    "name": "specSpeedup",
+    "exactPaths": [
+        "speedup", "netSpeedup", "effectiveSpeedup", "speculativeSpeedup", "currentSpeedup",
+        "current.speedup", "active.speedup", "summary.speedup", "atBatch.speedup",
+        "metrics.speedup", "speculative.speedup",
+    ],
+    "requiredTokenGroups": [["net", "speedup"], ["spec", "speedup"], ["effective", "speedup"], ["speedup"]],
+    "forbiddenTokens": ["peak", "max", "asymptotic", "curve", "base", "min", "theoretical", "limit", "array"],
+    "expectedType": "number",
+}
+
+DESC_SPEC_BREAK_EVEN_BATCH = {
+    "name": "specBreakEvenBatch",
+    "exactPaths": [
+        "breakEvenBatch", "breakEvenBatchSize", "bBreakEven", "B_break_even",
+        "bBe", "B_be", "breakevenBatch", "breakEven.batch",
+        "summary.breakEvenBatch", "metrics.breakEvenBatch",
+    ],
+    "requiredTokenGroups": [
+        ["break", "even", "batch"], ["breakeven", "batch"], ["b", "be"], ["break", "even"],
+    ],
+    "forbiddenTokens": ["curve", "pct", "warning", "reads"],
+    "expectedType": "number|null",
+}
+
+DESC_SPEC_BASE_TPOT_MS = {
+    "name": "specBaseTpotMs",
+    "exactPaths": ["baseTpotMs", "baselineTpotMs", "tBaseMs", "current.baseTpotMs"],
+    "requiredTokenGroups": [["base", "tpot"], ["baseline", "tpot"]],
+    "forbiddenTokens": ["spec", "eff", "effective", "curve"],
+    "expectedType": "number",
+}
+
+DESC_SPEC_EFF_TPOT_MS = {
+    "name": "specEffTpotMs",
+    "exactPaths": ["specEffectiveTpotMs", "effectiveTpotMs", "specTpotMs", "current.specTpotMs"],
+    "requiredTokenGroups": [["effective", "tpot"], ["spec", "tpot"]],
+    "forbiddenTokens": ["base", "baseline", "curve"],
+    "expectedType": "number",
+}
+
+DESC_COMM_RING_US = {
+    "name": "commRingUs",
+    "exactPaths": [
+        "algorithms.ring.latencyUs", "ring.latencyUs", "ring.timeUs",
+        "ringLatencyUs", "ringUs", "algorithms.ring.latencyMs", "ring.latencyMs",
+    ],
+    "requiredTokenGroups": [["ring", "latency"], ["ring", "us"]],
+    "forbiddenTokens": ["bw", "bus", "alg", "crossover", "tree", "sharp", "nvls"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_RING_BUSBW = {
+    "name": "commRingBusBw",
+    "exactPaths": [
+        "algorithms.ring.busBwGBs", "algorithms.ring.busBwGBps", "algorithms.ring.busBw",
+        "ring.busBwGBs", "ring.busBwGBps", "ring.busBw",
+        "ringBusBwGBs", "ringBusBwGBps", "ringBusBw",
+    ],
+    "requiredTokenGroups": [["ring", "bus", "bw"]],
+    "forbiddenTokens": ["alg", "tree", "sharp", "nvls", "latency", "us"],
+    "expectedType": "number",
+}
+
+DESC_COMM_TREE_US = {
+    "name": "commTreeUs",
+    "exactPaths": [
+        "algorithms.tree.latencyUs", "tree.latencyUs", "tree.timeUs",
+        "treeLatencyUs", "treeUs", "algorithms.tree.latencyMs", "tree.latencyMs",
+    ],
+    "requiredTokenGroups": [["tree", "latency"], ["tree", "us"]],
+    "forbiddenTokens": ["bw", "bus", "alg", "crossover", "ring", "sharp", "nvls"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_SHARP_US = {
+    "name": "commSharpUs",
+    "exactPaths": [
+        "algorithms.sharp.latencyUs", "algorithms.nvls.latencyUs", "algorithms.nvlsSharp.latencyUs",
+        "sharp.latencyUs", "nvls.latencyUs", "nvlsSharp.latencyUs",
+        "sharpLatencyUs", "sharpUs", "nvlsLatencyUs", "nvlsUs",
+        "algorithms.sharp.latencyMs", "sharp.latencyMs",
+    ],
+    "requiredTokenGroups": [["sharp", "latency"], ["sharp", "us"], ["nvls", "latency"], ["nvls", "us"]],
+    "forbiddenTokens": ["bw", "bus", "alg", "crossover", "ring", "tree"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_SHARP_BUSBW = {
+    "name": "commSharpBusBw",
+    "exactPaths": [
+        "algorithms.sharp.busBwGBs", "algorithms.sharp.busBwGBps", "algorithms.nvls.busBwGBs",
+        "algorithms.nvls.busBwGBps", "sharp.busBwGBs", "sharp.busBwGBps", "sharp.busBw",
+        "nvls.busBwGBs", "nvls.busBwGBps", "sharpBusBwGBs", "sharpBusBwGBps", "sharpBusBw",
+    ],
+    "requiredTokenGroups": [["sharp", "bus", "bw"], ["nvls", "bus", "bw"]],
+    "forbiddenTokens": ["alg", "ring", "tree", "latency", "us"],
+    "expectedType": "number",
+}
+
+DESC_COMM_CROSSOVER_MB = {
+    "name": "commCrossoverMB",
+    "exactPaths": [
+        "crossoverMB", "ringTreeCrossoverMB", "mStarMB", "crossover.sizeMB",
+        "crossover.messageMB", "crossoverSizeMB", "crossoverBytes", "mStarBytes",
+    ],
+    "requiredTokenGroups": [["crossover", "mb"], ["m", "star"], ["crossover", "size"]],
+    "forbiddenTokens": ["us", "ms", "bw"],
+    "unitGroup": "bytes",
+    "expectedType": "number",
+}
+
+DESC_COMM_EFF_COMPUTE_MS = {
+    "name": "commEffComputeMs",
+    "exactPaths": [
+        "overlap.effectiveComputeMs", "effectiveComputeMs", "computeEffMs",
+        "overlap.computeEffMs", "effectiveComputeTimeMs", "overlap.tCompEffMs",
+        "overlap.effectiveComputeUs", "effectiveComputeUs",
+    ],
+    "requiredTokenGroups": [["effective", "compute"], ["compute", "eff"]],
+    "forbiddenTokens": ["comm", "exposed", "step", "tax", "pct", "ratio"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_A2A_DEEPEP_US = {
+    "name": "commA2aDeepepUs",
+    "exactPaths": [
+        "alltoall.deepepIbgda.latencyUs", "alltoall.deepep_ibgda.latencyUs", "alltoall.deepep.latencyUs",
+        "transports.deepep_ibgda.latencyUs", "transports.deepepIbgda.latencyUs",
+        "backends.deepep_ibgda.latencyUs", "deepepIbgdaUs", "deepepUs", "deepepLatencyUs",
+    ],
+    "requiredTokenGroups": [["deepep", "latency"], ["deepep", "us"]],
+    "forbiddenTokens": ["bw", "bus", "uccl", "nccl", "roce"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_A2A_UCCL_US = {
+    "name": "commA2aUcclUs",
+    "exactPaths": [
+        "alltoall.ucclEp.latencyUs", "alltoall.uccl_ep.latencyUs", "alltoall.uccl.latencyUs",
+        "transports.uccl_ep.latencyUs", "transports.ucclEp.latencyUs",
+        "backends.uccl_ep.latencyUs", "ucclEpUs", "ucclUs", "ucclLatencyUs",
+    ],
+    "requiredTokenGroups": [["uccl", "latency"], ["uccl", "us"]],
+    "forbiddenTokens": ["bw", "bus", "deepep", "nccl", "roce"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_A2A_NCCL_US = {
+    "name": "commA2aNcclUs",
+    "exactPaths": [
+        "alltoall.ncclA2a.latencyUs", "alltoall.nccl_a2a.latencyUs", "alltoall.nccl.latencyUs",
+        "transports.nccl_a2a.latencyUs", "transports.ncclA2a.latencyUs",
+        "backends.nccl_a2a.latencyUs", "ncclA2aUs", "ncclLatencyUs",
+    ],
+    "requiredTokenGroups": [["nccl", "a2a", "latency"], ["nccl", "a2a", "us"], ["nccl", "latency"]],
+    "forbiddenTokens": ["bw", "bus", "deepep", "uccl", "roce", "ring", "tree", "sharp"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_COMM_A2A_ROCE_US = {
+    "name": "commA2aRoceUs",
+    "exactPaths": [
+        "alltoall.rocev2Ecmp.latencyUs", "alltoall.rocev2_ecmp.latencyUs", "alltoall.roce.latencyUs",
+        "transports.rocev2_ecmp.latencyUs", "transports.rocev2Ecmp.latencyUs",
+        "backends.rocev2_ecmp.latencyUs", "roceEcmpUs", "rocev2EcmpUs", "roceLatencyUs",
+    ],
+    "requiredTokenGroups": [["rocev2", "latency"], ["roce", "latency"], ["roce", "us"], ["ecmp", "latency"]],
+    "forbiddenTokens": ["bw", "bus", "deepep", "uccl", "nccl"],
+    "unitGroup": "time_us",
+    "expectedType": "number",
+}
+
+DESC_AGENT_P_TASK = {
+    "name": "agentPTask",
+    "exactPaths": [
+        "reliability.active.pTask", "reliability.pTask", "reliability.taskSuccessProb",
+        "reliability.taskSuccessRate", "passK.pTask", "active.pTask",
+        "pTask", "p_task", "taskSuccessProb", "taskPassRate",
+    ],
+    "requiredTokenGroups": [["p", "task"], ["task", "pass"], ["task", "success"]],
+    "forbiddenTokens": ["unconstrained", "constrained", "req", "target", "step", "curve", "judge", "delta", "lift"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_AGENT_PASS_AT_K = {
+    "name": "agentPassAtK",
+    "exactPaths": [
+        "reliability.active.passAtKPct", "reliability.active.passAtK",
+        "reliability.passAtKPct", "reliability.passAtK",
+        "passK.passAtKPct", "passK.passAtK", "active.passAtKPct", "active.passAtK",
+        "passAtKPct", "passAtK", "pass_at_k",
+    ],
+    "requiredTokenGroups": [["pass", "at", "k"]],
+    "forbiddenTokens": ["pow", "power", "hat", "caret", "curve", "unconstrained", "constrained", "lift", "delta"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_AGENT_PASS_POW_K = {
+    "name": "agentPassPowK",
+    "exactPaths": [
+        "reliability.active.passPowKPct", "reliability.active.passPowK",
+        "reliability.passPowKPct", "reliability.passPowK", "reliability.passCaretK",
+        "reliability.passHatK", "reliability.passPowerK",
+        "passK.passPowKPct", "passK.passPowK", "active.passPowKPct", "active.passPowK",
+        "passPowKPct", "passPowK", "pass_pow_k", "passHatK", "passCaretK",
+    ],
+    "requiredTokenGroups": [["pass", "pow"], ["pass", "hat"], ["pass", "caret"], ["pass", "power"]],
+    "forbiddenTokens": ["at", "curve", "lift", "ratio", "delta", "unconstrained", "constrained"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_AGENT_P_STEP_REQ = {
+    "name": "agentPStepReq",
+    "exactPaths": [
+        "reliability.pStepReqPct", "reliability.pStepReq",
+        "reliability.requiredStepAcc", "reliability.requiredStepReliability",
+        "passK.pStepReqPct", "passK.pStepReq",
+        "pStepReqPct", "pStepReq", "requiredStepAcc", "requiredStepReliability",
+    ],
+    "requiredTokenGroups": [["step", "req"], ["required", "step"]],
+    "forbiddenTokens": ["curve", "cost"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_JUDGE_PO = {
+    "name": "judgePo",
+    "exactPaths": [
+        "judge.poPct", "judge.po", "judge.pO", "judge.p_o", "judge.observedAgreement",
+        "calibration.poPct", "calibration.po", "calibration.pO", "calibration.p_o", "calibration.observedAgreement",
+        "judgeCalibration.poPct", "judgeCalibration.po", "judgeCalibration.pO", "judgeCalibration.p_o", "judgeCalibration.observedAgreement",
+        "poPct", "po", "pO", "p_o", "observedAgreement",
+    ],
+    "requiredTokenGroups": [
+        ["observed", "agreement"],
+        ["judge", "po"], ["calibration", "po"],
+        ["judge", "p", "o"], ["calibration", "p", "o"],
+    ],
+    "forbiddenTokens": ["expected", "chance", "kappa"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_JUDGE_PE = {
+    "name": "judgePe",
+    "exactPaths": [
+        "judge.pePct", "judge.pe", "judge.pE", "judge.p_e", "judge.chanceAgreement", "judge.expectedAgreement",
+        "calibration.pePct", "calibration.pe", "calibration.pE", "calibration.p_e", "calibration.chanceAgreement",
+        "judgeCalibration.pePct", "judgeCalibration.pe", "judgeCalibration.pE", "judgeCalibration.p_e", "judgeCalibration.chanceAgreement", "judgeCalibration.expectedAgreement",
+        "pePct", "pe", "pE", "p_e", "chanceAgreement", "expectedAgreement",
+    ],
+    "requiredTokenGroups": [
+        ["chance", "agreement"], ["expected", "agreement"],
+        ["judge", "pe"], ["calibration", "pe"],
+        ["judge", "p", "e"], ["calibration", "p", "e"],
+    ],
+    "forbiddenTokens": ["observed", "kappa"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_JUDGE_KAPPA = {
+    "name": "judgeKappa",
+    "exactPaths": [
+        "judge.kappa", "judge.cohensKappa", "judge.cohenKappa",
+        "calibration.kappa", "calibration.cohensKappa", "calibration.cohenKappa",
+        "judgeCalibration.kappa", "judgeCalibration.cohensKappa", "judgeCalibration.cohenKappa",
+        "cohensKappa", "cohenKappa", "kappa",
+    ],
+    "requiredTokenGroups": [["kappa"]],
+    "forbiddenTokens": ["tier", "label", "band", "text", "warning"],
+    "expectedType": "number",
+}
+
+DESC_JUDGE_SENS = {
+    "name": "judgeSens",
+    "exactPaths": [
+        "judge.sensitivityPct", "judge.sensitivity", "judge.sens",
+        "calibration.sensitivityPct", "calibration.sensitivity", "calibration.sens",
+        "judgeCalibration.sensitivityPct", "judgeCalibration.sensitivity", "judgeCalibration.sens",
+        "sensitivityPct", "sensitivity", "sens",
+    ],
+    "requiredTokenGroups": [["sensitivity"], ["judge", "sens"], ["calibration", "sens"]],
+    "forbiddenTokens": ["specificity", "spec"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_JUDGE_SPEC = {
+    "name": "judgeSpec",
+    "exactPaths": [
+        "judge.specificityPct", "judge.specificity", "judge.spec",
+        "calibration.specificityPct", "calibration.specificity", "calibration.spec",
+        "judgeCalibration.specificityPct", "judgeCalibration.specificity", "judgeCalibration.spec",
+        "specificityPct", "specificity", "spec",
+    ],
+    "requiredTokenGroups": [["specificity"], ["judge", "spec"], ["calibration", "spec"]],
+    "forbiddenTokens": ["sensitivity", "sens"],
+    "unitGroup": "pct",
+    "expectedType": "number",
+}
+
+DESC_JUDGE_THETA_CORR = {
+    "name": "judgeThetaCorr",
+    "exactPaths": [
+        "judge.thetaCorrPct", "judge.thetaCorr", "judge.thetaHatPct", "judge.thetaHat", "judge.theta_hat",
+        "judge.roganGladen", "judge.correctedPassRate",
+        "calibration.thetaCorrPct", "calibration.thetaCorr", "calibration.thetaHatPct", "calibration.thetaHat", "calibration.theta_hat",
+        "calibration.roganGladen", "calibration.correctedPassRate",
+        "judgeCalibration.thetaCorrPct", "judgeCalibration.thetaCorr", "judgeCalibration.thetaHatPct", "judgeCalibration.thetaHat", "judgeCalibration.theta_hat",
+        "judgeCalibration.roganGladen", "judgeCalibration.correctedPassRate",
+        "thetaCorrPct", "thetaCorr", "thetaHatPct", "thetaHat", "theta_hat",
+        "roganGladen", "roganGladenRate", "correctedPassRate",
+    ],
+    "requiredTokenGroups": [
+        ["theta", "corr"], ["theta", "hat"], ["rogan", "gladen"],
+        ["corrected", "pass"], ["corrected", "rate"], ["corrected", "prevalence"],
+    ],
+    "forbiddenTokens": ["raw", "unlabeled", "warning", "error"],
+    "unitGroup": "pct",
     "expectedType": "number",
 }
 
@@ -2331,6 +3497,9 @@ def detect_active_hub_lab_id(page: Any, clicked_tab: Any, mount: Any) -> str:
     joined = " ".join(candidates)
     patterns: list[tuple[str, str]] = [
         (r"react|stepper|轨迹|推演|harness.*step", "react-stepper"),
+        (r"calc[- ]?7|speculat|投机解码|推测解码|eagle|magicdec|break[- ]?even", "calc-7"),
+        (r"calc[- ]?8|collect|集合通信|allreduce|alltoall|nvls|deepep|uccl|alpha[- ]?beta|α-β", "calc-8"),
+        (r"calc[- ]?9|reliab|pass\^|pass@|cohen|kappa|rogan|gladen|judge.*校准|可靠性.*评测", "calc-9"),
         (r"calc[- ]?1|roofline|屋顶线|显存.*估", "calc-1"),
         (r"calc[- ]?2|5d|3d/5d|并行|parallel", "calc-2"),
         (r"calc[- ]?3|pd\s*分离|disagg|时间线", "calc-3"),
@@ -2864,6 +4033,18 @@ def toggle_react_ablation(mount: Any, *, required: bool = True) -> bool:
     return False
 
 
+def switch_react_scenario(mount: Any, scenario_regex: str) -> bool:
+    """Contract-neutral ReAct scenario switcher supporting <select> OR segmented buttons/[role=tab]."""
+    try:
+        if select_option_matching(mount, scenario_regex):
+            return True
+    except AssertionError:
+        pass
+    if click_button_matching(mount, scenario_regex, required=False, prefer_inactive=True):
+        return True
+    raise AssertionError(f"Could not switch react-stepper scenario matching /{scenario_regex}/i")
+
+
 def _click_preset_or_toggle_button(mount: Any, *, index: int = 0) -> bool:
     """Click the `index`-th visible enabled non-tab, non-copy preset/toggle <button> inside mount."""
     dom_idx = mount.evaluate(
@@ -2914,7 +4095,10 @@ def mutate_lab_and_assert_reactive(mount: Any, lab_id: str) -> tuple[dict[str, A
         )
         return before, after
 
-    needs_metrics = lab_id in {"calc-1", "calc-2", "calc-3", "calc-5", "calc-6"}
+    needs_metrics = lab_id in {
+        "calc-1", "calc-2", "calc-3", "calc-5", "calc-6",
+        "calc-7", "calc-8", "calc-9",
+    }
     mutated = False
     after = before
     changed_metrics = False
@@ -2949,6 +4133,9 @@ def mutate_lab_and_assert_reactive(mount: Any, lab_id: str) -> tuple[dict[str, A
                 satisfied = True
     elif lab_id == "calc-4":
         if _check_after(click_button_matching(mount, r"rope|yarn|位置", required=False)):
+            satisfied = True
+    elif lab_id == "calc-9":
+        if _check_after(toggle_checkbox_matching(mount, r"xgrammar|constrained|约束|语法|syntax")):
             satisfied = True
 
     if not satisfied:
@@ -3006,6 +4193,18 @@ def open_search_modal(page: Any, *, method: str = "slash") -> None:
     if method == "slash":
         page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); }")
         page.keyboard.press("/")
+    elif method == "ctrl_k":
+        page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); }")
+        page.keyboard.press("Control+k")
+    elif method in {"meta_k", "cmd_k"}:
+        page.evaluate(
+            """() => {
+                if (document.activeElement) document.activeElement.blur();
+                document.dispatchEvent(new KeyboardEvent('keydown', {
+                    key: 'k', code: 'KeyK', metaKey: true, bubbles: true, cancelable: true,
+                }));
+            }"""
+        )
     else:
         page.locator("#search-trigger").click()
     page.wait_for_function(
@@ -3033,6 +4232,48 @@ def close_search_modal(page: Any, *, method: str = "escape") -> None:
         }""",
         timeout=4000,
     )
+
+
+def type_search_query(
+    page: Any,
+    query: str,
+    *,
+    wait_results: bool = True,
+    timeout: int = 2500,
+    debounce_wait_ms: int = 320,
+) -> int:
+    """Fill #search-input and wait deterministically past v2 search debounce before reading #search-results."""
+    page.locator("#search-input").fill(query)
+    page.wait_for_timeout(max(debounce_wait_ms, 320))
+    if wait_results:
+        page.wait_for_function(
+            """() => document.querySelectorAll('#search-results a[href], #search-results [data-chapter]').length > 0""",
+            timeout=timeout,
+        )
+    return int(
+        page.evaluate(
+            "() => document.querySelectorAll('#search-results a[href], #search-results [data-chapter]').length"
+        )
+    )
+
+
+def select_search_track_filter(page: Any, track: str, *, debounce_wait_ms: int = 320) -> None:
+    """Click a contracted Track filter chip inside #search-track-filters and assert active state."""
+    chip = page.locator(f'#search-track-filters .search-filter-chip[data-track="{track}"]').first
+    chip.wait_for(state="visible", timeout=3000)
+    chip.click()
+    active = bool(
+        chip.evaluate(
+            """(el) => (
+                el.getAttribute('aria-pressed') === 'true'
+                || el.getAttribute('aria-selected') === 'true'
+                || el.classList.contains('active')
+                || el.classList.contains('is-active')
+            )"""
+        )
+    )
+    assert active, f"Track filter chip [data-track={track!r}] did not become active after click"
+    page.wait_for_timeout(debounce_wait_ms)
 
 
 def wait_for_mobile_drawer_open(page: Any, timeout: int = 3000) -> None:
@@ -3175,6 +4416,465 @@ def click_resume_banner_cta(page: Any, target_chapter: str) -> None:
     banner.click()
 
 
+# ---------------------------------------------------------------------------
+# v2 Readability & UX Helpers
+# ---------------------------------------------------------------------------
+
+def count_visible_cjk_chars(page: Any, container_selector: str = "#chapter-content") -> dict[str, int]:
+    """Count authored visible CJK chars excluding <svg>, <script>, <style>, mounted labs,
+    #mobile-toc duplicates, UI buttons, and explicitly hidden stuffing, while including
+    genuine progressive-disclosure <details> prose."""
+    return page.evaluate(
+        """(sel) => {
+            const root = document.querySelector(sel);
+            if (!root) return { total_cjk: 0, prose_cjk: 0, visible_inner_text_cjk: 0 };
+            const skipTags = new Set(['SVG', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+            const skipSel = [
+                '.lab-mount', '.lab-card', '#mobile-toc', '.sr-only',
+                '.diagram-zoom-btn', '.code-copy-btn', 'button.copy-btn',
+                '.chapter-mastery-btn', '#toggle-deep-dives',
+            ].join(', ');
+            const cjkRe = /[\\u4e00-\\u9fff\\u3400-\\u4dbf]/g;
+            const collect = (excludeNonProse) => {
+                const chunks = [];
+                function walk(node) {
+                    if (!node) return;
+                    if (node.nodeType === Node.TEXT_NODE) {
+                        chunks.push(node.nodeValue || '');
+                        return;
+                    }
+                    if (node.nodeType !== Node.ELEMENT_NODE) return;
+                    const tag = node.tagName.toUpperCase();
+                    if (skipTags.has(tag)) return;
+                    if (node.matches && node.matches(skipSel)) return;
+                    if (excludeNonProse && (tag === 'PRE' || tag === 'TABLE' || (node.matches && node.matches('.ref-list')))) {
+                        return;
+                    }
+                    if (node.hidden || node.getAttribute('aria-hidden') === 'true') return;
+                    const st = getComputedStyle(node);
+                    const op = parseFloat(st.opacity);
+                    const fs = parseFloat(st.fontSize);
+                    if (
+                        st.display === 'none'
+                        || st.visibility === 'hidden'
+                        || (Number.isFinite(op) && op < 0.05)
+                        || (Number.isFinite(fs) && fs < 1)
+                    ) return;
+                    for (const child of node.childNodes) walk(child);
+                }
+                walk(root);
+                return (chunks.join(' ').match(cjkRe) || []).length;
+            };
+            const clone = root.cloneNode(true);
+            clone.querySelectorAll('svg, script, style, .lab-mount, .lab-card, #mobile-toc').forEach(e => e.remove());
+            const liveNonSvg = (root.innerText || '');
+            const svgText = Array.from(root.querySelectorAll('svg')).map(s => s.textContent || '').join('');
+            const visCjk = Math.max(0, (liveNonSvg.match(cjkRe) || []).length - (svgText.match(cjkRe) || []).length);
+            return {
+                total_cjk: collect(false),
+                prose_cjk: collect(true),
+                visible_inner_text_cjk: visCjk,
+            };
+        }""",
+        container_selector,
+    )
+
+
+def switch_code_tab(scope: Any, target_index: int, *, keyboard: str | None = None) -> dict[str, Any]:
+    """Activate a tab inside .code-tabs[data-code-tabs] via click or keyboard, asserting ARIA & panel sync."""
+    is_page = hasattr(scope, "keyboard")
+    tabs_root = scope.locator(".code-tabs[data-code-tabs]:visible").first if is_page else scope
+    tabs = tabs_root.locator('.code-tablist[role="tablist"] button[role="tab"]')
+    cnt = tabs.count()
+    assert cnt >= 2, f"Expected >= 2 code tabs inside .code-tabs, got {cnt}"
+    if keyboard:
+        if not is_page:
+            tabs_root.page.keyboard.press(keyboard)
+        else:
+            scope.keyboard.press(keyboard)
+    else:
+        tabs.nth(target_index).click()
+
+    state = tabs_root.evaluate(
+        """(el) => {
+            const tabEls = Array.from(el.querySelectorAll('.code-tablist[role="tablist"] button[role="tab"]'));
+            const panelEls = Array.from(el.querySelectorAll('.code-tab-panel[role="tabpanel"]'));
+            const activeTabs = tabEls
+                .map((t, i) => ({ i, sel: t.getAttribute('aria-selected') === 'true', focused: document.activeElement === t }))
+                .filter(x => x.sel);
+            const visPanels = panelEls
+                .map((p, i) => ({
+                    i,
+                    visible: !p.hidden && getComputedStyle(p).display !== 'none',
+                    codeLen: (p.querySelector('pre.code-block')?.textContent || '').trim().length,
+                }))
+                .filter(x => x.visible);
+            return {
+                tabCount: tabEls.length,
+                panelCount: panelEls.length,
+                activeTabIndices: activeTabs.map(x => x.i),
+                activeTabFocused: activeTabs.length === 1 ? activeTabs[0].focused : false,
+                visiblePanelIndices: visPanels.map(x => x.i),
+                activeCodeLen: visPanels.length === 1 ? visPanels[0].codeLen : 0,
+            };
+        }"""
+    )
+    assert len(state["activeTabIndices"]) == 1, f"Expected 1 active code tab, got {state}"
+    assert len(state["visiblePanelIndices"]) == 1, f"Expected 1 visible code tab panel, got {state}"
+    assert state["activeTabIndices"][0] == target_index, (
+        f"Expected active code tab index {target_index}, got {state}"
+    )
+    assert state["visiblePanelIndices"][0] == target_index, (
+        f"Expected visible code tab panel index {target_index}, got {state}"
+    )
+    return state
+
+
+def open_diagram_lightbox(page: Any, figure_index: int = 0) -> dict[str, Any]:
+    """Open #diagram-lightbox from the figure_index-th diagram zoom trigger and assert §5.2 contract."""
+    clicked = page.evaluate(
+        """(idx) => {
+            const figs = Array.from(document.querySelectorAll('#chapter-content .diagram-figure, #chapter-content .diagram-scroll'));
+            const triggers = [];
+            const seen = new Set();
+            const isVis = (el) => {
+                const st = getComputedStyle(el);
+                const r = el.getBoundingClientRect();
+                return st.display !== 'none' && st.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+            };
+            for (const f of figs) {
+                if (f.closest('details:not([open]), [hidden]')) continue;
+                const btn = f.querySelector('button.diagram-zoom-btn, button[aria-label*="放大" i], button[aria-label*="zoom" i], button');
+                if (btn && !seen.has(btn) && isVis(btn)) {
+                    seen.add(btn);
+                    triggers.push(btn);
+                }
+            }
+            if (triggers.length === 0) {
+                for (const b of document.querySelectorAll('#chapter-content button[aria-label*="放大" i], #chapter-content button[aria-label*="zoom" i]')) {
+                    if (!seen.has(b) && isVis(b)) {
+                        seen.add(b);
+                        triggers.push(b);
+                    }
+                }
+            }
+            const chosen = triggers[idx] || triggers[0];
+            if (!chosen) return { ok: false, count: triggers.length };
+            window.__e2eLightboxTrigger = chosen;
+            chosen.focus();
+            chosen.click();
+            return { ok: true, count: triggers.length };
+        }""",
+        figure_index,
+    )
+    assert clicked["ok"], f"No visible diagram zoom trigger found (count={clicked['count']})"
+    page.wait_for_function(
+        """() => {
+            const lb = document.getElementById('diagram-lightbox');
+            if (!lb) return false;
+            const st = getComputedStyle(lb);
+            return lb.getAttribute('aria-hidden') === 'false' && st.display !== 'none' && st.visibility !== 'hidden';
+        }""",
+        timeout=4000,
+    )
+    info = page.evaluate(
+        """() => {
+            const lb = document.getElementById('diagram-lightbox');
+            const svg = document.querySelector('#lightbox-stage svg');
+            const sr = svg ? svg.getBoundingClientRect() : null;
+            const bodySt = getComputedStyle(document.body);
+            return {
+                role: lb.getAttribute('role') || '',
+                ariaModal: lb.getAttribute('aria-modal') || '',
+                htmlHasClass: document.documentElement.classList.contains('lightbox-open'),
+                bodyHasClass: document.body.classList.contains('lightbox-open'),
+                bodyOverflow: bodySt.overflow,
+                bodyOverflowY: bodySt.overflowY,
+                svgWidth: sr ? sr.width : 0,
+                svgHeight: sr ? sr.height : 0,
+                caption: (document.getElementById('lightbox-caption')?.textContent || '').trim(),
+            };
+        }"""
+    )
+    assert info["role"] == "dialog" and info["ariaModal"] == "true", f"Lightbox ARIA contract failed: {info}"
+    assert info["svgWidth"] > 0 and info["svgHeight"] > 0, f"Lightbox stage missing rendered SVG: {info}"
+    assert info["htmlHasClass"], f"html.lightbox-open not applied on open: {info}"
+    assert not info["bodyHasClass"], f"Forbidden body.lightbox-open applied: {info}"
+    assert info["bodyOverflow"] != "hidden" and info["bodyOverflowY"] != "hidden", (
+        f"Forbidden body overflow:hidden scroll lock while lightbox open: {info}"
+    )
+    return info
+
+
+def close_diagram_lightbox(page: Any, *, method: str = "escape") -> dict[str, Any]:
+    """Close #diagram-lightbox via Escape, #lightbox-close, or backdrop click and assert html.lightbox-open removed."""
+    if method == "escape":
+        page.keyboard.press("Escape")
+    elif method == "button":
+        page.locator("#lightbox-close").click()
+    elif method == "backdrop":
+        page.locator("#diagram-lightbox").click(position={"x": 4, "y": 4})
+    else:
+        raise ValueError(f"Unsupported lightbox close method: {method!r}")
+    page.wait_for_function(
+        """() => {
+            const lb = document.getElementById('diagram-lightbox');
+            if (!lb) return true;
+            const st = getComputedStyle(lb);
+            return (lb.getAttribute('aria-hidden') === 'true' || st.display === 'none' || st.visibility === 'hidden')
+                && !document.documentElement.classList.contains('lightbox-open');
+        }""",
+        timeout=4000,
+    )
+    return page.evaluate(
+        """() => {
+            const a = document.activeElement;
+            return {
+                activeTag: a ? a.tagName.toLowerCase() : '',
+                activeId: a ? (a.id || '') : '',
+                restoredToTrigger: !!(window.__e2eLightboxTrigger && a === window.__e2eLightboxTrigger),
+                htmlHasClass: document.documentElement.classList.contains('lightbox-open'),
+            };
+        }"""
+    )
+
+
+def get_mobile_toc_state(page: Any) -> dict[str, Any]:
+    """Inspect inline <details id='mobile-toc' class='mobile-toc'> state and links."""
+    return page.evaluate(
+        """() => {
+            const el = document.getElementById('mobile-toc');
+            if (!el) return { exists: false, visible: false, open: false, links: [] };
+            const st = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            const links = Array.from(el.querySelectorAll('a[href^="#"]')).map(a => ({
+                href: a.getAttribute('href') || '',
+                text: (a.textContent || '').trim(),
+            }));
+            return {
+                exists: true,
+                visible: st.display !== 'none' && st.visibility !== 'hidden' && r.height > 0 && r.width > 0,
+                display: st.display,
+                width: r.width,
+                height: r.height,
+                open: !!el.open,
+                links,
+            };
+        }"""
+    )
+
+
+def click_mobile_toc_link(page: Any, index: int = 0) -> str:
+    """Open #mobile-toc if needed, click link `index`, assert auto-close, and return href."""
+    toc = page.locator("#mobile-toc")
+    if not toc.evaluate("el => !!el.open"):
+        toc.locator("> summary").click()
+        assert toc.evaluate("el => !!el.open"), "#mobile-toc failed to open on summary click"
+    links = toc.locator('a[href^="#"]')
+    cnt = links.count()
+    assert cnt > index, f"#mobile-toc has only {cnt} links (requested index {index})"
+    href = links.nth(index).get_attribute("href") or ""
+    links.nth(index).click()
+    page.wait_for_function("() => !document.getElementById('mobile-toc')?.open", timeout=3000)
+    return href
+
+
+def toggle_all_deep_dives(page: Any) -> dict[str, Any]:
+    """Click visible #toggle-deep-dives and return open/closed counts across .optional-deep."""
+    btn = page.locator("#toggle-deep-dives")
+    btn.wait_for(state="visible", timeout=3000)
+    btn.click()
+    return page.evaluate(
+        """() => {
+            const all = Array.from(document.querySelectorAll('#chapter-content details.optional-deep'));
+            const openCount = all.filter(d => d.open).length;
+            return { total: all.length, openCount, closedCount: all.length - openCount };
+        }"""
+    )
+
+
+def get_completed_chapters_pref(page: Any) -> list[str]:
+    """Read localStorage['llm-guide:prefs'].completedChapters cleanly."""
+    return page.evaluate(
+        """() => {
+            try {
+                const raw = localStorage.getItem('llm-guide:prefs');
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed && parsed.completedChapters) ? parsed.completedChapters : [];
+            } catch (_e) {
+                return [];
+            }
+        }"""
+    )
+
+
+def get_hub_lab_tabs(page: Any) -> Any:
+    """Return ONLY the outer #labs hub tab buttons, strictly excluding nested .lab-tabs inside .lab-card/.lab-mount."""
+    outer = page.locator(
+        "#chapter-content .lab-tabs:not(.lab-card .lab-tabs):not(.lab-mount .lab-tabs)"
+    ).first
+    return outer.locator(
+        'button:not(.lab-card button):not(.lab-mount button), '
+        '[role="tab"]:not(.lab-card [role="tab"]):not(.lab-mount [role="tab"])'
+    )
+
+
+def find_closed_details_anchor(page: Any) -> dict[str, str] | None:
+    """Find a visible-when-open HTML content anchor [id] inside a closed <details>,
+    strictly excluding SVG/<defs>/<marker> and non-visual descendants."""
+    return page.evaluate(
+        """() => {
+            const isContentAnchor = (el) => {
+                if (!el || !el.id) return false;
+                if (el.closest('svg, defs, script, style, template, .lab-mount, .lab-card, #mobile-toc, [hidden], [aria-hidden="true"]')) return false;
+                const tag = el.tagName.toUpperCase();
+                if (tag === 'INPUT' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEMPLATE') return false;
+                if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+                return true;
+            };
+            const cleanAnchorText = (el) => {
+                const clone = el.cloneNode(true);
+                clone.querySelectorAll('svg, script, style').forEach(n => n.remove());
+                return (clone.textContent || '').trim();
+            };
+            const passSelectors = [
+                ['h2[id]', 'h3[id]', 'h4[id]'],
+                ['section[id]', 'div[id]', 'p[id]', 'figure[id]', 'table[id]'],
+                ['[id]'],
+            ];
+            for (const group of passSelectors) {
+                const sel = group.map(s => `#chapter-content details:not([open]) ${s}`).join(', ');
+                for (const el of document.querySelectorAll(sel)) {
+                    if (isContentAnchor(el)) {
+                        return { id: el.id, text: cleanAnchorText(el) };
+                    }
+                }
+            }
+            return null;
+        }"""
+    )
+
+
+def find_visible_code_tabs_index(page: Any) -> int:
+    """Return index of first visible .code-tabs[data-code-tabs] (outside closed <details>/[hidden]) with >=2 tabs, or -1."""
+    return int(
+        page.evaluate(
+            """() => {
+                const roots = Array.from(document.querySelectorAll('#chapter-content .code-tabs[data-code-tabs]'));
+                for (let i = 0; i < roots.length; i++) {
+                    const root = roots[i];
+                    if (root.closest('details:not([open]), [hidden]')) continue;
+                    const st = getComputedStyle(root);
+                    const r = root.getBoundingClientRect();
+                    if (st.display === 'none' || st.visibility === 'hidden' || r.width <= 0 || r.height <= 0) continue;
+                    const tabs = root.querySelectorAll('.code-tablist[role="tablist"] button[role="tab"]');
+                    if (tabs.length >= 2) return i;
+                }
+                return -1;
+            }"""
+        )
+    )
+
+
+def get_chapter_authored_text(page: Any) -> str:
+    """Read full authored #chapter-content textContent excluding <svg>, <script>, <style>, labs & #mobile-toc
+    so prose inside collapsed <details class='optional-deep'> or inactive .code-tab-panel is included."""
+    return str(
+        page.evaluate(
+            """() => {
+                const root = document.querySelector('#chapter-content');
+                if (!root) return '';
+                const clone = root.cloneNode(true);
+                clone.querySelectorAll('svg, script, style, .lab-mount, .lab-card, #mobile-toc').forEach(el => el.remove());
+                return clone.textContent || '';
+            }"""
+        )
+    )
+
+
+def snapshot_nav_chapter_state(page: Any, chapter_id: str) -> dict[str, Any] | None:
+    """Capture contract-neutral sidebar nav DOM & pseudo-element state for chapter_id (ignoring active route classes)."""
+    return page.evaluate(
+        """(ch) => {
+            const a = document.querySelector(`#chapter-nav a.nav-chapter[data-chapter="${ch}"]`);
+            if (!a) return null;
+            const clsTokens = Array.from(a.classList)
+                .filter(c => c !== 'active' && c !== 'is-active' && c !== 'current')
+                .sort();
+            const ds = {};
+            for (const k of Object.keys(a.dataset).sort()) {
+                ds[k] = a.dataset[k];
+            }
+            return {
+                cls: clsTokens,
+                html: a.innerHTML,
+                dataset: ds,
+                afterContent: getComputedStyle(a, '::after').content || '',
+                beforeContent: getComputedStyle(a, '::before').content || '',
+            };
+        }""",
+        chapter_id,
+    )
+
+
+def toggle_chapter_mastery(page: Any, chapter_id: str) -> dict[str, Any]:
+    """Click .chapter-mastery-btn, verify aria-pressed flips, and inspect prefs + contract-neutral sidebar state."""
+    btn = page.locator(".chapter-mastery-btn").first
+    btn.wait_for(state="visible", timeout=3000)
+    before_pressed = btn.get_attribute("aria-pressed")
+    nav_before = snapshot_nav_chapter_state(page, chapter_id)
+    btn.click()
+    after_pressed = btn.get_attribute("aria-pressed")
+    assert after_pressed != before_pressed, (
+        f".chapter-mastery-btn aria-pressed did not flip on click ({before_pressed!r} -> {after_pressed!r})"
+    )
+    nav_after = snapshot_nav_chapter_state(page, chapter_id)
+    completed = get_completed_chapters_pref(page)
+    return {
+        "beforePressed": before_pressed,
+        "ariaPressed": after_pressed,
+        "completedChapters": completed,
+        "navBefore": nav_before,
+        "navAfter": nav_after,
+    }
+
+
+def assert_deep_link_opens_details(page: Any, base_url: str, chapter_id: str, slug: str) -> None:
+    """Navigate fresh to /llm/#<chapter_id>/<slug> and assert all ancestor <details> auto-opened."""
+    goto_llm(page, base_url, f"{chapter_id}/{slug}", expected_chapter=chapter_id)
+    page.wait_for_timeout(250)
+    audit = page.evaluate(
+        """(s) => {
+            const el = document.getElementById(s);
+            if (!el) return { found: false };
+            const ancestors = [];
+            let cur = el.parentElement;
+            while (cur && cur !== document.body) {
+                if (cur.tagName.toUpperCase() === 'DETAILS') {
+                    ancestors.push(!!cur.open);
+                }
+                cur = cur.parentElement;
+            }
+            const rect = el.getBoundingClientRect();
+            return {
+                found: true,
+                ancestorDetailsCount: ancestors.length,
+                allAncestorsOpen: ancestors.length > 0 && ancestors.every(Boolean),
+                height: rect.height,
+                top: rect.top,
+                scrollY: window.scrollY,
+                innerHeight: window.innerHeight,
+            };
+        }""",
+        slug,
+    )
+    assert audit["found"], f"Deep-link target #{slug} not found on #{chapter_id}"
+    assert audit["ancestorDetailsCount"] >= 1, f"#{slug} is not nested inside any <details> on #{chapter_id}"
+    assert audit["allAncestorsOpen"], f"Ancestor <details> did not auto-open for #{chapter_id}/{slug}: {audit}"
+    assert audit["height"] > 0, f"Target #{slug} still collapsed (height=0) after deep-link: {audit}"
+
+
 def check_python_file_stdlib_only(py_path: Path) -> list[str]:
     """Return any non-stdlib top-level module imports in py_path (allowing __future__ and relative imports)."""
     src = py_path.read_text(encoding="utf-8")
@@ -3195,6 +4895,177 @@ def check_python_file_stdlib_only(py_path: Path) -> list[str]:
                 if top not in allowed:
                     non_stdlib.append(node.module)
     return non_stdlib
+
+
+def strip_hash_comments(text: str) -> str:
+    """Strip YAML/shell `#` comments (full-line or whitespace-preceded outside quotes)."""
+    cleaned_lines: list[str] = []
+    for line in text.splitlines():
+        in_sq = False
+        in_dq = False
+        out_chars: list[str] = []
+        i = 0
+        while i < len(line):
+            ch = line[i]
+            if ch == "\\" and in_dq and i + 1 < len(line):
+                out_chars.append(ch)
+                out_chars.append(line[i + 1])
+                i += 2
+                continue
+            if ch == "'" and not in_dq:
+                in_sq = not in_sq
+            elif ch == '"' and not in_sq:
+                in_dq = not in_dq
+            elif ch == "#" and not in_sq and not in_dq:
+                if i == 0 or line[i - 1].isspace():
+                    break
+            out_chars.append(ch)
+            i += 1
+        cleaned_lines.append("".join(out_chars))
+    return "\n".join(cleaned_lines)
+
+
+_strip_hash_comments = strip_hash_comments
+
+
+def _norm_ci_js_path(token: str) -> str:
+    tok = token.strip().strip("\"'")
+    while tok.startswith("./"):
+        tok = tok[2:]
+    return tok
+
+
+def assert_ci_gates_all_js(ci_text: str, required_llm_js: list[str] | tuple[str, ...]) -> None:
+    """Assert .github/workflows/ci.yml genuinely runs `node --check` on ALL 15 JS files
+    (app.js, sw.js, trending/trending.js, and all 12 llm/js/*.js):
+    - Strips `#` comments first so commented-out lines cannot pass.
+    - Anchors root JS paths strictly so `llm/js/app.js` NEVER satisfies root `app.js`.
+    - Rejects bare `node --check llm/js/*.js` (which only checks the 1st expanded arg in Node!).
+    - Accepts explicit single-file `node --check` commands AND genuine per-file loops
+      (`for ... in ...; do ... node --check`, `find -exec ... \\;`, `xargs -n1/-L1/-I node --check`)."""
+    clean = strip_hash_comments(ci_text)
+    # Join shell backslash line continuations so multi-line `for` lists parse cleanly
+    joined = re.sub(r"\\\n", " ", clean)
+    assert re.search(r"\bnode\s+(?:--check|-c)\b", joined), "ci.yml missing active (non-comment) node --check step"
+
+    checked_files: set[str] = set()
+    llm_js_glob_looped = False
+    bare_glob_hits: list[str] = []
+
+    # 1. Genuine shell `for <var> in <items>; do ... node --check "$<var>" ... done`
+    for_loop_re = re.compile(
+        r"\bfor\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+(.*?)(?:;|\n)\s*do\b(.*?)\bdone\b",
+        re.S,
+    )
+    for m in for_loop_re.finditer(joined):
+        var_name, items_raw, body = m.group(1), m.group(2), m.group(3)
+        body_checks_var = bool(
+            re.search(
+                rf"\bnode\s+(?:--check|-c)\s+[\"']?\$(?:\{{{re.escape(var_name)}\}}|{re.escape(var_name)}\b)[\"']?",
+                body,
+            )
+        )
+        if not body_checks_var:
+            continue
+        for raw_tok in items_raw.split():
+            tok = _norm_ci_js_path(raw_tok)
+            if not tok:
+                continue
+            if tok == "llm/js/*.js":
+                llm_js_glob_looped = True
+            elif not any(ch in tok for ch in "*?["):
+                checked_files.add(tok)
+
+    # 2. Genuine `find llm/js ... -name '*.js' -exec node --check {} \;` (rejecting `+` which passes multi-args,
+    # and requiring any -name/-iname filter on that find command to match wildcard *.js!)
+    for m_find in re.finditer(
+        r"\bfind\s+(?:\./)?llm/js\b([^\n;|&]*?)-exec\s+node\s+(?:--check|-c)\s+[\"']?\{\}[\"']?\s+(?:\\;|';'|\";\")",
+        joined,
+    ):
+        find_predicates = m_find.group(1)
+        name_filters = re.findall(r"(?:^|\s)-i?name\s+(\S+)", find_predicates)
+        has_negation = bool(re.search(r"(?:^|\s)(?:-not|!)(?:\s|$)", find_predicates))
+        if not has_negation and (
+            not name_filters
+            or all(re.fullmatch(r"[\"']?\\?\*\.js[\"']?", pat) for pat in name_filters)
+        ):
+            llm_js_glob_looped = True
+
+    # 3. Genuine per-file `xargs -n1` / `xargs -n 1` / `xargs -L1` / `xargs -I... node --check`
+    # (strictly rejects bare `xargs node --check` which passes multiple files to Node at once!)
+    for pipe_stmt in re.split(r"(?:\n|;|&&|\|\|)", joined):
+        if "|" not in pipe_stmt:
+            continue
+        parts = pipe_stmt.split("|")
+        for idx in range(1, len(parts)):
+            rhs = parts[idx].strip()
+            if not re.search(
+                r"\bxargs\b(?=[^\n]*?(?:-(?:n|L)\s*1\b|-I\s*\S+))[^\n]*\bnode\s+(?:--check|-c)\b",
+                rhs,
+            ):
+                continue
+            lhs = parts[idx - 1].strip()
+            m_find_xargs = re.search(r"\bfind\s+(?:\./)?llm/js\b([^\n]*)", lhs)
+            if m_find_xargs:
+                find_predicates = m_find_xargs.group(1)
+                name_filters = re.findall(r"(?:^|\s)-i?name\s+(\S+)", find_predicates)
+                has_negation = bool(re.search(r"(?:^|\s)(?:-not|!)(?:\s|$)", find_predicates))
+                if (
+                    not has_negation
+                    and bool(name_filters)
+                    and all(re.fullmatch(r"[\"']?\\?\*\.js[\"']?", pat) for pat in name_filters)
+                ):
+                    llm_js_glob_looped = True
+            if not re.search(r"\bfind\b", lhs):
+                for raw_tok in lhs.split():
+                    for sub_tok in re.split(r"\\[n0]", raw_tok.strip().strip("\"'")):
+                        tok = _norm_ci_js_path(sub_tok)
+                        if not tok:
+                            continue
+                        if tok == "llm/js/*.js":
+                            llm_js_glob_looped = True
+                        elif tok.endswith(".js") and not any(ch in tok for ch in "*?["):
+                            checked_files.add(tok)
+
+    # 4. Explicit per-command `node --check <first_file_arg>` (only 1st non-flag arg is checked by Node!)
+    for seg in re.split(r"(?:\n|;|&&|\|\||\|)", joined):
+        m = re.search(r"\bnode\s+(?:--check|-c)\s+(.+)$", seg.strip())
+        if not m:
+            continue
+        args_str = m.group(1).strip()
+        raw_args = args_str.split()
+        first_file: str | None = None
+        for a in raw_args:
+            if a.startswith("-"):
+                continue
+            first_file = _norm_ci_js_path(a)
+            break
+        if not first_file or first_file.startswith("$"):
+            continue
+        if any(ch in first_file for ch in "*?["):
+            bare_glob_hits.append(first_file)
+            continue
+        checked_files.add(first_file)
+
+    required_roots = ("app.js", "sw.js", "trending/trending.js")
+    missing_roots = [r for r in required_roots if r not in checked_files]
+    assert not missing_roots, (
+        f"ci.yml missing active node --check for root JS file(s): {missing_roots} "
+        f"(detected checked files: {sorted(checked_files)})"
+    )
+
+    if not llm_js_glob_looped:
+        missing_llm = [f"llm/js/{f}" for f in required_llm_js if f"llm/js/{f}" not in checked_files]
+        if missing_llm:
+            glob_note = (
+                f" (Note: bare glob `node --check {bare_glob_hits[0]}` is INVALID because Node only checks the 1st arg!)"
+                if bare_glob_hits
+                else ""
+            )
+            raise AssertionError(
+                f"ci.yml does not gate all {len(required_llm_js)} llm/js/*.js files with active node --check; "
+                f"missing: {missing_llm}{glob_note}"
+            )
 
 
 # ---------------------------------------------------------------------------

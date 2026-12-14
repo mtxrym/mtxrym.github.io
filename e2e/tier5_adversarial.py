@@ -1,8 +1,9 @@
-"""Tier 5: White-Box Adversarial Hardening & Regression Suite (`T5_01`-`T5_36`).
+"""Tier 5: White-Box Adversarial Hardening & Regression Suite (`T5_01`-`T5_51`).
 
-Verifies every Cycle 1 (GAP-A1..A5, GAP-B1..B4), Cycle 2 (GAP-C2-A1..A7,
-GAP-C2-1..3), Cycle 3 (GAP-C3-B1..B6), and Cycle 4 (GAP-C4-A1, GAP-C4-B1..B4)
-white-box finding plus storage/prototype-route/internal-anchor/resize regressions.
+Verifies every v1 (Cycles 1-5) and v2 (M6 Phase 2: BUG-A1..A6, GAP-M6B-01..07,
+plus syntax highlighter ReDoS, SVG lightbox, code-tabs, scrollspy, mobile 375px
+expanded overflow, 51 chapter SVGs, Calc 1-9 hostile proxy/subnormal fuzzing,
+AutoPlay/listener leaks, and #a4 dual-lab isolation) white-box finding.
 Lives strictly under `e2e/` so CI (`tests/`) remains 100% stdlib-only.
 """
 
@@ -17,11 +18,13 @@ from typing import Any
 from e2e.common import (
     CANONICAL_ROUTES,
     REQUIRED_LAB_IDS,
+    REQUIRED_LLM_JS_FILES,
     PageTelemetry,
     TestCase,
     TestSession,
     assert_clean_page,
     assert_rel_close,
+    check_elements_no_purple,
     check_no_horizontal_overflow,
     composite_bg_layers,
     composite_over,
@@ -31,6 +34,7 @@ from e2e.common import (
     is_forbidden_purple_indigo,
     make_test,
     parse_css_color,
+    relative_luminance,
     set_theme_mode,
     wait_for_mobile_drawer_open,
     wait_for_route_settled,
@@ -207,7 +211,8 @@ def t5_02_search_modal_focus_trap_and_scroll_lock(session: TestSession) -> None:
 
         # Repeated forward Tab (populated state) stays strictly inside .search-dialog
         visited_ids: set[str] = set()
-        for step in range(20):
+        visited_chips: set[str] = set()
+        for step in range(28):
             page.keyboard.press("Tab")
             info = page.evaluate(
                 """() => {
@@ -217,33 +222,72 @@ def t5_02_search_modal_focus_trap_and_scroll_lock(session: TestSession) -> None:
                         inDialog: !!(dlg && a && dlg.contains(a)),
                         id: a ? a.id : '',
                         tag: a ? a.tagName : '',
+                        track: a && a.classList && a.classList.contains('search-filter-chip')
+                            ? (a.getAttribute('data-track') || '')
+                            : '',
                     };
                 }"""
             )
             assert info["inDialog"], f"Forward Tab step {step} escaped .search-dialog: {info}"
             if info["id"]:
                 visited_ids.add(info["id"])
+            if info["track"]:
+                visited_chips.add(info["track"])
         assert {"search-input", "search-close"}.issubset(visited_ids), (
             f"Tab cycle did not wrap cleanly across input & close: visited={visited_ids}"
         )
+        assert len(visited_chips) >= 7, (
+            f"Populated Tab cycle skipped track filter chips: visited_chips={visited_chips}"
+        )
 
-        # 0-result empty state focus trap
+        # 0-result empty state focus trap (v2: last focusable in .search-dialog is references chip)
         page.locator("#search-input").fill("zzzznonexistent_t5_query_999")
         page.wait_for_selector("#search-results .search-empty", timeout=3000)
         page.locator("#search-input").focus()
         page.keyboard.press("Shift+Tab")
-        assert page.evaluate("() => document.activeElement?.id || ''") == "search-close", (
-            "In 0-result state, Shift+Tab from #search-input must wrap to #search-close"
+        zero_shift = page.evaluate(
+            """() => {
+                const dlg = document.querySelector('#search-modal .search-dialog');
+                const a = document.activeElement;
+                return {
+                    inDialog: !!(dlg && a && dlg.contains(a)),
+                    isChip: !!(a && a.classList && a.classList.contains('search-filter-chip')),
+                    track: a ? (a.getAttribute('data-track') || '') : '',
+                    id: a ? a.id : '',
+                };
+            }"""
         )
-        for step in range(8):
+        assert zero_shift["inDialog"] and zero_shift["isChip"] and zero_shift["track"] == "references", (
+            f"In 0-result state, Shift+Tab from #search-input must wrap to .search-filter-chip[data-track='references']: {zero_shift}"
+        )
+        zero_visited_ids: set[str] = set()
+        zero_visited_chips: set[str] = set()
+        for step in range(12):
             page.keyboard.press("Tab")
-            in_dlg = page.evaluate(
+            z_info = page.evaluate(
                 """() => {
                     const dlg = document.querySelector('#search-modal .search-dialog');
-                    return !!(dlg && document.activeElement && dlg.contains(document.activeElement));
+                    const a = document.activeElement;
+                    return {
+                        inDialog: !!(dlg && a && dlg.contains(a)),
+                        id: a ? a.id : '',
+                        track: a && a.classList && a.classList.contains('search-filter-chip')
+                            ? (a.getAttribute('data-track') || '')
+                            : '',
+                    };
                 }"""
             )
-            assert in_dlg, f"0-result Tab step {step} escaped .search-dialog"
+            assert z_info["inDialog"], f"0-result Tab step {step} escaped .search-dialog: {z_info}"
+            if z_info["id"]:
+                zero_visited_ids.add(z_info["id"])
+            if z_info["track"]:
+                zero_visited_chips.add(z_info["track"])
+        assert {"search-input", "search-close"}.issubset(zero_visited_ids), (
+            f"0-result Tab cycle did not wrap cleanly across input & close: {zero_visited_ids}"
+        )
+        assert len(zero_visited_chips) >= 7, (
+            f"0-result Tab cycle missed track filter chips: {zero_visited_chips}"
+        )
 
         # Pull back if focus somehow leaves dialog
         page.evaluate("() => { document.getElementById('main-content')?.focus(); }")
@@ -1084,9 +1128,17 @@ def t5_14_localstorage_security_error_resilience(session: TestSession) -> None:
 
 
 def t5_15_localstorage_quota_and_hostile_json_resilience(session: TestSession) -> None:
+    # (a) Hostile completedChapters (proto keys, invalid IDs, numbers, null, duplicates) + QuotaExceededError
     init_js = """
         try {
-            localStorage.setItem('llm-guide:prefs', '{"theme":["dark"],"fontSize":123,"focusMode":"yes","collapsedTracks":"infra","lastChapter":"__proto__"}');
+            localStorage.setItem('llm-guide:prefs', JSON.stringify({
+                theme: ['dark'],
+                fontSize: 123,
+                focusMode: 'yes',
+                collapsedTracks: 'infra',
+                lastChapter: '__proto__',
+                completedChapters: ['__proto__', 'constructor', 'toString', 'bogus', 123, null, 'a1', 'a1', 'a5'],
+            }));
             localStorage.setItem('ai-coding-prefs', '{broken-json');
         } catch (_) {}
         Storage.prototype.setItem = function () {
@@ -1096,10 +1148,61 @@ def t5_15_localstorage_quota_and_hostile_json_resilience(session: TestSession) -
     with session.isolated_page(init_script=init_js) as (page, tel):
         goto_llm(page, session.base_url, "a2")
         assert page.locator("#resume-banner").is_hidden()
+        initial_mastery = page.evaluate(
+            """() => ({
+                completedIds: Array.from(document.querySelectorAll('.nav-chapter[data-completed="true"]')).map(e => e.getAttribute('data-chapter')),
+                infraBadge: document.querySelector('.nav-track-count[data-track-count="infra"]')?.textContent?.trim() || '',
+                polluted: ({}.polluted !== undefined || Object.prototype.hasOwnProperty.call(Object.prototype, 'a1')),
+            })"""
+        )
+        assert initial_mastery["completedIds"] == ["a1", "a5"], (
+            f"Hostile completedChapters not sanitized/deduplicated cleanly: {initial_mastery}"
+        )
+        assert initial_mastery["infraBadge"] == "2/6", f"Unexpected infra badge: {initial_mastery}"
+        assert not initial_mastery["polluted"], f"Prototype polluted by hostile completedChapters: {initial_mastery}"
+
+        # Click .chapter-mastery-btn under QuotaExceededError -> toggles cleanly in memory & sidebar
+        mastery_btn = page.locator('.chapter-mastery-btn[data-mastery-chapter="a2"]')
+        assert mastery_btn.get_attribute("aria-pressed") == "false"
+        mastery_btn.click()
+        assert mastery_btn.get_attribute("aria-pressed") == "true"
+        assert page.locator('.nav-track-count[data-track-count="infra"]').inner_text().strip() == "3/6"
+
         page.locator("#theme-toggle").click()
         page.locator(".nav-group-toggle").first.click()
         assert get_active_nav_chapters(page) == ["a2"]
         assert_clean_page(tel, "T5_15:localStorage-QuotaExceeded-hostile")
+
+    # (b) completedChapters: null + (c) 50,000-item spam array under QuotaExceededError
+    for label, payload_js, expected_ids in (
+        ("null-completed", "({ completedChapters: null })", []),
+        (
+            "50k-spam",
+            "({ completedChapters: ['__proto__', 'constructor'].concat(Array(50000).fill('a1')) })",
+            ["a1"],
+        ),
+    ):
+        sub_init = f"""
+            try {{
+                localStorage.setItem('llm-guide:prefs', JSON.stringify({payload_js}));
+            }} catch (_) {{}}
+            Storage.prototype.setItem = function () {{
+                throw new DOMException('Quota exceeded', 'QuotaExceededError');
+            }};
+        """
+        with session.isolated_page(init_script=sub_init) as (page, tel):
+            goto_llm(page, session.base_url, "a1")
+            done_ids = page.evaluate(
+                "() => Array.from(document.querySelectorAll('.nav-chapter[data-completed=\"true\"]')).map(e => e.getAttribute('data-chapter'))"
+            )
+            assert done_ids == expected_ids, f"T5_15 ({label}) unexpected completedChapters: {done_ids}"
+            btn = page.locator('.chapter-mastery-btn[data-mastery-chapter="a1"]')
+            prev_pressed = btn.get_attribute("aria-pressed")
+            btn.click()
+            assert btn.get_attribute("aria-pressed") != prev_pressed, (
+                f"T5_15 ({label}) mastery button failed to toggle under QuotaExceededError"
+            )
+            assert_clean_page(tel, f"T5_15:{label}")
 
 
 def t5_16_prototype_key_hash_routes_safe(session: TestSession) -> None:
@@ -1139,8 +1242,14 @@ const jsDir = path.join(process.argv[1], 'llm', 'js');
 const ctx = { window: {}, globalThis: null, console };
 ctx.globalThis = ctx.window;
 for (const fname of [
-  'data-registry.js', 'content-overview.js', 'content-infra.js',
-  'content-training.js', 'content-agent.js'
+  'data-registry.js',
+  'content-overview.js',
+  'content-infra.js',
+  'content-infra-2.js',
+  'content-training.js',
+  'content-training-2.js',
+  'content-agent.js',
+  'content-agent-2.js',
 ]) {
   vm.runInNewContext(fs.readFileSync(path.join(jsDir, fname), 'utf8'), ctx, { filename: fname });
 }
@@ -1186,25 +1295,53 @@ for (const cid of Object.keys(G.chapters)) {
   }
 }
 process.stdout.write(JSON.stringify({
+  chapterCount: Object.keys(G.chapters).length,
   totalLinks,
   broken,
   uniqueDeepLinks: Array.from(new Set(deepLinks)),
 }));
 """
     res = _node_eval_json(session.root_dir, script)
-    assert res["totalLinks"] >= 20, f"Unexpectedly few internal links: {res['totalLinks']}"
+    assert res["chapterCount"] == 20, f"Expected all 20 content chapters loaded, got {res['chapterCount']}"
+    assert res["totalLinks"] >= 500, f"Unexpectedly few internal links across 20 chapters: {res['totalLinks']}"
     assert res["broken"] == [], f"Broken internal chapter/deep-link anchors: {res['broken']}"
 
-    # Verify deep links in live browser
-    sample_links = res["uniqueDeepLinks"][:8]
-    assert sample_links, "Expected at least one #chapter/slug deep link in chapter content"
-    with session.isolated_page() as (page, tel):
-        for href in sample_links:
+    # Verify ALL unique deep links plus the 4 real non-heading deep links in live browser with header clearance
+    non_heading_links = [
+        "#a1/a1-decode-walkthrough",
+        "#a4/a4-deep-layer-pipe",
+        "#a5/a5-deep-rocev2-pfc",
+        "#a6/a6-deep-sdc-replay",
+    ]
+    all_live_links = list(dict.fromkeys(res["uniqueDeepLinks"] + non_heading_links))
+    assert len(all_live_links) >= 10, f"Expected rich set of live deep links, got {len(all_live_links)}"
+    with session.isolated_page(reduced_motion="reduce") as (page, tel):
+        for href in all_live_links:
             chap, slug = href.lstrip("#").split("/", 1)
             goto_llm(page, session.base_url, href, expected_chapter=chap)
+            page.wait_for_timeout(80)
             assert page.locator(".route-notice").count() == 0, f"Deep link {href} triggered .route-notice"
-            exists = page.evaluate("(id) => !!document.getElementById(id)", slug)
-            assert exists, f"Deep link target #{slug} missing on #{chap}"
+            geom = page.evaluate(
+                """(id) => {
+                    const el = document.getElementById(id);
+                    const hdr = document.getElementById('llm-header');
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return {
+                        top: r.top,
+                        height: r.height,
+                        inClosedDetails: !!el.closest('details:not([open])'),
+                        hdrBottom: hdr ? hdr.getBoundingClientRect().bottom : 0,
+                    };
+                }""",
+                slug,
+            )
+            assert geom is not None and geom["height"] > 0 and not geom["inClosedDetails"], (
+                f"Deep link target #{slug} missing/hidden on #{chap}: {geom}"
+            )
+            assert geom["top"] >= geom["hdrBottom"] - 1.0, (
+                f"Deep link {href} occluded by sticky #llm-header: {geom}"
+            )
         assert_clean_page(tel, "T5_17:internal-anchors-live")
 
 
@@ -1301,33 +1438,25 @@ def t5_19_sw_offline_canonical_redirects_and_ignore_search(session: TestSession)
         page.goto(f"{sw_base}/llm/?utm=1#a1", wait_until="load")
         wait_for_route_settled(page, expected_chapter="a1")
         page.goto(f"{sw_base}/trending/?utm=1", wait_until="load")
+        expected_cache_urls = (
+            ["/llm/?utm=1", "/llm/styles.css"]
+            + [f"/llm/js/{fname}" for fname in REQUIRED_LLM_JS_FILES]
+            + ["/trending/?utm=1", "/trending/trending.css", "/trending/trending.js"]
+        )
         page.wait_for_function(
-            """async () => {
-                const urls = [
-                    '/llm/?utm=1',
-                    '/llm/styles.css',
-                    '/llm/js/data-registry.js',
-                    '/llm/js/content-overview.js',
-                    '/llm/js/content-infra.js',
-                    '/llm/js/content-training.js',
-                    '/llm/js/content-agent.js',
-                    '/llm/js/calc-engine.js',
-                    '/llm/js/labs.js',
-                    '/llm/js/app.js',
-                    '/trending/?utm=1',
-                    '/trending/trending.css',
-                    '/trending/trending.js',
-                ];
+            """async (urls) => {
                 for (const u of urls) {
                     const hit = await caches.match(u);
                     if (!hit) return false;
                 }
                 return true;
             }""",
+            arg=expected_cache_urls,
             timeout=5000,
         )
 
         # 3. Go offline and test all canonical redirect + ignoreSearch paths
+        expected_nav_count = len(CANONICAL_ROUTES)
         failed_assets.clear()
         context.set_offline(True)
 
@@ -1345,16 +1474,39 @@ def t5_19_sw_offline_canonical_redirects_and_ignore_search(session: TestSession)
         )
         assert no_slash_llm["pathname"] == "/llm/", f"/llm#b2 did not canonical-redirect: {no_slash_llm}"
         assert no_slash_llm["hash"] == "#b2", f"/llm#b2 lost hash after redirect: {no_slash_llm}"
-        assert no_slash_llm["h1Count"] == 1 and no_slash_llm["navChapters"] == 15 and no_slash_llm["hasLLMGuide"], (
-            f"Offline /llm#b2 failed to render full shell: {no_slash_llm}"
+        assert no_slash_llm["h1Count"] == 1 and no_slash_llm["navChapters"] == expected_nav_count and no_slash_llm["hasLLMGuide"], (
+            f"Offline /llm#b2 failed to render full v2 shell: {no_slash_llm}"
         )
         assert failed_assets == [], f"Offline /llm#b2 failed asset requests: {failed_assets}"
 
         # 3b. Bare /llm/ hits cached /llm/?utm=1 via { ignoreSearch: true }
         page.goto(f"{sw_base}/llm/#c1", wait_until="load")
         wait_for_route_settled(page, expected_chapter="c1")
-        assert page.locator("h1").count() == 1 and page.locator("a.nav-chapter").count() == 15
+        assert page.locator("h1").count() == 1 and page.locator("a.nav-chapter").count() == expected_nav_count
         assert failed_assets == [], f"Offline /llm/#c1 (ignoreSearch) failed asset requests: {failed_assets}"
+
+        # 3b2. Split v2 -2.js chapters + labs-v2.js work completely offline (/llm#a5 & /llm#c6)
+        for v2_chap, v2_lab in (("a5", "calc-8"), ("c6", "calc-9")):
+            page.goto(f"{sw_base}/llm#{v2_chap}", wait_until="load")
+            wait_for_route_settled(page, expected_chapter=v2_chap)
+            v2_info = page.evaluate(
+                """(labId) => ({
+                    pathname: window.location.pathname,
+                    hash: window.location.hash,
+                    h1Count: document.querySelectorAll('h1').length,
+                    navChapters: document.querySelectorAll('a.nav-chapter').length,
+                    hasLab: !!document.querySelector(`[data-lab-widget="${labId}"]`),
+                })""",
+                v2_lab,
+            )
+            assert v2_info == {
+                "pathname": "/llm/",
+                "hash": f"#{v2_chap}",
+                "h1Count": 1,
+                "navChapters": expected_nav_count,
+                "hasLab": True,
+            }, f"Offline v2 split chapter /llm#{v2_chap} failed: {v2_info}"
+            assert failed_assets == [], f"Offline /llm#{v2_chap} failed asset requests: {failed_assets}"
 
         # 3c. Nested subpath /llm/foo/bar?q=1 redirects to /llm/?q=1
         page.goto(f"{sw_base}/llm/foo/bar?q=1#a3", wait_until="load")
@@ -1458,6 +1610,48 @@ def t5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore(session:
             f"Closing search after mobile->desktop resize dropped focus to {restored}"
         )
         assert_clean_page(tel, "T5_20:back-drawer-and-resize-restore")
+
+    # (e) v2 #diagram-lightbox dismissal on Browser Back & detached .diagram-zoom-btn Esc fallback
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        goto_llm(page, session.base_url, "a2")
+        page.locator(".diagram-zoom-btn").first.click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+        assert page.evaluate("() => document.documentElement.classList.contains('lightbox-open')")
+        assert page.locator("#lightbox-stage svg").count() == 1
+
+        page.go_back()
+        wait_for_route_settled(page, expected_chapter="a1")
+        lb_back = page.evaluate(
+            """() => ({
+                ariaHidden: document.getElementById('diagram-lightbox')?.getAttribute('aria-hidden'),
+                htmlLb: document.documentElement.classList.contains('lightbox-open'),
+                stageChildren: document.getElementById('lightbox-stage')?.children.length ?? -1,
+                overflowY: getComputedStyle(document.documentElement).overflowY,
+            })"""
+        )
+        assert lb_back == {
+            "ariaHidden": "true",
+            "htmlLb": False,
+            "stageChildren": 0,
+            "overflowY": lb_back["overflowY"],
+        } and lb_back["overflowY"] != "hidden", (
+            f"Browser Back left #diagram-lightbox stuck or stage dirty: {lb_back}"
+        )
+
+        # Detached .diagram-zoom-btn trigger -> Esc falls back cleanly to #main-content (not BODY)
+        page.locator(".diagram-zoom-btn").first.click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+        page.evaluate("() => document.querySelector('.diagram-zoom-btn')?.remove()")
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="true"]', state="attached", timeout=3000)
+        lb_esc = page.evaluate(
+            "() => ({ id: document.activeElement?.id || '', tag: document.activeElement?.tagName || '' })"
+        )
+        assert lb_esc["id"] == "main-content" and lb_esc["tag"] != "BODY", (
+            f"Esc with detached lightbox trigger dropped focus to {lb_esc}"
+        )
+        assert_clean_page(tel, "T5_20:lightbox-back-and-detached-trigger")
 
 
 def t5_21_labs_same_hash_search_jump_scrolls_to_workspace(session: TestSession) -> None:
@@ -1928,7 +2122,16 @@ for (const sc of CE.REACT_SCENARIOS) {
 process.stdout.write(JSON.stringify(report));
 """
     scenarios = _node_eval_json(session.root_dir, script)
-    assert len(scenarios) >= 2
+    assert len(scenarios) == 4, f"Expected all 4 v2 REACT_SCENARIOS, got {len(scenarios)}"
+    expected_scenario_ids = {
+        "oom-kv-regression",
+        "pr-prompt-injection",
+        "mcp-rugpull-saga",
+        "interleaved-cliff-compaction",
+    }
+    assert {sc["id"] for sc in scenarios} == expected_scenario_ids, (
+        f"Unexpected REACT_SCENARIOS IDs: {[sc['id'] for sc in scenarios]}"
+    )
     for sc in scenarios:
         for mode_key in ("withGuardrail", "naive"):
             m = sc["modes"][mode_key]
@@ -3133,10 +3336,1992 @@ def t5_37_select_click_escape_preserves_calc3_preset_and_avoids_spurious_rebuild
         assert_clean_page(tel, "T5_37:calcs-1-2-4-select-click")
 
 
+# ---------------------------------------------------------------------------
+# M6 Phase 2 White-Box Adversarial Hardening (`T5_38`–`T5_50`)
+# ---------------------------------------------------------------------------
+
+def t5_38_non_heading_and_nested_details_deeplink_header_clearance(session: TestSession) -> None:
+    targets = [
+        ("#a1/a1-decode-walkthrough", "a1", "a1-decode-walkthrough", False),
+        ("#a4/a4-deep-layer-pipe", "a4", "a4-deep-layer-pipe", True),
+        ("#a5/a5-deep-rocev2-pfc", "a5", "a5-deep-rocev2-pfc", True),
+        ("#a6/a6-deep-sdc-replay", "a6", "a6-deep-sdc-replay", True),
+    ]
+    for href, chap, slug, expects_details in targets:
+        with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+            goto_llm(page, session.base_url, href, expected_chapter=chap)
+            page.wait_for_timeout(140)
+            assert page.locator(".route-notice").count() == 0, f"{href} showed unexpected .route-notice"
+            info = page.evaluate(
+                """(id) => {
+                    const el = document.getElementById(id);
+                    const hdr = document.getElementById('llm-header');
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    const det = el.closest('details');
+                    return {
+                        top: r.top,
+                        height: r.height,
+                        hdrBottom: hdr ? hdr.getBoundingClientRect().bottom : 0,
+                        scrollMarginTop: parseFloat(getComputedStyle(el).scrollMarginTop) || 0,
+                        detailsOpen: det ? det.open : null,
+                    };
+                }""",
+                slug,
+            )
+            assert info is not None and info["height"] > 0, f"Target {href} missing or collapsed: {info}"
+            assert info["scrollMarginTop"] >= 60, f"Target {href} missing scroll-margin-top: {info}"
+            assert info["top"] >= info["hdrBottom"] - 1.0, (
+                f"BUG-A1 regression: non-heading deep link {href} occluded by #llm-header: {info}"
+            )
+            if expects_details:
+                assert info["detailsOpen"] is True, f"Ancestor <details> not auto-opened for {href}: {info}"
+            assert_clean_page(tel, f"T5_38:cold-{slug}")
+
+    # Doubly-nested closed <details><details><div id="t5-nested-target"> same-chapter deep link
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        page.evaluate(
+            """() => {
+                const h2s = document.querySelectorAll('.chapter-body h2');
+                const anchor = h2s[1] || h2s[0];
+                const outer = document.createElement('details');
+                outer.id = 't5-outer-det';
+                outer.className = 'optional-deep';
+                outer.innerHTML = '<summary>Outer Nested</summary><details id="t5-inner-det"><summary>Inner Nested</summary><div id="t5-nested-target" style="padding:12px;">Doubly Nested Target</div></details>';
+                anchor.parentNode.insertBefore(outer, anchor.nextSibling);
+            }"""
+        )
+        page.evaluate("() => { window.location.hash = '#a1/t5-nested-target'; }")
+        page.wait_for_timeout(150)
+        nested = page.evaluate(
+            """() => {
+                const el = document.getElementById('t5-nested-target');
+                const hdr = document.getElementById('llm-header');
+                const outer = document.getElementById('t5-outer-det');
+                const inner = document.getElementById('t5-inner-det');
+                const allDeep = Array.from(document.querySelectorAll('#chapter-content details.optional-deep'));
+                const allOpen = allDeep.length > 0 && allDeep.every((d) => d.open);
+                const btn = document.getElementById('toggle-deep-dives');
+                return {
+                    outerOpen: !!(outer && outer.open),
+                    innerOpen: !!(inner && inner.open),
+                    height: el ? el.getBoundingClientRect().height : 0,
+                    top: el ? el.getBoundingClientRect().top : -999,
+                    hdrBottom: hdr ? hdr.getBoundingClientRect().bottom : 0,
+                    allOpen,
+                    btnPressed: btn ? btn.getAttribute('aria-pressed') : null,
+                };
+            }"""
+        )
+        assert nested["outerOpen"] and nested["innerOpen"], f"Doubly-nested <details> did not both open: {nested}"
+        assert nested["height"] > 0 and nested["top"] >= nested["hdrBottom"] - 1.0, (
+            f"Doubly-nested deep link occluded by sticky header: {nested}"
+        )
+        assert nested["btnPressed"] == ("true" if nested["allOpen"] else "false"), (
+            f"#toggle-deep-dives out of sync after nested deep link: {nested}"
+        )
+        assert_clean_page(tel, "T5_38:doubly-nested-details")
+
+    # BUG-C2-A2: Same-chapter hash change to non-heading deep link already in view preserves 1 active TOC entry
+    for chap, slug in (("a1", "a1-decode-walkthrough"), ("a4", "a4-deep-layer-pipe")):
+        with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+            goto_llm(page, session.base_url, chap)
+            page.wait_for_timeout(120)
+            before = page.evaluate(
+                """(id) => {
+                    const el = document.getElementById(id);
+                    const det = el && el.closest('details');
+                    if (det) det.open = true;
+                    if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+                    return {
+                        exists: !!el,
+                        tocCount: document.querySelectorAll('#toc-list a.active').length,
+                        mobCount: document.querySelectorAll('#mobile-toc a.active').length,
+                    };
+                }""",
+                slug,
+            )
+            page.wait_for_timeout(120)
+            assert before["exists"], f"Target {chap}/{slug} missing"
+            page.evaluate("(h) => { window.location.hash = h; }", f"#{chap}/{slug}")
+            page.wait_for_timeout(160)
+            after = page.evaluate(
+                """(id) => {
+                    const el = document.getElementById(id);
+                    const hdr = document.getElementById('llm-header');
+                    return {
+                        tocCount: document.querySelectorAll('#toc-list a.active').length,
+                        mobCount: document.querySelectorAll('#mobile-toc a.active').length,
+                        top: el ? el.getBoundingClientRect().top : -999,
+                        hdrBottom: hdr ? hdr.getBoundingClientRect().bottom : 0,
+                    };
+                }""",
+                slug,
+            )
+            assert after["tocCount"] == 1 and after["mobCount"] == 1, (
+                f"BUG-C2-A2 regression: same-chapter deep link #{chap}/{slug} wiped TOC active highlight: {after}"
+            )
+            assert after["top"] >= after["hdrBottom"] - 1.0, (
+                f"Same-chapter deep link #{chap}/{slug} occluded by header: {after}"
+            )
+            assert_clean_page(tel, f"T5_38:same-chap-toc-{slug}")
+
+
+def t5_39_syntax_highlighter_12lang_escaping_and_linear_redos_guard(session: TestSession) -> None:
+    script = r"""
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { performance } = require('perf_hooks');
+
+const jsDir = path.join(process.argv[1], 'llm', 'js');
+const ctx = { window: {}, globalThis: null, console };
+ctx.globalThis = ctx.window;
+vm.runInNewContext(fs.readFileSync(path.join(jsDir, 'data-registry.js'), 'utf8'), ctx, { filename: 'data-registry.js' });
+
+const appSrc = fs.readFileSync(path.join(jsDir, 'app.js'), 'utf8');
+const startIdx = appSrc.indexOf('var LANG_SPEC = {');
+const endIdx = appSrc.indexOf('function copyTextFallback(');
+if (startIdx < 0 || endIdx <= startIdx) {
+  throw new Error('Failed to locate LANG_SPEC / highlightRawCode block in app.js');
+}
+const snippet = 'var guide = window.LLMGuide;\n' + appSrc.slice(startIdx, endIdx)
+  + '\nwindow.__HL = { LANG_SPEC, resolveLangKey, highlightRawCode };';
+vm.runInNewContext(snippet, ctx, { filename: 'app-highlighter-slice.js' });
+
+const { LANG_SPEC, resolveLangKey, highlightRawCode } = ctx.window.__HL;
+const langs = Object.keys(LANG_SPEC);
+
+const aliasChecks = [
+  ['py', 'python'], ['triton', 'python'], ['c++', 'cuda'], ['cu', 'cuda'],
+  ['asm', 'ptx'], ['sass', 'ptx'], ['jsonc', 'json'], ['sh', 'bash'],
+  ['yml', 'yaml'], ['ini', 'toml'], ['patch', 'diff'], ['tsx', 'typescript'],
+  ['javascript', 'typescript'], ['wire', 'http'], ['pgsql', 'sql'],
+  ['bib', 'bibtex'], ['unknown-lang', 'text'],
+];
+const aliasMismatches = [];
+for (const [raw, exp] of aliasChecks) {
+  const got = resolveLangKey(raw);
+  if (got !== exp) aliasMismatches.push({ raw, exp, got });
+}
+
+function decodeEntities(s) {
+  return s
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&gt;/g, '>')
+    .replace(/&lt;/g, '<')
+    .replace(/&amp;/g, '&');
+}
+
+const xssPayloads = [
+  '<script>alert(1)</script>',
+  'std::vector<int> v; // <img onerror=alert(1)>',
+  '+ <tag attr="x & y">\n- <script>evil()</script>',
+  'a < b && c > d & "q" \'s\'',
+];
+const escapeFailures = [];
+for (const lang of [...langs, 'text']) {
+  for (const payload of xssPayloads) {
+    const html = highlightRawCode(payload, lang);
+    const stripped = html.replace(/<span class="tok-[a-z]+">|<\/span>/g, '');
+    if (stripped.includes('<') || stripped.includes('>')) {
+      escapeFailures.push({ lang, payload, reason: 'unescaped angle bracket', stripped });
+    }
+    const roundTrip = decodeEntities(stripped);
+    if (roundTrip !== payload) {
+      escapeFailures.push({ lang, payload, reason: 'text round-trip mismatch', roundTrip });
+    }
+  }
+}
+
+const redosInputs = [
+  ['hyphen30k', 'a-'.repeat(15000) + 'b'],
+  ['dot30k', 'a.'.repeat(15000) + 'b'],
+  ['lbracket30k', '['.repeat(30000) + 'a'],
+  ['dollar30k', 'a$'.repeat(15000) + 'b'],
+  ['unclosedQuote', '"unclosed ' + 'a\\'.repeat(5000)],
+  ['escDQuote30k', '\\"'.repeat(15000)],
+  ['escDQuoteTrailBs30k', '\\"'.repeat(15000) + '\\'],
+  ['escDQuoteCrlfTrailBs30k', '\\"'.repeat(15000) + '\\\r\n'],
+  ['escSQuote30k', "\\'".repeat(15000)],
+  ['escSQuoteCrlfTrailBs30k', "\\'".repeat(15000) + '\\\r\n'],
+  ['escBTick30k', '\\`'.repeat(15000)],
+  ['blockCmtSpace30k', '/* '.repeat(10000)],
+  ['spaces20k', ' '.repeat(20000) + 'x'],
+  ['newlines15k', '\n'.repeat(15000) + 'x'],
+];
+const slowCases = [];
+let maxMs = 0;
+for (const lang of langs) {
+  for (const [name, input] of redosInputs) {
+    const t0 = performance.now();
+    const out = highlightRawCode(input, lang);
+    const dt = performance.now() - t0;
+    if (dt > maxMs) maxMs = dt;
+    if (dt >= 150 || typeof out !== 'string' || out.length === 0) {
+      slowCases.push({ lang, name, ms: Math.round(dt * 100) / 100 });
+    }
+  }
+}
+
+const yamlSample = 'endpoint: https://example.com:8080/api\n  model: deepseek-v3\n- name: worker-1\n';
+const yamlHtml = highlightRawCode(yamlSample, 'yaml');
+
+process.stdout.write(JSON.stringify({
+  langs,
+  aliasMismatches,
+  escapeFailures,
+  slowCases,
+  maxMs: Math.round(maxMs * 100) / 100,
+  yamlHtml,
+}));
+"""
+    res = _node_eval_json(session.root_dir, script)
+    expected_langs = {
+        "python", "cuda", "ptx", "json", "bash", "yaml",
+        "toml", "diff", "typescript", "http", "sql", "bibtex",
+    }
+    assert set(res["langs"]) == expected_langs, f"Expected all 12 LANG_SPEC languages, got {res['langs']}"
+    assert res["aliasMismatches"] == [], f"resolveLangKey mismatches: {res['aliasMismatches']}"
+    assert res["escapeFailures"] == [], f"XSS / round-trip escaping failures: {res['escapeFailures']}"
+    assert res["slowCases"] == [], f"BUG-A2 ReDoS regression (>=150ms): {res['slowCases']} (maxMs={res['maxMs']})"
+    yaml_html = res["yamlHtml"]
+    assert '<span class="tok-key">endpoint</span>' in yaml_html, yaml_html
+    assert '<span class="tok-key">  model</span>' in yaml_html, yaml_html
+    assert '<span class="tok-key">- name</span>' in yaml_html, yaml_html
+    assert '<span class="tok-key">https</span>' not in yaml_html, (
+        f"YAML URL scheme falsely highlighted as tok-key: {yaml_html}"
+    )
+
+
+def t5_40_svg_lightbox_id_rewriting_mobile_zoom_and_modal_cross_transitions(session: TestSession) -> None:
+    # (a) Desktop: SVG ID rewriting (incl. style & quoted url('#...')), live dark mode, lightbox -> search races
+    with session.isolated_page(viewport={"width": 1280, "height": 800}) as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        page.evaluate(
+            """() => {
+                const svg = document.querySelector('.diagram-figure svg.tech-diagram');
+                const ns = 'http://www.w3.org/2000/svg';
+                const xlink = 'http://www.w3.org/1999/xlink';
+                const defs = document.createElementNS(ns, 'defs');
+                const marker = document.createElementNS(ns, 'marker');
+                marker.setAttribute('id', 't5-wb-mark');
+                const grad = document.createElementNS(ns, 'linearGradient');
+                grad.setAttribute('id', 't5-wb-grad');
+                const sym = document.createElementNS(ns, 'g');
+                sym.setAttribute('id', 't5-wb-sym');
+                defs.append(marker, grad, sym);
+                const title = document.createElementNS(ns, 'title');
+                title.setAttribute('id', 't5-wb-title');
+                title.textContent = 'T5 Lightbox Test';
+                svg.setAttribute('aria-labelledby', 't5-wb-title');
+                const rect = document.createElementNS(ns, 'rect');
+                rect.setAttribute('data-t5-rect', '1');
+                rect.setAttribute('style', 'fill: url(#t5-wb-grad); marker-end: url(#t5-wb-mark)');
+                const path = document.createElementNS(ns, 'path');
+                path.setAttribute('data-t5-path', '1');
+                path.setAttribute('marker-end', "url('#t5-wb-mark')");
+                const use1 = document.createElementNS(ns, 'use');
+                use1.setAttribute('data-t5-use-href', '1');
+                use1.setAttribute('href', '#t5-wb-sym');
+                const use2 = document.createElementNS(ns, 'use');
+                use2.setAttribute('data-t5-use-xlink', '1');
+                use2.setAttributeNS(xlink, 'xlink:href', '#t5-wb-sym');
+                svg.append(defs, title, rect, path, use1, use2);
+            }"""
+        )
+        page.locator(".diagram-zoom-btn").first.click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+
+        id_audit = page.evaluate(
+            """() => {
+                const allIds = Array.from(document.querySelectorAll('[id]')).map((n) => n.id);
+                const seen = new Set();
+                const dups = [];
+                for (const id of allIds) {
+                    if (seen.has(id)) dups.push(id);
+                    seen.add(id);
+                }
+                const lbSvg = document.querySelector('#lightbox-stage svg');
+                return {
+                    dups,
+                    hasHtmlLb: document.documentElement.classList.contains('lightbox-open'),
+                    hasBodyLb: document.body.classList.contains('lightbox-open'),
+                    ariaLabelledby: lbSvg?.getAttribute('aria-labelledby') || '',
+                    styleAttr: lbSvg?.querySelector('[data-t5-rect]')?.getAttribute('style') || '',
+                    quotedMarker: lbSvg?.querySelector('[data-t5-path]')?.getAttribute('marker-end') || '',
+                    useHref: lbSvg?.querySelector('[data-t5-use-href]')?.getAttribute('href') || '',
+                    useXlink: lbSvg?.querySelector('[data-t5-use-xlink]')?.getAttribute('xlink:href') || '',
+                };
+            }"""
+        )
+        assert id_audit["dups"] == [], f"Lightbox created duplicate DOM IDs: {id_audit['dups']}"
+        assert id_audit["hasHtmlLb"] and not id_audit["hasBodyLb"], f"Wrong lightbox scroll lock class: {id_audit}"
+        assert id_audit["ariaLabelledby"] == "t5-wb-title-lb", id_audit
+        assert "url(#t5-wb-grad-lb)" in id_audit["styleAttr"] and "url(#t5-wb-mark-lb)" in id_audit["styleAttr"], (
+            f"BUG-A4 regression: inline style url(#...) not rewritten: {id_audit}"
+        )
+        assert id_audit["quotedMarker"] == "url('#t5-wb-mark-lb')", (
+            f"BUG-A4 regression: quoted url('#...') not rewritten: {id_audit}"
+        )
+        assert id_audit["useHref"] == "#t5-wb-sym-lb" and id_audit["useXlink"] == "#t5-wb-sym-lb", id_audit
+
+        # Live OS dark-mode switch while lightbox is open -> dark stage + 0 purple violations
+        page.emulate_media(color_scheme="dark")
+        page.wait_for_timeout(120)
+        stage_bg = page.evaluate("() => getComputedStyle(document.getElementById('lightbox-stage')).backgroundColor")
+        parsed_bg = parse_css_color(stage_bg)
+        assert parsed_bg is not None and relative_luminance(*parsed_bg[:3]) < 0.15, (
+            f"Lightbox stage did not switch to dark background live: {stage_bg}"
+        )
+        purple = check_elements_no_purple(
+            page,
+            ["#diagram-lightbox", ".lightbox-dialog", ".lightbox-toolbar", "#lightbox-stage"],
+            "T5_40:lightbox-dark",
+        )
+        assert purple == [], f"Purple violation in dark lightbox: {purple}"
+        page.emulate_media(color_scheme="light")
+
+        # Cross-modal transition: Lightbox -> '/' and Lightbox -> 'Control+k'
+        for shortcut in ("/", "Control+k"):
+            if page.locator('#diagram-lightbox[aria-hidden="false"]').count() == 0:
+                page.locator(".diagram-zoom-btn").first.click()
+                page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+            page.keyboard.press(shortcut)
+            page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+            mid = page.evaluate(
+                """() => ({
+                    lbHidden: document.getElementById('diagram-lightbox')?.getAttribute('aria-hidden'),
+                    htmlLb: document.documentElement.classList.contains('lightbox-open'),
+                    stageLen: document.getElementById('lightbox-stage')?.children.length ?? -1,
+                    htmlSearch: document.documentElement.classList.contains('search-open'),
+                    activeId: document.activeElement?.id || '',
+                })"""
+            )
+            assert mid == {
+                "lbHidden": "true",
+                "htmlLb": False,
+                "stageLen": 0,
+                "htmlSearch": True,
+                "activeId": "search-input",
+            }, f"Lightbox -> {shortcut} cross-modal transition failed: {mid}"
+            page.keyboard.press("Escape")
+            page.wait_for_selector('#search-modal[aria-hidden="true"]', state="attached", timeout=3000)
+            after_esc = page.evaluate(
+                """() => ({
+                    htmlLb: document.documentElement.classList.contains('lightbox-open'),
+                    htmlSearch: document.documentElement.classList.contains('search-open'),
+                    overflowY: getComputedStyle(document.documentElement).overflowY,
+                    activeTag: document.activeElement?.tagName || '',
+                })"""
+            )
+            assert not after_esc["htmlLb"] and not after_esc["htmlSearch"] and after_esc["overflowY"] != "hidden", (
+                f"After Esc from {shortcut} cross-modal, locks remained: {after_esc}"
+            )
+            assert after_esc["activeTag"] != "BODY", f"Focus dropped to BODY after Esc: {after_esc}"
+        assert_clean_page(tel, "T5_40:desktop-lightbox-and-races")
+
+    # (b) Mobile 375px & 380px: genuine zoom (>=720px > inline), zero flex clip, 0px body overflow + Drawer->Search->Esc x2
+    with session.isolated_page(viewport={"width": 375, "height": 812}) as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        inline_w = page.evaluate(
+            "() => document.querySelector('.diagram-figure svg.tech-diagram')?.getBoundingClientRect().width || 0"
+        )
+        assert inline_w >= 620.0 - 1.0, f"Inline mobile SVG too narrow: {inline_w}"
+
+        page.locator(".diagram-zoom-btn").first.click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+        for vp_w in (375, 380):
+            if vp_w != 375:
+                page.set_viewport_size({"width": vp_w, "height": 800})
+                page.wait_for_timeout(80)
+            check_no_horizontal_overflow(page, f"T5_40:lightbox-{vp_w}px")
+            mob_geom = page.evaluate(
+                """() => {
+                    const stage = document.getElementById('lightbox-stage');
+                    const svg = stage?.querySelector('svg.tech-diagram');
+                    const stR = stage.getBoundingClientRect();
+                    const svR = svg.getBoundingClientRect();
+                    return {
+                        svgW: svR.width,
+                        stageClientW: stage.clientWidth,
+                        stageScrollW: stage.scrollWidth,
+                        scrollLeft: stage.scrollLeft,
+                        svgLeft: svR.left,
+                        stageLeft: stR.left,
+                    };
+                }"""
+            )
+            assert mob_geom["svgW"] >= 720.0 - 1.0 and mob_geom["svgW"] >= inline_w, (
+                f"BUG-A3 regression at {vp_w}px: lightbox shrank SVG instead of zooming (inline={inline_w}): {mob_geom}"
+            )
+            assert mob_geom["stageScrollW"] > mob_geom["stageClientW"], (
+                f"Mobile lightbox stage not horizontally scrollable at {vp_w}px: {mob_geom}"
+            )
+            assert mob_geom["scrollLeft"] == 0 and mob_geom["svgLeft"] >= mob_geom["stageLeft"] - 1.0, (
+                f"Mobile lightbox clipped SVG left edge at {vp_w}px: {mob_geom}"
+            )
+
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.wait_for_timeout(80)
+
+        # BUG-C2-A1 (375x812): stale scrollLeft must NOT bleed from Diagram 1 into Diagram 2 + keyboard Tab/ArrowRight pan
+        panned_x = page.evaluate(
+            """() => {
+                const st = document.getElementById('lightbox-stage');
+                st.scrollLeft = 280;
+                return st.scrollLeft;
+            }"""
+        )
+        assert panned_x >= 200, f"Expected mobile lightbox stage to pan horizontally, got scrollLeft={panned_x}"
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="true"]', state="attached", timeout=3000)
+
+        page.locator(".diagram-zoom-btn").nth(1).click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+        diag2_x = page.evaluate(
+            """() => {
+                const stage = document.getElementById('lightbox-stage');
+                const svg = stage?.querySelector('svg.tech-diagram');
+                const stR = stage.getBoundingClientRect();
+                const svR = svg.getBoundingClientRect();
+                return {
+                    scrollLeft: stage.scrollLeft,
+                    svgLeft: svR.left,
+                    stageLeft: stR.left,
+                    tabindex: stage.getAttribute('tabindex'),
+                    role: stage.getAttribute('role'),
+                };
+            }"""
+        )
+        assert diag2_x["scrollLeft"] == 0 and diag2_x["svgLeft"] >= diag2_x["stageLeft"] - 1.0, (
+            f"BUG-C2-A1 regression: stale scrollLeft bled from Diagram 1 into Diagram 2: {diag2_x}"
+        )
+        assert diag2_x["tabindex"] == "0" and diag2_x["role"] == "region", (
+            f"BUG-C2-A1 regression: #lightbox-stage missing tabindex='0' / role='region': {diag2_x}"
+        )
+
+        # Keyboard Tab cycles cleanly between #lightbox-close and #lightbox-stage inside .lightbox-dialog, ArrowRight pans
+        assert page.evaluate("() => document.activeElement?.id || ''") == "lightbox-close"
+        page.keyboard.press("Tab")
+        assert page.evaluate(
+            "() => ({ id: document.activeElement?.id || '', inDlg: !!document.activeElement?.closest('.lightbox-dialog') })"
+        ) == {"id": "lightbox-stage", "inDlg": True}, "Tab did not reach #lightbox-stage inside .lightbox-dialog"
+        for _ in range(3):
+            page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(120)
+        kb_scroll_x = page.evaluate("() => document.getElementById('lightbox-stage')?.scrollLeft || 0")
+        assert kb_scroll_x > 0, f"BUG-C2-A1 regression: ArrowRight on focused #lightbox-stage failed to pan: {kb_scroll_x}"
+        page.keyboard.press("Tab")
+        assert page.evaluate(
+            "() => ({ id: document.activeElement?.id || '', inDlg: !!document.activeElement?.closest('.lightbox-dialog') })"
+        ) == {"id": "lightbox-close", "inDlg": True}, "Tab escaped .lightbox-dialog instead of wrapping to #lightbox-close"
+
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="true"]', state="attached", timeout=3000)
+
+        # Mobile Drawer -> '/' Search -> Esc #1 closes ONLY search -> Esc #2 closes drawer
+        page.locator("#mobile-nav-toggle").click()
+        wait_for_mobile_drawer_open(page)
+        page.keyboard.press("/")
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        assert page.evaluate(
+            "() => document.body.classList.contains('nav-open') && document.documentElement.classList.contains('search-open')"
+        )
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#search-modal[aria-hidden="true"]', state="attached", timeout=3000)
+        after_esc1 = page.evaluate(
+            """() => ({
+                navOpen: document.body.classList.contains('nav-open'),
+                overflowY: getComputedStyle(document.documentElement).overflowY,
+                activeId: document.activeElement?.id || '',
+            })"""
+        )
+        assert after_esc1["navOpen"] and after_esc1["overflowY"] == "hidden", (
+            f"Esc #1 must keep drawer open and scroll locked: {after_esc1}"
+        )
+        assert after_esc1["activeId"] == "mobile-nav-close", (
+            f"Esc #1 must restore focus to #mobile-nav-close: {after_esc1}"
+        )
+        page.keyboard.press("Escape")
+        page.wait_for_function("() => !document.body.classList.contains('nav-open')", timeout=3000)
+        after_esc2 = page.evaluate(
+            """() => ({
+                overflowY: getComputedStyle(document.documentElement).overflowY,
+                activeId: document.activeElement?.id || '',
+            })"""
+        )
+        assert after_esc2["overflowY"] != "hidden" and after_esc2["activeId"] == "mobile-nav-toggle", (
+            f"Esc #2 failed to unlock scroll or restore #mobile-nav-toggle focus: {after_esc2}"
+        )
+        assert_clean_page(tel, "T5_40:mobile-lightbox-and-drawer-search")
+
+    # (c) BUG-C2-A1 short desktop 1280x420: stale scrollTop must NOT bleed from Diagram 1 into Diagram 2
+    with session.isolated_page(viewport={"width": 1280, "height": 420}) as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        page.locator(".diagram-zoom-btn").first.click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+        panned_y = page.evaluate(
+            """() => {
+                const st = document.getElementById('lightbox-stage');
+                st.scrollTop = 180;
+                return st.scrollTop;
+            }"""
+        )
+        assert panned_y >= 100, f"Expected short-viewport lightbox stage to scroll vertically, got scrollTop={panned_y}"
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="true"]', state="attached", timeout=3000)
+
+        page.locator(".diagram-zoom-btn").nth(1).click()
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="false"]', timeout=3000)
+        diag2_y = page.evaluate("() => document.getElementById('lightbox-stage')?.scrollTop ?? -1")
+        assert diag2_y == 0, f"BUG-C2-A1 regression: stale scrollTop={diag2_y} bled from Diagram 1 into Diagram 2"
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#diagram-lightbox[aria-hidden="true"]', state="attached", timeout=3000)
+        assert_clean_page(tel, "T5_40:short-desktop-scrolltop-reset")
+
+
+def t5_41_search_burst_debounce_race_filter_chip_keys_and_editable_guards(session: TestSession) -> None:
+    with session.isolated_page(reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+
+        # 1. Burst typing 'CaMeL' (triggers 85ms debounce) + immediate Enter flushes synchronously to #c6
+        page.keyboard.press("Control+k")
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        page.keyboard.type("CaMeL", delay=15)
+        page.keyboard.press("Enter")
+        wait_for_route_settled(page, expected_chapter="c6")
+        assert page.locator(".route-notice").count() == 0
+        assert page.locator('#search-modal[aria-hidden="true"]').count() == 1
+
+        # 2. Pointer-clicking .search-filter-chip restores focus to #search-input so ArrowDown + Enter work (BUG-A5)
+        page.keyboard.press("/")
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        page.locator("#search-input").fill("GRPO")
+        page.wait_for_selector("#search-results .search-result-link", timeout=3000)
+        page.locator('.search-filter-chip[data-track="training"]').click()
+        after_chip = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results .search-item'));
+                const links = items.map((li) => li.querySelector('.search-result-link'));
+                return {
+                    activeId: document.activeElement?.id || '',
+                    hrefs: links.map((a) => a?.getAttribute('href') || ''),
+                    selIdx: items.findIndex((li) => li.classList.contains('selected') && li.getAttribute('aria-selected') === 'true'),
+                };
+            }"""
+        )
+        assert after_chip["activeId"] == "search-input", (
+            f"BUG-A5 regression: pointer chip click left focus on {after_chip['activeId']!r}"
+        )
+        assert len(after_chip["hrefs"]) >= 2 and all(h.startswith("#b") for h in after_chip["hrefs"]), (
+            f"Track training filter leaked non-Track-B results: {after_chip['hrefs']}"
+        )
+        assert after_chip["selIdx"] == 0, after_chip
+
+        page.keyboard.press("ArrowDown")
+        sel_after_down = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results .search-item'));
+                const idx = items.findIndex((li) => li.classList.contains('selected') && li.getAttribute('aria-selected') === 'true');
+                return { idx, href: idx >= 0 ? (items[idx].querySelector('.search-result-link')?.getAttribute('href') || '') : '' };
+            }"""
+        )
+        assert sel_after_down["idx"] == 1, f"BUG-A5 regression: ArrowDown did not advance selection: {sel_after_down}"
+        target_chap = sel_after_down["href"].lstrip("#").split("/", 1)[0]
+        page.keyboard.press("Enter")
+        wait_for_route_settled(page, expected_chapter=target_chap)
+
+        # 3. Keyboard Space on chip keeps focus on chip; ArrowDown on chip moves selection & focuses #search-input
+        page.keyboard.press("/")
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        page.locator("#search-input").fill("GRPO")
+        page.wait_for_selector("#search-results .search-result-link", timeout=3000)
+        chip = page.locator('.search-filter-chip[data-track="training"]')
+        chip.focus()
+        page.keyboard.press("Space")
+        assert page.evaluate("() => document.activeElement?.getAttribute('data-track') || ''") == "training", (
+            "Keyboard Space on chip should keep focus on the chip"
+        )
+        page.keyboard.press("ArrowDown")
+        kb_down = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results .search-item'));
+                return {
+                    activeId: document.activeElement?.id || '',
+                    selIdx: items.findIndex((li) => li.classList.contains('selected') && li.getAttribute('aria-selected') === 'true'),
+                };
+            }"""
+        )
+        assert kb_down == {"activeId": "search-input", "selIdx": 1}, (
+            f"ArrowDown from focused chip failed to advance selection & focus #search-input: {kb_down}"
+        )
+        page.keyboard.press("Escape")
+        page.wait_for_selector('#search-modal[aria-hidden="true"]', state="attached", timeout=3000)
+
+        # 4. Both '/' and 'Control+k' blocked inside input, textarea, select, and [contenteditable] (incl. child)
+        page.evaluate(
+            """() => {
+                const host = document.createElement('div');
+                host.id = 't5-editable-sandbox';
+                host.innerHTML =
+                    '<input id="t5-ed-in" type="text">'
+                    + '<textarea id="t5-ed-ta"></textarea>'
+                    + '<select id="t5-ed-sel"><option>A</option><option>B</option></select>'
+                    + '<div id="t5-ed-ce" contenteditable="true"><span id="t5-ed-ce-child">editable</span></div>';
+                document.getElementById('chapter-content').prepend(host);
+            }"""
+        )
+        for sel in ("#t5-ed-in", "#t5-ed-ta", "#t5-ed-sel", "#t5-ed-ce"):
+            if sel == "#t5-ed-ce":
+                page.evaluate(
+                    """() => {
+                        const child = document.getElementById('t5-ed-ce-child');
+                        const range = document.createRange();
+                        range.selectNodeContents(child);
+                        const s = window.getSelection();
+                        s.removeAllRanges();
+                        s.addRange(range);
+                        document.getElementById('t5-ed-ce').focus();
+                    }"""
+                )
+            else:
+                page.locator(sel).focus()
+            for key in ("/", "Control+k"):
+                page.keyboard.press(key)
+                assert page.locator('#search-modal[aria-hidden="true"]').count() == 1, (
+                    f"Shortcut {key!r} wrongly opened search modal while focused in {sel}"
+                )
+
+        # Ctrl+K inside #search-input and on .search-filter-chip closes open search modal cleanly
+        page.locator("#search-trigger").click()
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        page.keyboard.press("Control+k")
+        page.wait_for_selector('#search-modal[aria-hidden="true"]', state="attached", timeout=3000)
+
+        page.locator("#search-trigger").click()
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        page.locator('.search-filter-chip[data-track="infra"]').focus()
+        page.keyboard.press("Control+k")
+        page.wait_for_selector('#search-modal[aria-hidden="true"]', state="attached", timeout=3000)
+        assert_clean_page(tel, "T5_41:search-debounce-chips-editable")
+
+
+def t5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity(session: TestSession) -> None:
+    clip_spy = """
+        window.__t5_copied = [];
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {
+                writeText(txt) {
+                    window.__t5_copied.push(String(txt));
+                    return Promise.resolve();
+                }
+            }
+        });
+    """
+    with session.isolated_page(init_script=clip_spy) as (page, tel):
+        total_groups = 0
+        tested_interaction = False
+        for route in CANONICAL_ROUTES:
+            goto_llm(page, session.base_url, route)
+            audit = page.evaluate(
+                """() => {
+                    const groups = Array.from(document.querySelectorAll('#chapter-content .code-tabs'));
+                    const issues = [];
+                    groups.forEach((g, idx) => {
+                        const tabs = Array.from(g.querySelectorAll('[role="tab"]'));
+                        const panels = Array.from(g.querySelectorAll('[role="tabpanel"]'));
+                        if (tabs.length < 2 || tabs.length !== panels.length) {
+                            issues.push(`group ${idx}: tabs=${tabs.length} panels=${panels.length}`);
+                            return;
+                        }
+                        tabs.forEach((tab, ti) => {
+                            const panel = panels[ti];
+                            const expSel = ti === 0 ? 'true' : 'false';
+                            const expTi = ti === 0 ? '0' : '-1';
+                            if (tab.getAttribute('aria-selected') !== expSel) issues.push(`g${idx}t${ti} aria-selected`);
+                            if (tab.getAttribute('tabindex') !== expTi) issues.push(`g${idx}t${ti} tabindex`);
+                            if (tab.getAttribute('aria-controls') !== panel.id) issues.push(`g${idx}t${ti} aria-controls`);
+                            if (panel.getAttribute('aria-labelledby') !== tab.id) issues.push(`g${idx}p${ti} aria-labelledby`);
+                            if (panel.hidden !== (ti !== 0)) issues.push(`g${idx}p${ti} hidden`);
+                            if (!panel.querySelector('.copy-code-btn')) issues.push(`g${idx}p${ti} missing .copy-code-btn`);
+                        });
+                    });
+                    return { count: groups.length, issues };
+                }"""
+            )
+            assert audit["issues"] == [], f"ARIA/structure issues in .code-tabs on #{route}: {audit['issues']}"
+            total_groups += audit["count"]
+
+            if not tested_interaction and audit["count"] > 0:
+                group = page.locator("#chapter-content .code-tabs").first
+                tabs = group.locator('[role="tab"]')
+                tab_count = tabs.count()
+                raw_codes = group.evaluate(
+                    """(g) => Array.from(g.querySelectorAll('[role="tabpanel"]')).map(
+                        (p) => p.querySelector('pre code')?.textContent || ''
+                    )"""
+                )
+                assert raw_codes[0] != raw_codes[1] and len(raw_codes[1].strip()) > 0, (
+                    f"Expected distinct non-empty tab 0 vs tab 1 code on #{route}"
+                )
+                tabs.nth(0).focus()
+                # ArrowLeft wraps 0 -> last
+                page.keyboard.press("ArrowLeft")
+                assert tabs.nth(tab_count - 1).get_attribute("aria-selected") == "true"
+                assert tabs.nth(tab_count - 1).get_attribute("tabindex") == "0"
+                # ArrowRight wraps last -> 0
+                page.keyboard.press("ArrowRight")
+                assert tabs.nth(0).get_attribute("aria-selected") == "true"
+                # End -> last, Home -> 0, ArrowRight -> 1
+                page.keyboard.press("End")
+                assert tabs.nth(tab_count - 1).get_attribute("aria-selected") == "true"
+                page.keyboard.press("Home")
+                assert tabs.nth(0).get_attribute("aria-selected") == "true"
+                page.keyboard.press("ArrowRight")
+                assert tabs.nth(1).get_attribute("aria-selected") == "true"
+
+                # Click visible .copy-code-btn in active panel 1 -> copies exact panel 1 raw code
+                page.evaluate("() => { window.__t5_copied = []; }")
+                group.locator('[role="tabpanel"]').nth(1).locator(".copy-code-btn").click()
+                page.wait_for_function("() => window.__t5_copied.length === 1", timeout=3000)
+                copied = page.evaluate("() => window.__t5_copied[0]")
+                assert copied == raw_codes[1] and copied != raw_codes[0], (
+                    f"Copied text did not match active panel 1 on #{route}"
+                )
+                tested_interaction = True
+
+        assert total_groups == 21, f"Expected all 21 .code-tabs groups across 21 routes, found {total_groups}"
+        assert tested_interaction
+        assert_clean_page(tel, "T5_42:code-tabs-21-groups")
+
+
+def t5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress(session: TestSession) -> None:
+    # (a) #toggle-deep-dives <-> #toc-toggle-deep-dives sync + hidden-first-heading scrollspy guard (BUG-A6a)
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        page.locator("#toggle-deep-dives").click()
+        assert page.locator("#toggle-deep-dives").get_attribute("aria-pressed") == "true"
+        assert page.locator("#toc-toggle-deep-dives").get_attribute("aria-pressed") == "true"
+        assert page.evaluate(
+            "() => Array.from(document.querySelectorAll('#chapter-content details.optional-deep')).every(d => d.open)"
+        )
+
+        # Manually close ONE details.optional-deep -> BOTH toggle buttons flip to false
+        # (HTML5 dispatches <details> `toggle` asynchronously in a queued task after <summary> click)
+        first_deep = page.locator("#chapter-content details.optional-deep").first
+        first_summary = first_deep.locator("> summary")
+        first_summary.click()
+        page.wait_for_function(
+            "() => document.getElementById('toggle-deep-dives')?.getAttribute('aria-pressed') === 'false'"
+            " && document.getElementById('toc-toggle-deep-dives')?.getAttribute('aria-pressed') === 'false'",
+            timeout=2000,
+        )
+        assert not first_deep.evaluate("el => el.open")
+        assert page.locator("#toggle-deep-dives").get_attribute("aria-pressed") == "false"
+        assert page.locator("#toc-toggle-deep-dives").get_attribute("aria-pressed") == "false"
+        # Re-open that single details -> BOTH flip back to true
+        first_summary.click()
+        page.wait_for_function(
+            "() => document.getElementById('toggle-deep-dives')?.getAttribute('aria-pressed') === 'true'"
+            " && document.getElementById('toc-toggle-deep-dives')?.getAttribute('aria-pressed') === 'true'",
+            timeout=2000,
+        )
+        assert page.evaluate(
+            "() => Array.from(document.querySelectorAll('#chapter-content details.optional-deep')).every(d => d.open)"
+        )
+        assert page.locator("#toggle-deep-dives").get_attribute("aria-pressed") == "true"
+        assert page.locator("#toc-toggle-deep-dives").get_attribute("aria-pressed") == "true"
+
+        # Inject a closed <details><h2 id="t5-first-hidden"> BEFORE first visible <h2> in chapter a1 HTML, then navigate
+        goto_llm(page, session.base_url, "a2")
+        page.evaluate(
+            """() => {
+                window.LLMGuide.chapters.a1.html =
+                    '<details id="t5-hid-det" class="optional-deep"><summary>Hidden First Section</summary>'
+                    + '<h2 id="t5-first-hidden">Hidden First Heading</h2><p>Hidden body</p></details>'
+                    + window.LLMGuide.chapters.a1.html;
+            }"""
+        )
+        goto_llm(page, session.base_url, "a1")
+        page.wait_for_timeout(120)
+
+        top_spy = page.evaluate(
+            """() => {
+                const links = Array.from(document.querySelectorAll('#toc-list a[data-target]'));
+                const active = document.querySelector('#toc-list a.active');
+                const visH2 = Array.from(document.querySelectorAll('.chapter-body h2')).find((h) => {
+                    if (h.closest('details:not([open]), [hidden]')) return false;
+                    const r = h.getBoundingClientRect();
+                    return r.width > 0 || r.height > 0;
+                });
+                return {
+                    firstTocId: links[0]?.getAttribute('data-target') || '',
+                    activeId: active?.getAttribute('data-target') || '',
+                    firstVisibleH2: visH2 ? visH2.id : '',
+                };
+            }"""
+        )
+        assert top_spy["firstTocId"] == "t5-first-hidden", f"Injected hidden heading missing from TOC: {top_spy}"
+        assert top_spy["activeId"] == top_spy["firstVisibleH2"] and top_spy["activeId"] != "t5-first-hidden", (
+            f"BUG-A6a regression: scrollspy highlighted hidden first heading: {top_spy}"
+        )
+
+        # Scrolling mid-page never selects t5-first-hidden while closed
+        page.evaluate("() => window.scrollTo(0, 600)")
+        page.wait_for_timeout(120)
+        assert page.evaluate("() => document.querySelector('#toc-list a.active')?.getAttribute('data-target') || ''") != "t5-first-hidden"
+
+        # Clicking hidden heading in desktop #toc-list auto-opens <details> & clears header
+        page.locator('#toc-list a[data-target="t5-first-hidden"]').click()
+        page.wait_for_timeout(140)
+        desk_click = page.evaluate(
+            """() => {
+                const det = document.getElementById('t5-hid-det');
+                const h = document.getElementById('t5-first-hidden');
+                const hdr = document.getElementById('llm-header');
+                return {
+                    detOpen: !!(det && det.open),
+                    top: h ? h.getBoundingClientRect().top : -999,
+                    hdrBottom: hdr ? hdr.getBoundingClientRect().bottom : 0,
+                };
+            }"""
+        )
+        assert desk_click["detOpen"] and desk_click["top"] >= desk_click["hdrBottom"] - 1.0, (
+            f"Desktop #toc-list click failed to open/clear header: {desk_click}"
+        )
+
+        # Close details, switch to mobile 375px, click in #mobile-toc -> opens details, closes #mobile-toc, clears header
+        page.evaluate("() => { document.getElementById('t5-hid-det').open = false; window.scrollTo(0, 1000); }")
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.wait_for_timeout(80)
+        page.locator("#mobile-toc > summary").click()
+        page.locator('#mobile-toc a[data-target="t5-first-hidden"]').click()
+        page.wait_for_timeout(140)
+        mob_click = page.evaluate(
+            """() => {
+                const det = document.getElementById('t5-hid-det');
+                const mtoc = document.getElementById('mobile-toc');
+                const h = document.getElementById('t5-first-hidden');
+                const hdr = document.getElementById('llm-header');
+                return {
+                    detOpen: !!(det && det.open),
+                    mtocOpen: !!(mtoc && mtoc.open),
+                    top: h ? h.getBoundingClientRect().top : -999,
+                    hdrBottom: hdr ? hdr.getBoundingClientRect().bottom : 0,
+                };
+            }"""
+        )
+        assert mob_click["detOpen"] and not mob_click["mtocOpen"] and mob_click["top"] >= mob_click["hdrBottom"] - 1.0, (
+            f"Mobile #mobile-toc click failed: {mob_click}"
+        )
+        assert_clean_page(tel, "T5_43:scrollspy-deep-dives")
+
+    # (b) Short-page maxScroll === 0 reports 100% progress (BUG-A6b)
+    with session.isolated_page(viewport={"width": 1440, "height": 6000}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "labs")
+        page.wait_for_timeout(120)
+        short_info = page.evaluate(
+            """() => {
+                const docEl = document.documentElement;
+                const bar = document.getElementById('reading-progress-bar');
+                const txt = document.getElementById('toc-progress');
+                return {
+                    maxScroll: Math.max(0, docEl.scrollHeight - window.innerHeight),
+                    barWidth: bar ? bar.style.width : '',
+                    ariaNow: bar ? bar.getAttribute('aria-valuenow') : '',
+                    tocText: txt ? txt.textContent.trim() : '',
+                };
+            }"""
+        )
+        assert short_info["maxScroll"] == 0, f"Expected maxScroll===0 at 1440x6000 on #labs: {short_info}"
+        assert short_info["barWidth"] == "100%" and short_info["ariaNow"] == "100", (
+            f"BUG-A6b regression: reading progress bar stuck at {short_info}"
+        )
+        assert short_info["tocText"] == "已读 100% · 已读完本章", (
+            f"BUG-A6b regression: #toc-progress stuck at {short_info}"
+        )
+        assert_clean_page(tel, "T5_43:short-page-100pct")
+
+
+def t5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry(session: TestSession) -> None:
+    # (a) All 21 routes expanded (<details> open + last .code-tabs active) at 375px & 380px -> 0px overflow
+    with session.isolated_page(viewport={"width": 375, "height": 812}, reduced_motion="reduce") as (page, tel):
+        for route in CANONICAL_ROUTES:
+            page.set_viewport_size({"width": 375, "height": 812})
+            goto_llm(page, session.base_url, route)
+            page.evaluate(
+                """() => {
+                    document.querySelectorAll('#chapter-content details').forEach((d) => { d.open = true; });
+                    document.querySelectorAll('#chapter-content .code-tabs').forEach((g) => {
+                        const tabs = g.querySelectorAll('[role="tab"]');
+                        if (tabs.length > 1) tabs[tabs.length - 1].click();
+                    });
+                }"""
+            )
+            check_no_horizontal_overflow(page, f"T5_44:expanded-375px-{route}")
+            page.set_viewport_size({"width": 380, "height": 800})
+            check_no_horizontal_overflow(page, f"T5_44:expanded-380px-{route}")
+        assert_clean_page(tel, "T5_44:mobile-expanded-overflow")
+
+    # (b) All 51 authored chapter SVGs across 20 content chapters at 1280x800 -> 0 overlaps & 0 clipped texts
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        total_svgs = 0
+        svg_issues: list[dict[str, Any]] = []
+        for route in [r for r in CANONICAL_ROUTES if r != "labs"]:
+            goto_llm(page, session.base_url, route)
+            res = page.evaluate(
+                """() => {
+                    document.querySelectorAll('#chapter-content details').forEach((d) => { d.open = true; });
+                    const svgs = Array.from(document.querySelectorAll('#chapter-content .diagram-figure svg.tech-diagram'));
+                    const issues = [];
+                    svgs.forEach((svg, idx) => {
+                        const sr = svg.getBoundingClientRect();
+                        const texts = Array.from(svg.querySelectorAll('text')).map((t) => {
+                            const b = t.getBoundingClientRect();
+                            return { text: (t.textContent || '').trim(), l: b.left, r: b.right, t: b.top, b: b.bottom };
+                        }).filter((t) => t.text.length > 0 && (t.r - t.l) > 0 && (t.b - t.t) > 0);
+                        for (let i = 0; i < texts.length; i++) {
+                            const a = texts[i];
+                            if (a.l < sr.left - 2 || a.r > sr.right + 2 || a.t < sr.top - 2 || a.b > sr.bottom + 2) {
+                                issues.push({ idx, type: 'clip', text: a.text });
+                            }
+                            for (let j = i + 1; j < texts.length; j++) {
+                                const b = texts[j];
+                                const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+                                const oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+                                if (ox > 2 && oy > 2) {
+                                    issues.push({ idx, type: 'overlap', a: a.text, b: b.text });
+                                }
+                            }
+                        }
+                    });
+                    return { count: svgs.length, issues };
+                }"""
+            )
+            total_svgs += res["count"]
+            for iss in res["issues"]:
+                svg_issues.append({"route": route, **iss})
+        assert total_svgs == 51, f"Expected all 51 authored chapter SVGs, found {total_svgs}"
+        assert svg_issues == [], f"Chapter SVG geometry issues found: {svg_issues[:10]}"
+        assert_clean_page(tel, "T5_44:51-chapter-svgs")
+
+
+def t5_45_calc8_preset_immutability_a2a_physics_rocev2_and_step_validity(session: TestSession) -> None:
+    script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+// GAP-M6B-01: interconnect return value must be cloned, never live singleton
+const r1 = CE.calcCollectiveComm({ interconnect: 'ib_ndr_400g', ranks: 64, messageMB: 64 });
+const sameRef = r1.interconnect === CE.INTERCONNECT_PRESETS.ib_ndr_400g;
+const ringBefore = r1.algorithms.ring.latencyUs;
+r1.interconnect.bwUnidirGBps = 9999;
+r1.interconnect.supportsSharp = false;
+const r2 = CE.calcCollectiveComm({ interconnect: 'ib_ndr_400g', ranks: 64, messageMB: 64 });
+
+// GAP-M6B-04a: N<=8 intra-node All-to-All has 0 inter-node bytes -> algBwGBs=0, busBwGBs=0; N>8 Vector 8E intact
+const intra = CE.calcCollectiveComm({
+  collective: 'alltoall', ranks: 8, messageMB: 4096, interconnect: 'nvlink4_8gpu', commBackend: 'deepep_ibgda'
+});
+const v8e = CE.calcCollectiveComm({
+  collective: 'alltoall', ranks: 64, messageMB: 3.84, interconnect: 'ib_ndr_400g', commBackend: 'deepep_ibgda'
+});
+
+// GAP-M6B-04b: RoCEv2 ECMP routes alltoall+nccl_sm_tax to rocev2Ecmp (not identical to IB NDR!)
+const ibA2a = CE.calcCollectiveComm({
+  collective: 'alltoall', ranks: 64, messageMB: 64, interconnect: 'ib_ndr_400g', commBackend: 'nccl_sm_tax'
+});
+const roceA2a = CE.calcCollectiveComm({
+  collective: 'alltoall', ranks: 64, messageMB: 64, interconnect: 'rocev2_400g_ecmp', commBackend: 'nccl_sm_tax'
+});
+
+// GAP-C2B-01: N > 8 A2A busBwGBs must strictly respect physical link ceiling (<= bwUnidirGBps * eta < bwUnidirGBps)
+const a2aEtas = { deepepIbgda: 0.80, ucclEp: 0.78, ncclA2a: 0.65, rocev2Ecmp: 0.45 };
+const a2aCeilingViolations = [];
+const icIds = Object.keys(CE.INTERCONNECT_PRESETS);
+for (const icId of icIds) {
+  const ic = CE.INTERCONNECT_PRESETS[icId];
+  for (const N of [9, 16, 32, 64, 72, 1024]) {
+    const res = CE.calcCollectiveComm({
+      collective: 'alltoall', ranks: N, messageMB: 64, interconnect: icId, commBackend: 'deepep_ibgda'
+    });
+    for (const [k, eta] of Object.entries(a2aEtas)) {
+      const entry = res.alltoall[k];
+      const cap = ic.bwUnidirGBps * eta;
+      if (!(entry.busBwGBs > 0 && entry.busBwGBs <= ic.bwUnidirGBps && entry.busBwGBs <= cap + 1e-6)) {
+        a2aCeilingViolations.push({ icId, N, k, busBwGBs: entry.busBwGBs, cap, linkBw: ic.bwUnidirGBps });
+      }
+    }
+  }
+}
+const n16Ib = CE.calcCollectiveComm({
+  collective: 'alltoall', ranks: 16, messageMB: 64, interconnect: 'ib_ndr_400g', commBackend: 'deepep_ibgda'
+});
+
+process.stdout.write(JSON.stringify({
+  sameRef,
+  ringBefore,
+  ringAfter: r2.algorithms.ring.latencyUs,
+  bwAfter: r2.interconnect.bwUnidirGBps,
+  sharpAfter: r2.interconnect.supportsSharp,
+  intraFInter: intra.alltoall.interNodeFraction,
+  intraBws: [
+    intra.alltoall.deepepIbgda, intra.alltoall.ucclEp,
+    intra.alltoall.ncclA2a, intra.alltoall.rocev2Ecmp
+  ].map((e) => ({ id: e.id, algBwGBs: e.algBwGBs, busBwGBs: e.busBwGBs })),
+  v8eLatUs: {
+    deepep: v8e.alltoall.deepepIbgda.latencyUs,
+    uccl: v8e.alltoall.ucclEp.latencyUs,
+    nccl: v8e.alltoall.ncclA2a.latencyUs,
+    roce: v8e.alltoall.rocev2Ecmp.latencyUs,
+  },
+  ibCommMs: ibA2a.overlap.commMs,
+  roceCommMs: roceA2a.overlap.commMs,
+  roceExpectedMs: roceA2a.alltoall.rocev2Ecmp.latencyMs,
+  icCount: icIds.length,
+  a2aCeilingViolations,
+  n16IbDeepEpBusBw: n16Ib.alltoall.deepepIbgda.busBwGBs,
+}));
+"""
+    d = _node_eval_json(session.root_dir, script)
+    assert not d["sameRef"], "GAP-M6B-01 regression: calcCollectiveComm leaked live INTERCONNECT_PRESETS singleton!"
+    assert d["bwAfter"] == 50 and d["sharpAfter"] is True and d["ringAfter"] == d["ringBefore"], (
+        f"GAP-M6B-01 regression: mutating res.interconnect corrupted future calls: {d}"
+    )
+    assert d["intraFInter"] == 0
+    for entry in d["intraBws"]:
+        assert entry["algBwGBs"] == 0 and entry["busBwGBs"] == 0, (
+            f"GAP-M6B-04a regression: N<=8 intra-node A2A returned unphysical BW: {entry}"
+        )
+    assert d["icCount"] == 7, f"Expected all 7 interconnect presets, got {d['icCount']}"
+    assert d["a2aCeilingViolations"] == [], (
+        f"GAP-C2B-01 regression: A2A busBwGBs exceeded physical link ceiling: {d['a2aCeilingViolations'][:5]}"
+    )
+    assert_rel_close(d["n16IbDeepEpBusBw"], 39.83, rel_tol=0.002, label="N=16 IB NDR DeepEP BusBW")
+    assert_rel_close(d["v8eLatUs"]["deepep"], 87.5, rel_tol=0.005, label="Vector 8E DeepEP")
+    assert_rel_close(d["v8eLatUs"]["uccl"], 92.2, rel_tol=0.005, label="Vector 8E UCCL-EP")
+    assert_rel_close(d["v8eLatUs"]["nccl"], 125.4, rel_tol=0.005, label="Vector 8E NCCL")
+    assert_rel_close(d["v8eLatUs"]["roce"], 174.3, rel_tol=0.005, label="Vector 8E RoCEv2")
+    assert d["roceCommMs"] > d["ibCommMs"] * 1.4, (
+        f"GAP-M6B-04b regression: RoCEv2 ECMP A2A commMs ({d['roceCommMs']}) not penalized vs IB ({d['ibCommMs']})"
+    )
+    assert_rel_close(d["roceCommMs"], d["roceExpectedMs"], rel_tol=1e-6, label="RoCEv2 A2A overlap.commMs")
+
+    # Live Chromium verification on #a5 (GAP-M6B-05 step="any" + GAP-M6B-04b UI RoCEv2 routing + GAP-C2B-01 N=16 BusBW)
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "a5")
+        c8 = page.locator('[data-lab-widget="calc-8"]')
+        c8.locator('[data-preset="moe_a2a"]').click()
+        validity = c8.evaluate(
+            """(card) => {
+                const inp = card.querySelector('[data-control="messageMB"]');
+                return {
+                    val: inp.value,
+                    step: inp.getAttribute('step'),
+                    valid: inp.checkValidity(),
+                    stepMismatch: inp.validity.stepMismatch,
+                };
+            }"""
+        )
+        assert validity == {"val": "3.84", "step": "any", "valid": True, "stepMismatch": False}, (
+            f"GAP-M6B-05 regression: moe_a2a preset failed HTML5 validation: {validity}"
+        )
+
+        # GAP-C2B-01 live UI check: N=16, alltoall, ib_ndr_400g (50 GB/s), M=64 -> DeepEP BusBW 39.83 GB/s (never 74.67)
+        c8.locator('[data-control="collective"]').select_option("alltoall")
+        c8.locator('[data-control="ranks"]').select_option("16")
+        c8.locator('[data-control="interconnect"]').select_option("ib_ndr_400g")
+        c8.locator('[data-control="messageMB"]').fill("64")
+        c8.locator('[data-control="commBackend"]').select_option("deepep_ibgda")
+        n16_kpi = c8.locator('[data-metric="comm-ring"]').inner_text()
+        n16_table = c8.locator('[data-slot="table"]').inner_text()
+        assert "39.83 GB/s" in n16_kpi and "74.67" not in n16_kpi, (
+            f"GAP-C2B-01 UI regression: N=16 IB NDR KPI showed unphysical BusBW: {n16_kpi!r}"
+        )
+        assert "39.83 GB/s" in n16_table and "74.67" not in n16_table, (
+            f"GAP-C2B-01 UI regression: N=16 IB NDR table showed unphysical BusBW: {n16_table!r}"
+        )
+
+        # Toggle IB NDR vs RoCEv2 ECMP under alltoall + nccl_sm_tax -> KPI card must reflect RoCEv2 ECMP!
+        c8.locator('[data-control="ranks"]').select_option("64")
+        c8.locator('[data-control="commBackend"]').select_option("nccl_sm_tax")
+        c8.locator('[data-control="interconnect"]').select_option("ib_ndr_400g")
+        ib_kpi = c8.locator('[data-metric="comm-ring"]').inner_text()
+        c8.locator('[data-control="interconnect"]').select_option("rocev2_400g_ecmp")
+        roce_kpi = c8.locator('[data-metric="comm-ring"]').inner_text()
+        assert "NCCL All-to-All" in ib_kpi and "1.75 ms" in ib_kpi, f"Unexpected IB A2A KPI: {ib_kpi!r}"
+        assert "RoCEv2 ECMP" in roce_kpi and "2.51 ms" in roce_kpi and roce_kpi != ib_kpi, (
+            f"GAP-M6B-04b UI regression: RoCEv2 ECMP KPI did not diverge from IB NDR: ib={ib_kpi!r}, roce={roce_kpi!r}"
+        )
+        assert_clean_page(tel, "T5_45:calc8-immutability-a2a-step")
+
+
+def t5_46_calc9_preset_keyboard_focus_and_xgrammar_logspace_lift(session: TestSession) -> None:
+    script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+const v9a = CE.calcAgentReliabilityAndEval({
+  stepSemanticAcc: 0.98, stepSyntaxErr: 0.008, constrainedDecoding: false, stepsPerTask: 15, trialsK: 5
+});
+const sweep = [];
+for (let n = 36; n <= 42; n++) {
+  const r = CE.calcAgentReliabilityAndEval({
+    stepSemanticAcc: 0.98, stepSyntaxErr: 0.05, constrainedDecoding: false, stepsPerTask: n, trialsK: 10
+  });
+  sweep.push({ n, lift: r.reliability.xgrammarPassPowLift, uncon: r.reliability.unconstrained.passPowK });
+}
+const extreme = CE.calcAgentReliabilityAndEval({
+  stepSemanticAcc: 0.98, stepSyntaxErr: 0.05, constrainedDecoding: false, stepsPerTask: 50, trialsK: 20
+});
+const zeroSyn = CE.calcAgentReliabilityAndEval({
+  stepSemanticAcc: 0.98, stepSyntaxErr: 0.0, constrainedDecoding: false, stepsPerTask: 20, trialsK: 10
+});
+process.stdout.write(JSON.stringify({
+  v9aLift: v9a.reliability.xgrammarPassPowLift,
+  sweep,
+  extremeLift: extreme.reliability.xgrammarPassPowLift,
+  zeroSynLift: zeroSyn.reliability.xgrammarPassPowLift,
+}));
+"""
+    d = _node_eval_json(session.root_dir, script)
+    assert_rel_close(d["v9aLift"], 1.82652, rel_tol=1e-3, label="Vector 9A XGrammar lift")
+    for idx in range(1, len(d["sweep"])):
+        prev_pt = d["sweep"][idx - 1]
+        cur_pt = d["sweep"][idx]
+        assert cur_pt["lift"] > prev_pt["lift"], (
+            f"GAP-M6B-03 regression: non-monotonic lift cliff at N={cur_pt['n']}: {prev_pt} -> {cur_pt}"
+        )
+    pt38 = next(x for x in d["sweep"] if x["n"] == 38)
+    pt39 = next(x for x in d["sweep"] if x["n"] == 39)
+    assert_rel_close(pt38["lift"], 2.9176e8, rel_tol=0.005, label="N=38 log-space lift")
+    assert_rel_close(pt39["lift"], 4.8730e8, rel_tol=0.005, label="N=39 log-space lift")
+    assert d["extremeLift"] == 1e12 and math.isfinite(d["extremeLift"]), f"Extreme lift cap broken: {d['extremeLift']}"
+    assert d["zeroSynLift"] == 1.0, f"Zero syntax error lift must be 1.0: {d['zeroSynLift']}"
+
+    # Live Chromium verification on #c6: all 5 presets retain keyboard focus + compact lift formatting + warning isolation
+    with session.isolated_page(viewport={"width": 1280, "height": 800}) as (page, tel):
+        goto_llm(page, session.base_url, "c6")
+        c9 = page.locator('[data-lab-widget="calc-9"]')
+
+        # Sub-Tab 9A presets retain focus on Enter & Space (GAP-M6B-02) + dynamic caption (GAP-C2B-03)
+        for pid, key in (("rel_tau", "Enter"), ("rel_xgrammar", "Space")):
+            btn = c9.locator(f'[data-preset="{pid}"]')
+            btn.focus()
+            page.keyboard.press(key)
+            active = page.evaluate(
+                "() => ({ tag: document.activeElement?.tagName || '', preset: document.activeElement?.getAttribute('data-preset') || '' })"
+            )
+            assert active == {"tag": "BUTTON", "preset": pid}, (
+                f"GAP-M6B-02 regression: Calc 9 preset {pid!r} dropped focus on {key}: {active}"
+            )
+            if pid == "rel_tau":
+                tau_caption = c9.locator(".diagram-caption").inner_text()
+                assert "0.00%" in tau_caption and "1 步×5 试" in tau_caption and "1.00×" in tau_caption, (
+                    f"GAP-C2B-03 regression: rel_tau caption omitted live 0.00% / 1 步×5 试: {tau_caption!r}"
+                )
+                assert "0.8%" not in tau_caption and "15 步×5 试" not in tau_caption, (
+                    f"GAP-C2B-03 regression: rel_tau caption kept hardcoded 0.8% / 15 步×5 试: {tau_caption!r}"
+                )
+
+        # XGrammar checkbox Space keeps focus & disables stepSyntaxErr
+        chk = c9.locator('[data-control="constrainedDecoding"]')
+        chk.focus()
+        page.keyboard.press("Space")
+        chk_state = c9.evaluate(
+            """(card) => ({
+                activeCtrl: document.activeElement?.getAttribute('data-control') || '',
+                checked: card.querySelector('[data-control="constrainedDecoding"]').checked,
+                synDisabled: card.querySelector('[data-control="stepSyntaxErr"]').disabled,
+            })"""
+        )
+        assert chk_state == {"activeCtrl": "constrainedDecoding", "checked": True, "synDisabled": True}, chk_state
+
+        # Extreme lift UI formatting (>10¹²×, never 1.00×) + live caption + 375px zero overflow
+        c9.evaluate(
+            """(card) => {
+                const setVal = (ctrl, val) => {
+                    const el = card.querySelector(`[data-control="${ctrl}"]`);
+                    el.disabled = false;
+                    el.value = String(val);
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                };
+                setVal('stepsPerTask', 50);
+                setVal('trialsK', 20);
+                setVal('stepSyntaxErr', 0.05);
+            }"""
+        )
+        passpow_txt = c9.locator('[data-metric="rel-passpow"]').inner_text()
+        assert ">10¹²×" in passpow_txt and "1.00×" not in passpow_txt, (
+            f"GAP-M6B-03 UI regression: extreme lift rendered improperly: {passpow_txt!r}"
+        )
+        ext_caption = c9.locator(".diagram-caption").inner_text()
+        assert "5.00%" in ext_caption and "50 步×20 试" in ext_caption and ">10¹²×" in ext_caption, (
+            f"GAP-C2B-03 regression: extreme caption did not reflect live 5.00% / 50 步×20 试: {ext_caption!r}"
+        )
+        assert "0.8%" not in ext_caption and "15 步×5 试" not in ext_caption, (
+            f"GAP-C2B-03 regression: extreme caption kept hardcoded 0.8% / 15 步×5 试: {ext_caption!r}"
+        )
+        page.set_viewport_size({"width": 375, "height": 812})
+        check_no_horizontal_overflow(page, "T5_46:calc9-extreme-375px")
+        page.set_viewport_size({"width": 1280, "height": 800})
+
+        # Sub-Tab 9B presets retain focus on Enter/Space + warning isolation 9B -> 9A -> 9B
+        c9.locator('[data-subtab="judge"]').click()
+        for pid, key in (("judge_singularity", "Enter"), ("judge_imbalanced", "Space"), ("judge_normal", "Enter")):
+            btn = c9.locator(f'[data-preset="{pid}"]')
+            btn.focus()
+            page.keyboard.press(key)
+            active = page.evaluate(
+                "() => ({ tag: document.activeElement?.tagName || '', preset: document.activeElement?.getAttribute('data-preset') || '' })"
+            )
+            assert active == {"tag": "BUTTON", "preset": pid}, (
+                f"GAP-M6B-02 regression: Calc 9 judge preset {pid!r} dropped focus on {key}: {active}"
+            )
+
+        c9.locator('[data-preset="judge_singularity"]').click()
+        warn_9b = c9.locator('[data-slot="warnings"]').inner_text()
+        assert "奇点" in warn_9b and "pass^" not in warn_9b, f"9B warning leak: {warn_9b!r}"
+        c9.locator('[data-subtab="reliability"]').click()
+        warn_9a = c9.locator('[data-slot="warnings"]').inner_text()
+        assert "奇点" not in warn_9a, f"9B warning leaked into 9A: {warn_9a!r}"
+        c9.locator('[data-subtab="judge"]').click()
+        assert "奇点" in c9.locator('[data-slot="warnings"]').inner_text()
+        assert_clean_page(tel, "T5_46:calc9-focus-lift-isolation")
+
+
+def t5_47_calc3_swa_hybrid_prefix_reload_and_calc7_hopper_fp4_warning(session: TestSession) -> None:
+    script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+// GAP-M6B-06: Calc 3 prefixReloadMs includes SWA local KV & hybrid recurrent state
+function checkPrefix(model) {
+  const pd = CE.calcPDDisaggregation({
+    model, gpu: 'h100_sxm', promptLen: 4096, prefixOffloadTier: 'host_dram_pcie5', prefixHitRate: 0.80
+  });
+  const cachedTok = Math.round(4096 * 0.80);
+  const fullAtCached = CE.calcRooflineAndMemory({
+    model, gpu: 'h100_sxm', seqLen: cachedTok, batchSize: 1, weightPrecision: 'bf16', kvPrecision: 'bf16'
+  });
+  const tokenOnlyMs = (cachedTok * fullAtCached.kv.bytesPerToken / (50 * 1e9)) * 1000;
+  const exactExpectedMs = (fullAtCached.kv.perSeqBytes / (50 * 1e9)) * 1000;
+  return {
+    model,
+    reportedMs: pd.baseLatencies.prefixReloadMs,
+    tokenOnlyMs,
+    exactExpectedMs,
+    stateBytes: fullAtCached.kv.stateBytesPerSeq,
+  };
+}
+
+// GAP-M6B-07: Calc 7 Hopper FP4 warning
+const c7H100Fp4 = CE.calcSpeculativeDecoding({ gpu: 'h100_sxm', weightPrecision: 'nvfp4' });
+const c7H200Fp4 = CE.calcSpeculativeDecoding({ gpu: 'h200_sxm', weightPrecision: 'nvfp4' });
+const c7Gb200Fp4 = CE.calcSpeculativeDecoding({ gpu: 'gb200_gpu', weightPrecision: 'nvfp4' });
+
+// Calc 7 MoE W-curve breakEvenBatch invariance across batchSize
+const moeBe = [1, 2, 8, 32, 128, 512, 2048].map((b) =>
+  CE.calcSpeculativeDecoding({
+    gpu: 'h100_sxm', model: 'deepseek_v3', weightPrecision: 'fp8', kvPrecision: 'fp8',
+    numGpus: 8, batchSize: b, seqLen: 512, gamma: 4, alpha: 0.75, draftCostRatio: 0.04,
+  }).breakEvenBatch
+);
+
+process.stdout.write(JSON.stringify({
+  gemma3: checkPrefix('gemma3_27b'),
+  kimi: checkPrefix('kimi_linear_48b'),
+  qwen3: checkPrefix('qwen3_next_80b'),
+  llama3: checkPrefix('llama3_70b'),
+  dsv3: checkPrefix('deepseek_v3'),
+  h100: { prec: c7H100Fp4.inputs.effectiveComputePrec, warns: c7H100Fp4.warnings },
+  h200: { prec: c7H200Fp4.inputs.effectiveComputePrec, warns: c7H200Fp4.warnings },
+  gb200: { prec: c7Gb200Fp4.inputs.effectiveComputePrec, warns: c7Gb200Fp4.warnings },
+  moeBe,
+}));
+"""
+    d = _node_eval_json(session.root_dir, script)
+    for key in ("gemma3", "kimi", "qwen3"):
+        item = d[key]
+        assert item["reportedMs"] > item["tokenOnlyMs"] * 1.25, (
+            f"GAP-M6B-06 regression ({key}): prefixReloadMs omitted SWA/state bytes: {item}"
+        )
+        assert_rel_close(item["reportedMs"], item["exactExpectedMs"], rel_tol=1e-4, label=f"Calc 3 {key} prefixReloadMs")
+    for key in ("llama3", "dsv3"):
+        item = d[key]
+        assert_rel_close(item["reportedMs"], item["tokenOnlyMs"], rel_tol=1e-6, label=f"Calc 3 {key} baseline unchanged")
+
+    for gpu_key in ("h100", "h200"):
+        assert d[gpu_key]["prec"] == "bf16", d[gpu_key]
+        fp4_warns = [w for w in d[gpu_key]["warns"] if w.get("code") == "fp4_unsupported" and w.get("severity") == "warn"]
+        assert len(fp4_warns) == 1, f"GAP-M6B-07 regression ({gpu_key}): missing fp4_unsupported warn: {d[gpu_key]}"
+    assert d["gb200"]["prec"] == "fp4" and not any(w.get("code") == "fp4_unsupported" for w in d["gb200"]["warns"]), d["gb200"]
+    assert len(set(d["moeBe"])) == 1, f"Calc 7 MoE breakEvenBatch depends on batchSize: {d['moeBe']}"
+
+    # Live Chromium verification on #a4
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "a4")
+        c7 = page.locator('[data-lab-widget="calc-7"]')
+        c7.locator('[data-control="weightPrecision"]').select_option("nvfp4")
+        tag_h100 = c7.locator('[data-out="regime-tag"]').inner_text()
+        warn_h100 = c7.locator('[data-slot="warnings"]').inner_text()
+        assert "BF16" in tag_h100, f"GAP-M6B-07 UI regression: regime-tag omitted BF16 fallback: {tag_h100!r}"
+        assert "FP4" in warn_h100 and "BF16" in warn_h100, (
+            f"GAP-M6B-07 UI regression: Hopper NVFP4 showed empty/wrong warnings: {warn_h100!r}"
+        )
+
+        c7.locator('[data-control="gpu"]').select_option("gb200_gpu")
+        tag_gb200 = c7.locator('[data-out="regime-tag"]').inner_text()
+        warn_gb200 = c7.locator('[data-slot="warnings"]').inner_text()
+        assert "FP4" in tag_gb200 and "BF16" not in tag_gb200, f"Unexpected GB200 FP4 regime-tag: {tag_gb200!r}"
+        assert "不支持原生 FP4" not in warn_gb200, f"GB200 FP4 must not show Hopper fallback warning: {warn_gb200!r}"
+        assert_clean_page(tel, "T5_47:calc3-prefix-calc7-fp4")
+
+
+def t5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing(session: TestSession) -> None:
+    script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+const snapBefore = JSON.stringify({
+  GPU_PRESETS: CE.GPU_PRESETS,
+  MODEL_PRESETS: CE.MODEL_PRESETS,
+  INTERCONNECT_PRESETS: CE.INTERCONNECT_PRESETS,
+});
+
+const calcs = [
+  'calcRooflineAndMemory',
+  'calcParallelism5D',
+  'calcPDDisaggregation',
+  'calcAttentionRoPEMoE',
+  'calcReasoningRL',
+  'calcAgentContextEconomics',
+  'calcSpeculativeDecoding',
+  'calcCollectiveComm',
+  'calcAgentReliabilityAndEval',
+];
+
+const nullProtoObj = Object.create(null);
+nullProtoObj.gpu = '__proto__';
+nullProtoObj.model = 'constructor';
+nullProtoObj.interconnect = 'toString';
+nullProtoObj.batchSize = Number.MIN_VALUE;
+nullProtoObj.ranks = Number.MAX_VALUE;
+nullProtoObj.stepsPerTask = -0;
+
+const throwingProxy = new Proxy({}, {
+  get() { throw new Error('hostile proxy get'); },
+  has() { throw new Error('hostile proxy has'); },
+  ownKeys() { throw new Error('hostile proxy keys'); },
+});
+
+const throwingGetters = {};
+for (const k of ['gpu', 'model', 'interconnect', 'rollouts', 'batchSize', 'ranks', 'tp', 'stepSyntaxErr', 'messageMB']) {
+  Object.defineProperty(throwingGetters, k, {
+    enumerable: true,
+    get() { throw new Error('hostile getter ' + k); },
+  });
+}
+
+const extremeCustomObj = {
+  gpu: { id: 'x', name: 'x', hbmGB: Number.MIN_VALUE, hbmBwTBps: -Infinity, bf16DenseTflops: NaN, fp8DenseTflops: Number.MAX_VALUE, supportsFp4: true, fp4DenseTflops: -0 },
+  model: { id: 'm', name: 'm', totalParams: NaN, activeParams: Infinity, layers: -0, hiddenDim: Number.MIN_VALUE, attentionType: '__proto__' },
+  interconnect: { id: 'ic', name: 'ic', bwUnidirGBps: Number.MIN_VALUE, alphaUs: NaN, sharpAlphaUs: Infinity, maxDomain: -0, supportsSharp: 'yes', ecmpPenalty: -Infinity },
+  numGpus: Number.MIN_VALUE,
+  batchSize: Number.MAX_VALUE,
+  seqLen: Infinity,
+  promptLen: -Infinity,
+  ranks: Number.MIN_VALUE,
+  messageMB: Number.MAX_VALUE,
+  computeWindowMs: -0,
+  stepSemanticAcc: NaN,
+  stepSyntaxErr: Infinity,
+  stepsPerTask: Number.MAX_VALUE,
+  trialsK: Number.MIN_VALUE,
+  tp: -Infinity,
+  fp: NaN,
+  fn: Number.MAX_VALUE,
+  tn: -0,
+  turns: Number.MAX_VALUE,
+  mutateEvery: -0,
+  gamma: Number.MAX_VALUE,
+  alpha: NaN,
+  draftCostRatio: Number.MIN_VALUE,
+  rollouts: [throwingProxy, null, { reward: NaN, length: -0, baseRatio: Infinity, outlierCount: Number.MAX_VALUE, outlierRatio: Number.MIN_VALUE }],
+};
+
+const hostileInputs = [
+  undefined, null, {}, 0, -0, '', 'x'.repeat(20000), true, false, [],
+  NaN, Infinity, -Infinity, Number.MIN_VALUE, Number.MAX_VALUE,
+  { gpu: '__proto__', model: 'constructor', interconnect: 'valueOf', weightPrecision: 'toString', kvPrecision: null },
+  { numGpus: NaN, batchSize: -Infinity, seqLen: Infinity, ranks: -0, messageMB: NaN, tp: -5, fp: 'abc', fn: null, tn: Infinity },
+  { numGpus: Number.MIN_VALUE, batchSize: Number.MIN_VALUE, seqLen: Number.MIN_VALUE, ranks: Number.MIN_VALUE, messageMB: Number.MIN_VALUE, stepSemanticAcc: Number.MIN_VALUE, stepSyntaxErr: Number.MIN_VALUE, draftCostRatio: Number.MIN_VALUE },
+  { numGpus: Number.MAX_VALUE, batchSize: Number.MAX_VALUE, seqLen: Number.MAX_VALUE, ranks: Number.MAX_VALUE, messageMB: Number.MAX_VALUE, turns: Number.MAX_VALUE, stepsPerTask: Number.MAX_VALUE, trialsK: Number.MAX_VALUE },
+  nullProtoObj,
+  throwingProxy,
+  throwingGetters,
+  extremeCustomObj,
+];
+
+function findBadNumber(val, pathStr, seen) {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return `${pathStr}=${String(val)}`;
+    return null;
+  }
+  if (!val || typeof val !== 'object') return null;
+  if (seen.has(val)) return null;
+  seen.add(val);
+  for (const k of Object.keys(val)) {
+    const hit = findBadNumber(val[k], `${pathStr}.${k}`, seen);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const failures = [];
+let totalCalls = 0;
+for (const fnName of calcs) {
+  const fn = CE[fnName];
+  if (typeof fn !== 'function') {
+    failures.push({ fnName, error: 'missing export' });
+    continue;
+  }
+  for (let i = 0; i < hostileInputs.length; i++) {
+    totalCalls += 1;
+    try {
+      const out = fn(hostileInputs[i]);
+      const bad = findBadNumber(out, fnName, new Set());
+      if (bad) failures.push({ fnName, inputIdx: i, bad });
+    } catch (err) {
+      failures.push({ fnName, inputIdx: i, error: String(err && err.message || err) });
+    }
+  }
+}
+
+const snapAfter = JSON.stringify({
+  GPU_PRESETS: CE.GPU_PRESETS,
+  MODEL_PRESETS: CE.MODEL_PRESETS,
+  INTERCONNECT_PRESETS: CE.INTERCONNECT_PRESETS,
+});
+
+const protoPolluted = ({}.polluted !== undefined)
+  || Object.keys(Object.prototype).length > 0;
+
+process.stdout.write(JSON.stringify({
+  totalCalls,
+  failures,
+  presetsMutated: snapBefore !== snapAfter,
+  protoPolluted,
+}));
+"""
+    d = _node_eval_json(session.root_dir, script)
+    assert d["totalCalls"] >= 9 * 20, f"Unexpectedly few fuzz calls: {d['totalCalls']}"
+    assert d["failures"] == [], f"CalcEngine hostile fuzz failures: {d['failures'][:8]}"
+    assert not d["presetsMutated"], "Hostile fuzzing mutated CalcEngine preset singletons!"
+    assert not d["protoPolluted"], "Hostile fuzzing polluted Object.prototype!"
+
+
+def t5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation(session: TestSession) -> None:
+    instrument_js = """
+        window.__t5_liveIntervals = new Set();
+        window.__t5_postUnmountTicks = 0;
+        window.__t5_trackPostTicks = false;
+        const origSetInt = window.setInterval.bind(window);
+        const origClrInt = window.clearInterval.bind(window);
+        window.setInterval = function (fn, ms, ...args) {
+            const id = origSetInt(function (...cbArgs) {
+                if (window.__t5_trackPostTicks) window.__t5_postUnmountTicks += 1;
+                return typeof fn === 'function' ? fn.apply(this, cbArgs) : undefined;
+            }, ms, ...args);
+            window.__t5_liveIntervals.add(id);
+            return id;
+        };
+        window.clearInterval = function (id) {
+            window.__t5_liveIntervals.delete(id);
+            return origClrInt(id);
+        };
+
+        window.__t5_netListeners = 0;
+        for (const target of [window, document]) {
+            const origAdd = target.addEventListener.bind(target);
+            const origRem = target.removeEventListener.bind(target);
+            target.addEventListener = function (type, listener, opts) {
+                if (listener) window.__t5_netListeners += 1;
+                return origAdd(type, listener, opts);
+            };
+            target.removeEventListener = function (type, listener, opts) {
+                if (listener) window.__t5_netListeners -= 1;
+                return origRem(type, listener, opts);
+            };
+        }
+    """
+    with session.isolated_page(init_script=instrument_js, reduced_motion="reduce") as (page, tel):
+        # 1. ReAct AutoPlay setInterval teardown on #c1 -> #a1
+        goto_llm(page, session.base_url, "c1")
+        page.locator('[data-lab-widget="react-stepper"] [data-nav="play"]').click()
+        assert page.evaluate("() => window.__t5_liveIntervals.size") >= 1, "AutoPlay did not start interval on #c1"
+        goto_llm(page, session.base_url, "a1")
+        assert page.evaluate("() => window.__t5_liveIntervals.size") == 0, (
+            "ReAct AutoPlay leaked active setInterval after leaving #c1 -> #a1!"
+        )
+        page.evaluate("() => { window.__t5_postUnmountTicks = 0; window.__t5_trackPostTicks = true; }")
+        page.wait_for_timeout(300)
+        assert page.evaluate("() => window.__t5_postUnmountTicks") == 0, "Post-unmount timer ticks after #c1 -> #a1!"
+        page.evaluate("() => { window.__t5_trackPostTicks = false; }")
+
+        # 2. ReAct AutoPlay setInterval teardown on #labs/react-stepper -> #labs/calc-7
+        goto_llm(page, session.base_url, "labs/react-stepper", expected_chapter="labs")
+        page.locator('[data-lab-widget="react-stepper"] [data-nav="play"]').click()
+        assert page.evaluate("() => window.__t5_liveIntervals.size") >= 1
+        page.locator("#hub-tab-calc-7").click()
+        page.wait_for_selector('[data-lab-widget="calc-7"]', timeout=3000)
+        assert page.evaluate("() => window.__t5_liveIntervals.size") == 0, (
+            "ReAct AutoPlay leaked setInterval after #labs/react-stepper -> #labs/calc-7!"
+        )
+        page.evaluate("() => { window.__t5_postUnmountTicks = 0; window.__t5_trackPostTicks = true; }")
+        page.wait_for_timeout(300)
+        assert page.evaluate("() => window.__t5_postUnmountTicks") == 0
+        page.evaluate("() => { window.__t5_trackPostTicks = false; }")
+
+        # 3. 10-tab rapid remount x2 cycles -> zero net window/document listener leaks
+        page.locator("#hub-tab-calc-1").click()
+        page.wait_for_selector('[data-lab-widget="calc-1"]', timeout=3000)
+        base_listeners = page.evaluate("() => window.__t5_netListeners")
+        for _cycle in range(2):
+            for lab_id in REQUIRED_LAB_IDS:
+                page.locator(f"#hub-tab-{lab_id}").click()
+                page.wait_for_selector(f'[data-lab-widget="{lab_id}"]', timeout=3000)
+        page.locator("#hub-tab-calc-1").click()
+        page.wait_for_selector('[data-lab-widget="calc-1"]', timeout=3000)
+        end_listeners = page.evaluate("() => window.__t5_netListeners")
+        assert end_listeners == base_listeners, (
+            f"10-tab rapid remount leaked window/document listeners: before={base_listeners}, after={end_listeners}"
+        )
+        assert page.evaluate("() => window.__t5_liveIntervals.size") == 0
+
+        # 4. #a4 dual-lab (calc-3 + calc-7) zero duplicate IDs & zero cross-lab DOM mutations
+        goto_llm(page, session.base_url, "a4")
+        assert page.locator('[data-lab-widget="calc-3"]').count() == 1
+        assert page.locator('[data-lab-widget="calc-7"]').count() == 1
+        dups = page.evaluate(
+            """() => {
+                const seen = new Set();
+                const d = [];
+                for (const el of document.querySelectorAll('[id]')) {
+                    if (seen.has(el.id)) d.push(el.id);
+                    seen.add(el.id);
+                }
+                return d;
+            }"""
+        )
+        assert dups == [], f"#a4 dual-lab page has duplicate DOM IDs: {dups}"
+
+        page.evaluate(
+            """() => {
+                window.__t5_m3 = 0;
+                window.__t5_m7 = 0;
+                const c3 = document.querySelector('[data-lab-widget="calc-3"]');
+                const c7 = document.querySelector('[data-lab-widget="calc-7"]');
+                window.__t5_o3 = new MutationObserver((rs) => { window.__t5_m3 += rs.length; });
+                window.__t5_o7 = new MutationObserver((rs) => { window.__t5_m7 += rs.length; });
+                window.__t5_o3.observe(c3, { childList: true, subtree: true, characterData: true, attributes: true });
+                window.__t5_o7.observe(c7, { childList: true, subtree: true, characterData: true, attributes: true });
+            }"""
+        )
+        page.locator('[data-lab-widget="calc-3"] [data-preset="dsv3_xdr"]').click()
+        m_after_c3 = page.evaluate("() => ({ m3: window.__t5_m3, m7: window.__t5_m7 })")
+        assert m_after_c3["m3"] > 0 and m_after_c3["m7"] == 0, (
+            f"Calc 3 mutation bled into Calc 7 on #a4: {m_after_c3}"
+        )
+
+        page.evaluate("() => { window.__t5_m3 = 0; window.__t5_m7 = 0; }")
+        page.locator('[data-lab-widget="calc-7"] [data-preset="magicdec"]').click()
+        m_after_c7 = page.evaluate("() => ({ m3: window.__t5_m3, m7: window.__t5_m7 })")
+        assert m_after_c7["m7"] > 0 and m_after_c7["m3"] == 0, (
+            f"Calc 7 mutation bled into Calc 3 on #a4: {m_after_c7}"
+        )
+        page.evaluate("() => { window.__t5_o3?.disconnect(); window.__t5_o7?.disconnect(); }")
+        assert_clean_page(tel, "T5_49:autoplay-leaks-a4-dual-lab")
+
+
+def t5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge(session: TestSession) -> None:
+    check_inputs_js = """(card) => {
+        const bad = [];
+        const inputs = card.querySelectorAll('input[type="number"], input[type="range"]');
+        for (const inp of inputs) {
+            const ok = inp.checkValidity();
+            if (!ok || inp.validity.stepMismatch || inp.validity.rangeOverflow || inp.validity.rangeUnderflow) {
+                bad.push({
+                    id: inp.id || '',
+                    ctrl: inp.getAttribute('data-control') || inp.getAttribute('data-rollout-len') || '',
+                    type: inp.type,
+                    value: inp.value,
+                    min: inp.min,
+                    max: inp.max,
+                    step: inp.step,
+                    valid: ok,
+                    stepMismatch: inp.validity.stepMismatch,
+                    rangeOverflow: inp.validity.rangeOverflow,
+                    rangeUnderflow: inp.validity.rangeUnderflow,
+                    msg: inp.validationMessage,
+                });
+            }
+        }
+        return { count: inputs.length, bad };
+    }"""
+
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "labs")
+        total_sweeps = 0
+        total_inputs_checked = 0
+
+        for lab_id in REQUIRED_LAB_IDS:
+            page.locator(f"#hub-tab-{lab_id}").click()
+            card = page.locator(f'[data-lab-widget="{lab_id}"]')
+            card.wait_for(state="visible", timeout=3000)
+
+            def sweep_current_view(tag: str) -> None:
+                nonlocal total_sweeps, total_inputs_checked
+                res = card.evaluate(check_inputs_js)
+                total_sweeps += 1
+                total_inputs_checked += res["count"]
+                assert res["bad"] == [], f"GAP-C2B-02 HTML5 validity failure in {lab_id} ({tag}): {res['bad']}"
+                presets = card.locator("[data-preset]")
+                p_count = presets.count()
+                for pi in range(p_count):
+                    btn = presets.nth(pi)
+                    pid = btn.get_attribute("data-preset") or f"idx-{pi}"
+                    btn.click()
+                    pres = card.evaluate(check_inputs_js)
+                    total_sweeps += 1
+                    total_inputs_checked += pres["count"]
+                    assert pres["bad"] == [], (
+                        f"GAP-C2B-02 HTML5 validity failure in {lab_id} ({tag}/preset={pid}): {pres['bad']}"
+                    )
+
+            subtabs = card.locator("[data-subtab], [data-submode]")
+            if subtabs.count() > 0:
+                for si in range(subtabs.count()):
+                    st_btn = subtabs.nth(si)
+                    st_name = st_btn.get_attribute("data-subtab") or st_btn.get_attribute("data-submode") or f"sub-{si}"
+                    st_btn.click()
+                    sweep_current_view(f"sub={st_name}")
+            else:
+                sweep_current_view("initial")
+
+        assert total_sweeps >= 40 and total_inputs_checked >= 150, (
+            f"Unexpectedly small lab validity sweep: sweeps={total_sweeps}, inputs={total_inputs_checked}"
+        )
+
+        # Calc 5 rollout len ArrowUp increments 200 -> 201 cleanly (step="1", valid)
+        page.locator("#hub-tab-calc-5").click()
+        c5 = page.locator('[data-lab-widget="calc-5"]')
+        c5.wait_for(state="visible", timeout=3000)
+        c5.locator('[data-preset="mixed"]').click()
+        len0 = c5.locator('[data-rollout-len="0"]')
+        assert len0.input_value() == "200"
+        len0.focus()
+        page.keyboard.press("ArrowUp")
+        c5_check = c5.evaluate(
+            """(card) => {
+                const inp = card.querySelector('[data-rollout-len="0"]');
+                return {
+                    val: inp.value,
+                    step: inp.getAttribute('step'),
+                    valid: inp.checkValidity(),
+                    stepMismatch: inp.validity.stepMismatch,
+                };
+            }"""
+        )
+        assert c5_check == {"val": "201", "step": "1", "valid": True, "stepMismatch": False}, (
+            f"GAP-C2B-02 regression: Calc 5 rollout len ArrowUp failed: {c5_check}"
+        )
+
+        # Calc 6 accepts two-decimal API prices priceIn="1.25", priceCache="0.07" and high priceIn="60" validly
+        page.locator("#hub-tab-calc-6").click()
+        c6 = page.locator('[data-lab-widget="calc-6"]')
+        c6.wait_for(state="visible", timeout=3000)
+        c6.locator('[data-control="priceIn"]').fill("1.25")
+        c6.locator('[data-control="priceCache"]').fill("0.07")
+        c6_check = c6.evaluate(
+            """(card) => {
+                const pin = card.querySelector('[data-control="priceIn"]');
+                const pc = card.querySelector('[data-control="priceCache"]');
+                return {
+                    pinValid: pin.checkValidity(),
+                    pinStepMismatch: pin.validity.stepMismatch,
+                    pcValid: pc.checkValidity(),
+                    pcStepMismatch: pc.validity.stepMismatch,
+                };
+            }"""
+        )
+        assert c6_check == {
+            "pinValid": True, "pinStepMismatch": False,
+            "pcValid": True, "pcStepMismatch": False,
+        }, f"GAP-C2B-02 regression: Calc 6 two-decimal prices failed validation: {c6_check}"
+        c6.locator('[data-control="priceIn"]').fill("60")
+        assert c6.evaluate(
+            """(card) => {
+                const pin = card.querySelector('[data-control="priceIn"]');
+                return pin.checkValidity() && !pin.validity.rangeOverflow;
+            }"""
+        ), "GAP-C2B-02 regression: Calc 6 priceIn=60 triggered rangeOverflow"
+
+        # Companion Polish B: Calc 1 KV mode with attentionOverride="flashmla_fp8" prints FP8 (not BF16)
+        page.locator("#hub-tab-calc-1").click()
+        c1 = page.locator('[data-lab-widget="calc-1"]')
+        c1.wait_for(state="visible", timeout=3000)
+        c1.locator('[data-submode="kv"]').click()
+        c1.locator('[data-control="model"]').select_option("deepseek_v3")
+        c1.locator('[data-control="kvPrecision"]').select_option("bf16")
+        c1.locator('[data-control="attentionOverride"]').select_option("flashmla_fp8")
+        kv_kpi = c1.locator('[data-metric="kv-per-tok"]').inner_text()
+        assert "FP8" in kv_kpi and "BF16" not in kv_kpi, (
+            f"Calc 1 FlashMLA FP8 KPI badge lied about precision: {kv_kpi!r}"
+        )
+        assert_clean_page(tel, "T5_50:all-10-labs-validity-and-calc1-badge")
+
+
+def t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search(session: TestSession) -> None:
+    """Cycle 3 G2 fixes: GAP-G2-01 Calc 1 KV SVG bbox clearance, GAP-G2-02 Calc 8 crossover regimes, GAP-G2-03 LAB 1-10 search."""
+    # 1. GAP-G2-01: Calc 1 KV Cache SVG left label < bar - 2px AND bar < right label - 2px across 4 worst-case combos
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "labs/calc-1", expected_chapter="labs")
+        c1 = page.locator('[data-lab-widget="calc-1"]')
+        c1.wait_for(state="visible", timeout=3000)
+        c1.locator('[data-submode="kv"]').click()
+        c1.locator('[data-metric="bmax"]').wait_for(state="visible", timeout=3000)
+
+        combos = [
+            ("kimi_linear_48b", "int4_g64", "model", "Kimi 3:1 KDA+MLA (INT4-g64)"),
+            ("kimi_linear_48b", "nvfp4", "model", "Kimi 3:1 KDA+MLA (NVFP4)"),
+            ("gemma3_27b", "int4_g64", "model", "Gemma 5:1 SWA (INT4-g64)"),
+            ("llama3_70b", "int4_g64", "hybrid_kda_mla", "Kimi 3:1 KDA+MLA (INT4-g64)"),
+        ]
+        for model_id, kv_prec, attn_ov, expected_label in combos:
+            c1.locator('[data-control="model"]').select_option(model_id)
+            c1.locator('[data-control="kvPrecision"]').select_option(kv_prec)
+            c1.locator('[data-control="attentionOverride"]').select_option(attn_ov)
+            page.wait_for_function(
+                """(lbl) => {
+                    const svg = document.querySelector('[data-lab-widget="calc-1"] [data-slot="viz"] svg.tech-diagram');
+                    return !!svg && svg.textContent.includes(lbl);
+                }""",
+                arg=expected_label,
+                timeout=3000,
+            )
+            audit = c1.evaluate(
+                """(card) => {
+                    const svg = card.querySelector('[data-slot="viz"] svg.tech-diagram');
+                    if (!svg) return null;
+                    const rects = Array.from(svg.querySelectorAll('rect')).filter((r) => {
+                        const h = parseFloat(r.getAttribute('height') || '0');
+                        const y = parseFloat(r.getAttribute('y') || '0');
+                        return Math.abs(h - 16) < 0.5 && y >= 130;
+                    });
+                    const texts = Array.from(svg.querySelectorAll('text'));
+                    const rows = rects.map((bar) => {
+                        const ry = parseFloat(bar.getAttribute('y') || '0');
+                        const leftT = texts.find((t) =>
+                            Math.abs(parseFloat(t.getAttribute('x') || '-1') - 16) < 0.5
+                            && Math.abs(parseFloat(t.getAttribute('y') || '-1') - (ry + 13)) < 0.5
+                        );
+                        const rightT = texts.find((t) =>
+                            Math.abs(parseFloat(t.getAttribute('x') || '-1') - 664) < 0.5
+                            && Math.abs(parseFloat(t.getAttribute('y') || '-1') - (ry + 13)) < 0.5
+                        );
+                        const bRect = bar.getBoundingClientRect();
+                        const lRect = leftT ? leftT.getBoundingClientRect() : null;
+                        const rRect = rightT ? rightT.getBoundingClientRect() : null;
+                        return {
+                            leftText: leftT ? leftT.textContent.trim() : '',
+                            rightText: rightT ? rightT.textContent.trim() : '',
+                            leftGapPx: lRect ? +(bRect.left - lRect.right).toFixed(2) : null,
+                            rightGapPx: rRect ? +(rRect.left - bRect.right).toFixed(2) : null,
+                        };
+                    });
+                    return { rowCount: rows.length, rows };
+                }"""
+            )
+            assert audit is not None and audit["rowCount"] >= 6, (
+                f"GAP-G2-01 unexpected Calc 1 KV bar row count for {(model_id, kv_prec, attn_ov)}: {audit}"
+            )
+            for row in audit["rows"]:
+                assert row["leftGapPx"] is not None and row["leftGapPx"] > 2.0, (
+                    f"GAP-G2-01 left label collided with bar on {(model_id, kv_prec, attn_ov)}: {row}"
+                )
+                assert row["rightGapPx"] is not None and row["rightGapPx"] > 2.0, (
+                    f"GAP-G2-01 bar collided with right label on {(model_id, kv_prec, attn_ov)}: {row}"
+                )
+        assert_clean_page(tel, "T5_51:calc1-kv-svg-clearance")
+
+    # 2. GAP-G2-02: Calc 8 Ring-Tree crossover KPI card regimes (N=1, N=2 M=0, N=2 M=64, alltoall, reduction small vs large)
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "labs/calc-8", expected_chapter="labs")
+        c8 = page.locator('[data-lab-widget="calc-8"]')
+        c8.wait_for(state="visible", timeout=3000)
+
+        def read_crossover_card() -> str:
+            return c8.locator('[data-metric="comm-crossover"]').inner_text()
+
+        # 2a. N=1: single GPU -> '—', contains '单卡', never 'Ring 更优' or 'Tree 更快'
+        c8.locator('[data-control="collective"]').select_option("allreduce")
+        c8.locator('[data-control="ranks"]').select_option("1")
+        page.wait_for_function(
+            """() => document.querySelector('[data-lab-widget="calc-8"] [data-metric="comm-crossover"]')?.textContent.includes('单卡')""",
+            timeout=3000,
+        )
+        txt_n1 = read_crossover_card()
+        assert "—" in txt_n1 and "单卡" in txt_n1 and "Ring 更优" not in txt_n1 and "Tree 更快" not in txt_n1, (
+            f"GAP-G2-02 N=1 crossover card invalid: {txt_n1!r}"
+        )
+
+        # 2b. N=2, M=0: '—', contains 'Ring = Tree', never 'Ring 更优'
+        c8.locator('[data-control="ranks"]').select_option("2")
+        msg_inp = c8.locator('[data-control="messageMB"]')
+        msg_inp.fill("0")
+        msg_inp.blur()
+        page.wait_for_function(
+            """() => document.querySelector('[data-lab-widget="calc-8"] [data-metric="comm-crossover"]')?.textContent.includes('Ring = Tree')""",
+            timeout=3000,
+        )
+        txt_n2_m0 = read_crossover_card()
+        assert "—" in txt_n2_m0 and "Ring = Tree" in txt_n2_m0 and "Ring 更优" not in txt_n2_m0, (
+            f"GAP-G2-02 N=2 M=0 crossover card invalid: {txt_n2_m0!r}"
+        )
+
+        # 2c. N=2, M=64: '—', contains 'N=2' and 'Ring'
+        msg_inp.fill("64")
+        msg_inp.blur()
+        page.wait_for_function(
+            """() => document.querySelector('[data-lab-widget="calc-8"] [data-metric="comm-crossover"]')?.textContent.includes('N=2')""",
+            timeout=3000,
+        )
+        txt_n2_m64 = read_crossover_card()
+        assert "—" in txt_n2_m64 and "N=2" in txt_n2_m64 and "Ring" in txt_n2_m64, (
+            f"GAP-G2-02 N=2 M=64 crossover card invalid: {txt_n2_m64!r}"
+        )
+
+        # 2d. collective='alltoall', ranks=64, messageMB=64: notes '规约对照' & 'All-to-All', never 'Tree 更快' or 'Ring 更优'
+        c8.locator('[data-control="collective"]').select_option("alltoall")
+        c8.locator('[data-control="ranks"]').select_option("64")
+        msg_inp.fill("64")
+        msg_inp.blur()
+        page.wait_for_function(
+            """() => document.querySelector('[data-lab-widget="calc-8"] [data-metric="comm-crossover"]')?.textContent.includes('All-to-All')""",
+            timeout=3000,
+        )
+        txt_a2a = read_crossover_card()
+        assert "规约对照" in txt_a2a and "All-to-All" in txt_a2a and "Tree 更快" not in txt_a2a and "Ring 更优" not in txt_a2a, (
+            f"GAP-G2-02 alltoall crossover card invalid: {txt_a2a!r}"
+        )
+
+        # 2e. collective='allreduce', ib_ndr_400g, ranks=64, M=1 vs M=256: 'Tree 更快' vs 'Ring 更优'
+        c8.locator('[data-control="collective"]').select_option("allreduce")
+        c8.locator('[data-control="interconnect"]').select_option("ib_ndr_400g")
+        c8.locator('[data-control="ranks"]').select_option("64")
+        msg_inp.fill("1")
+        msg_inp.blur()
+        page.wait_for_function(
+            """() => document.querySelector('[data-lab-widget="calc-8"] [data-metric="comm-crossover"]')?.textContent.includes('Tree 更快')""",
+            timeout=3000,
+        )
+        txt_small = read_crossover_card()
+        assert "MB" in txt_small and "Tree 更快" in txt_small and "Ring 更优" not in txt_small, (
+            f"GAP-G2-02 small-message regime invalid: {txt_small!r}"
+        )
+
+        msg_inp.fill("256")
+        msg_inp.blur()
+        page.wait_for_function(
+            """() => document.querySelector('[data-lab-widget="calc-8"] [data-metric="comm-crossover"]')?.textContent.includes('Ring 更优')""",
+            timeout=3000,
+        )
+        txt_large = read_crossover_card()
+        assert "MB" in txt_large and "Ring 更优" in txt_large and "Tree 更快" not in txt_large, (
+            f"GAP-G2-02 large-message regime invalid: {txt_large!r}"
+        )
+        assert_clean_page(tel, "T5_51:calc8-crossover-regimes")
+
+    # 3. GAP-G2-03: Search matches displayed lab badge codes ("LAB 1", "LAB 8", "LAB 10") #1 under 'all' and 'labs' + click nav
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, reduced_motion="reduce") as (page, tel):
+        goto_llm(page, session.base_url, "a1", expected_chapter="a1")
+        page.keyboard.press("/")
+        page.wait_for_selector('#search-modal[aria-hidden="false"]', timeout=3000)
+        search_input = page.locator("#search-input")
+
+        def query_top_href(query: str, track: str) -> list[str]:
+            page.locator(f'.search-filter-chip[data-track="{track}"]').click()
+            search_input.fill(query)
+            page.wait_for_function(
+                """([q, tr]) => {
+                    const ul = document.getElementById('search-results');
+                    return !!ul && ul.getAttribute('data-query') === q && ul.getAttribute('data-track') === tr;
+                }""",
+                arg=[query.strip(), track],
+                timeout=3000,
+            )
+            return page.evaluate(
+                """() => Array.from(document.querySelectorAll('#search-results .search-result-link'))
+                    .map((a) => a.getAttribute('href') || '')"""
+            )
+
+        for track in ("all", "labs"):
+            for query, expected_href in (
+                ("LAB 1", "#labs/calc-1"),
+                ("LAB 2", "#labs/calc-2"),
+                ("LAB 3", "#labs/calc-3"),
+                ("LAB 4", "#labs/calc-4"),
+                ("LAB 5", "#labs/calc-5"),
+                ("LAB 6", "#labs/calc-6"),
+                ("LAB 7", "#labs/calc-7"),
+                ("LAB 8", "#labs/calc-8"),
+                ("LAB 9", "#labs/calc-9"),
+                ("LAB 10", "#labs/react-stepper"),
+            ):
+                hrefs = query_top_href(query, track)
+                assert hrefs and hrefs[0] == expected_href, (
+                    f"GAP-G2-03 search({query!r}, track={track!r}) ranked {hrefs[:5]} instead of #1={expected_href!r}"
+                )
+
+        # Ensure existing chapter/keyword/calc queries retain exact top ranking
+        for query, expected_prefix in (("a2", "#a2"), ("C3", "#c3"), ("Calc 7", "#labs/calc-7")):
+            hrefs = query_top_href(query, "all")
+            assert hrefs and (hrefs[0] == expected_prefix or hrefs[0].startswith(expected_prefix + "/")), (
+                f"GAP-G2-03 regression on {query!r}: got {hrefs[:5]}"
+            )
+        hrefs_mla = query_top_href("MLA", "all")
+        assert hrefs_mla and any(h.startswith("#b1") or h.startswith("#a3") for h in hrefs_mla[:3]), (
+            f"GAP-G2-03 regression on 'MLA': got {hrefs_mla[:5]}"
+        )
+
+        # Click "LAB 8" top result and verify navigation to #labs/calc-8 with calc-8 mounted & active
+        hrefs_lab8 = query_top_href("LAB 8", "all")
+        assert hrefs_lab8[0] == "#labs/calc-8", hrefs_lab8[:5]
+        page.locator('#search-results .search-result-link').first.click()
+        wait_for_route_settled(page, expected_chapter="labs")
+        page.wait_for_selector('[data-lab-widget="calc-8"]', state="visible", timeout=3000)
+        nav_state = page.evaluate(
+            """() => ({
+                hash: window.location.hash,
+                tabSelected: document.getElementById('hub-tab-calc-8')?.getAttribute('aria-selected') || '',
+                hasWidget: !!document.querySelector('[data-lab-widget="calc-8"]'),
+            })"""
+        )
+        assert nav_state == {"hash": "#labs/calc-8", "tabSelected": "true", "hasWidget": True}, (
+            f"GAP-G2-03 clicking 'LAB 8' failed to activate #labs/calc-8: {nav_state}"
+        )
+        assert_clean_page(tel, "T5_51:search-lab-badge-codes")
+
+
 def get_tier5_tests() -> list[TestCase]:
     return [
         make_test(5, "T5_01_skip_link_preserves_chapter_and_focus", "GAP-A1/C2-A3: Skip-link preserves chapter, focuses #main-content & keeps 0px meta-bar occlusion when scrolled", t5_01_skip_link_preserves_chapter_and_focus),
-        make_test(5, "T5_02_search_modal_focus_trap_and_scroll_lock", "GAP-A2/C2-A2: #search-modal traps Tab/Shift+Tab, locks html wheel scroll (0px leak) & keeps sticky header", t5_02_search_modal_focus_trap_and_scroll_lock),
+        make_test(5, "T5_02_search_modal_focus_trap_and_scroll_lock", "GAP-A2/C2-A2: #search-modal traps Tab/Shift+Tab across input/close/7 filter chips, locks html wheel scroll & keeps sticky header", t5_02_search_modal_focus_trap_and_scroll_lock),
         make_test(5, "T5_03_search_modal_slash_preserves_focus_restore", "GAP-A2: Pressing '/' inside open #search-modal preserves #search-trigger focus restoration on Esc", t5_03_search_modal_slash_preserves_focus_restore),
         make_test(5, "T5_04_mobile_drawer_focus_trap_scroll_lock_and_restore", "GAP-A3/C2-A2: Mobile drawer & search lock html wheel scroll (0px leak), keep sticky header, trap Tab & restore focus", t5_04_mobile_drawer_focus_trap_scroll_lock_and_restore),
         make_test(5, "T5_05_copy_code_sync_throw_fallback", "GAP-A4/C2-A6: Sync writeText throw falls back to execCommand, preserves button focus & 0 pageerrors", t5_05_copy_code_sync_throw_fallback),
@@ -3149,19 +5334,19 @@ def get_tier5_tests() -> list[TestCase]:
         make_test(5, "T5_12_tofinite_null_empty_preserves_defaults", "GAP-B4/C2-3: toFinite & hasExplicitM treat null/''/'   '/false/[] as omitted while keeping 0/'0'", t5_12_tofinite_null_empty_preserves_defaults, needs_browser=False),
         make_test(5, "T5_13_calc5_rollout_length_clamp_and_dom_sync", "GAP-B4: Calc 5 rollout length clamps extreme values (999999999/1e50/2) & syncs input/table/SVG", t5_13_calc5_rollout_length_clamp_and_dom_sync),
         make_test(5, "T5_14_localstorage_security_error_resilience", "Hardening: Pre-boot localStorage SecurityError yields zero errors & working UI", t5_14_localstorage_security_error_resilience),
-        make_test(5, "T5_15_localstorage_quota_and_hostile_json_resilience", "Hardening: localStorage QuotaExceededError + hostile JSON prefs degrade cleanly", t5_15_localstorage_quota_and_hostile_json_resilience),
+        make_test(5, "T5_15_localstorage_quota_and_hostile_json_resilience", "Hardening: localStorage QuotaExceededError + hostile JSON/completedChapters (proto/null/50K spam) & mastery toggle degrade cleanly", t5_15_localstorage_quota_and_hostile_json_resilience),
         make_test(5, "T5_16_prototype_key_hash_routes_safe", "Hardening: Prototype-key hash routes (#__proto__, #constructor, #labs/toString) stay safe", t5_16_prototype_key_hash_routes_safe),
-        make_test(5, "T5_17_all_internal_chapter_and_deeplink_anchors_resolve", "Hardening: All internal #chapter/slug anchors across all 14 chapters resolve statically & live", t5_17_all_internal_chapter_and_deeplink_anchors_resolve),
+        make_test(5, "T5_17_all_internal_chapter_and_deeplink_anchors_resolve", "Hardening: All internal #chapter/slug anchors across all 20 content chapters (21 routes) resolve statically & live with header clearance", t5_17_all_internal_chapter_and_deeplink_anchors_resolve),
         make_test(5, "T5_18_mobile_focus_mode_drawer_and_search_resize_resilience", "Hardening: Mobile 375px focusMode drawer + search modal 375<->1280 resize resilience", t5_18_mobile_focus_mode_drawer_and_search_resize_resilience),
-        make_test(5, "T5_19_sw_offline_canonical_redirects_and_ignore_search", "GAP-C2-A1: SW offline /llm#b2, /llm/foo/bar, /trending redirects & ignoreSearch cache match", t5_19_sw_offline_canonical_redirects_and_ignore_search),
-        make_test(5, "T5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore", "GAP-C2-A4: Browser Back closes search modal & mobile drawer; hidden resize triggers fall back to #search-trigger", t5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore),
+        make_test(5, "T5_19_sw_offline_canonical_redirects_and_ignore_search", "GAP-C2-A1: SW offline 12-script cache, 21-route shell, /llm#b2, /llm#a5, /llm#c6, /llm/foo/bar, /trending redirects & ignoreSearch", t5_19_sw_offline_canonical_redirects_and_ignore_search),
+        make_test(5, "T5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore", "GAP-C2-A4: Browser Back closes search modal, mobile drawer & #diagram-lightbox; hidden/detached triggers restore focus safely", t5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore),
         make_test(5, "T5_21_labs_same_hash_search_jump_scrolls_to_workspace", "GAP-C2-A5: Same-hash #labs/calc-5 search jump when scrolled down scrolls back to #labs-workspace", t5_21_labs_same_hash_search_jump_scrolls_to_workspace),
         make_test(5, "T5_22_copy_code_async_race_and_fallback_focus_preserve", "GAP-C2-A6: Copy-code async double-click race ignores stale fail; keyboard fallback preserves button focus", t5_22_copy_code_async_race_and_fallback_focus_preserve),
         make_test(5, "T5_23_live_os_color_scheme_change_syncs_theme_aria", "GAP-C2-A7: Live OS prefers-color-scheme switch updates #theme-toggle ARIA; manual override stays fixed", t5_23_live_os_color_scheme_change_syncs_theme_aria),
         make_test(5, "T5_24_calc1_hybrid_gdn_override_node_and_ui", "GAP-C2-1: Calc 1 hybrid_gdn override computes 60.00 / 45.75 MiB/seq & decode FLOPs accurately (Node + #a3 UI)", t5_24_calc1_hybrid_gdn_override_node_and_ui),
         make_test(5, "T5_25_calc4_flashmla_fp8_scale_bytes_scaling_node_and_ui", "GAP-C2-2: Calc 4 FlashMLA FP8 scale bytes scale dynamically with d_c (1184/392/656 B/layer, Node + #b1 UI)", t5_25_calc4_flashmla_fp8_scale_bytes_scaling_node_and_ui),
         make_test(5, "T5_26_calc1_qwen_h200_fp8_preset_fits_without_oom", "GAP-C3-B1: Calc 1 qwen_h200 preset uses FP8 (80 GB) & fits 1xH200 with 0 OOM warnings & B_max >= 14", t5_26_calc1_qwen_h200_fp8_preset_fits_without_oom),
-        make_test(5, "T5_27_react_scenarios_exact_accounting_and_live_context_rot", "GAP-C3-B2: Lab 7 REACT_SCENARIOS exact accounting in Node + live #c1 Scenario 1 naive red is-danger Context Rot", t5_27_react_scenarios_exact_accounting_and_live_context_rot),
+        make_test(5, "T5_27_react_scenarios_exact_accounting_and_live_context_rot", "GAP-C3-B2: Lab 10 REACT_SCENARIOS (4 scenarios) exact accounting in Node + live #c1 Scenario 1 naive red is-danger Context Rot", t5_27_react_scenarios_exact_accounting_and_live_context_rot),
         make_test(5, "T5_28_calc6_periodic_mutation_compaction_and_table_sync", "GAP-C3-B3: Calc 6 periodic compaction preserves prefix in Node + live #c2 table row matches KPIs & preserves mutateEvery", t5_28_calc6_periodic_mutation_compaction_and_table_sync),
         make_test(5, "T5_29_calc3_decode_pool_full_horizon_and_svg_geometry", "GAP-C3-B4: Calc 3 Decode pool spans >=95% horizon, renders Req #1+#2 across all 3 presets with 0 SVG overlaps/clips", t5_29_calc3_decode_pool_full_horizon_and_svg_geometry),
         make_test(5, "T5_30_labs_hub_browser_back_to_bare_labs_restores_calc1", "GAP-C3-B5: #labs hub Browser Back from #labs/calc-5 to bare #labs restores #hub-tab-calc-1 & mounts calc-1", t5_30_labs_hub_browser_back_to_bare_labs_restores_calc1),
@@ -3172,4 +5357,18 @@ def get_tier5_tests() -> list[TestCase]:
         make_test(5, "T5_35_calc6_turns_le_mutate_every_engine_and_ui_sync", "GAP-C4-B3: Calc 6 engine tracks brokenTurns/info warning at turns<=mutateEvery & #c2 UI syncs turns 20->5->20", t5_35_calc6_turns_le_mutate_every_engine_and_ui_sync),
         make_test(5, "T5_36_calc2_dense_vs_moe_ep_select_sync", "GAP-C4-B4: Calc 2 disables [data-control='ep']='1' on Dense llama3_70b & preserves EP=64 across MoE switches", t5_36_calc2_dense_vs_moe_ep_select_sync),
         make_test(5, "T5_37_select_click_escape_preserves_calc3_preset_and_avoids_spurious_rebuilds", "GAP-C5-A1: Bare <select> click + Escape preserves Calc 3 slow_eth preset & causes 0 viz rebuilds across Calcs 1-4", t5_37_select_click_escape_preserves_calc3_preset_and_avoids_spurious_rebuilds),
+        make_test(5, "T5_38_non_heading_and_nested_details_deeplink_header_clearance", "BUG-A1/C2-A2: All 4 non-h2/h3 deep links & doubly-nested <details> clear sticky #llm-header & preserve active TOC on same-chapter jumps", t5_38_non_heading_and_nested_details_deeplink_header_clearance),
+        make_test(5, "T5_39_syntax_highlighter_12lang_escaping_and_linear_redos_guard", "BUG-A2/C2-A3: All 12 LANG_SPEC highlighters escape XSS, round-trip 100%, reject YAML URL keys & stay <150ms on 30KB ReDoS incl. escaped quotes & block comments", t5_39_syntax_highlighter_12lang_escaping_and_linear_redos_guard, needs_browser=False),
+        make_test(5, "T5_40_svg_lightbox_id_rewriting_mobile_zoom_and_modal_cross_transitions", "BUG-A3/A4/C2-A1: Lightbox ID rewriting, mobile >=720px zoom, scrollLeft/scrollTop reset across diagrams, keyboard Tab+ArrowRight pan & modal cross-transitions", t5_40_svg_lightbox_id_rewriting_mobile_zoom_and_modal_cross_transitions),
+        make_test(5, "T5_41_search_burst_debounce_race_filter_chip_keys_and_editable_guards", "BUG-A5: Search burst debounce Enter flush, filter chip click/ArrowDown keyboard nav & editable '/' + Ctrl+K guards", t5_41_search_burst_debounce_race_filter_chip_keys_and_editable_guards),
+        make_test(5, "T5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity", "v2 CodeTabs: All 21 .code-tabs groups pass ARIA/tabindex integrity & active-panel copy matches exact tab raw code", t5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity),
+        make_test(5, "T5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress", "BUG-A6a/b: Scrollspy skips hidden first heading, #toggle-deep-dives syncs both buttons & maxScroll===0 reports 100%", t5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress),
+        make_test(5, "T5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry", "v2 Mobile & SVGs: All 21 routes expanded + last code-tab have 0px overflow at 375px/380px & all 51 chapter SVGs have 0 overlaps/clips", t5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry),
+        make_test(5, "T5_45_calc8_preset_immutability_a2a_physics_rocev2_and_step_validity", "GAP-M6B-01/04/05 & GAP-C2B-01: Calc 8 interconnect clone, N<=8 zero BW, N>8 A2A BusBW <= link ceiling (39.83 GB/s @ N=16), RoCEv2 ECMP & step=any", t5_45_calc8_preset_immutability_a2a_physics_rocev2_and_step_validity),
+        make_test(5, "T5_46_calc9_preset_keyboard_focus_and_xgrammar_logspace_lift", "GAP-M6B-02/03 & GAP-C2B-03: Calc 9 all 5 presets keep keyboard focus, log-space XGrammar lift monotonic, live caption interpolation & warning isolation", t5_46_calc9_preset_keyboard_focus_and_xgrammar_logspace_lift),
+        make_test(5, "T5_47_calc3_swa_hybrid_prefix_reload_and_calc7_hopper_fp4_warning", "GAP-M6B-06/07: Calc 3 SWA/hybrid prefixReloadBytes accounting, Calc 7 Hopper FP4 warning + regime-tag & MoE break-even batch invariance", t5_47_calc3_swa_hybrid_prefix_reload_and_calc7_hopper_fp4_warning),
+        make_test(5, "T5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing", "Hardening: All 9 CalcEngine calculators survive hostile Proxy/getters/NaN/±Inf/subnormal/null-proto fuzzing with 0 NaN & 0 preset mutation", t5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing, needs_browser=False),
+        make_test(5, "T5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation", "v2 Lifecycle: ReAct AutoPlay setInterval cleanup, 10-tab rapid remount 0 listener leaks & #a4 calc-3+calc-7 dual-lab isolation", t5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation),
+        make_test(5, "T5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge", "GAP-C2B-02 & Polish B: All 10 labs pass HTML5 checkValidity across initial + all presets, Calc 5 ArrowUp & Calc 6 decimals valid, Calc 1 FlashMLA FP8 badge truthful", t5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge),
+        make_test(5, "T5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search", "Cycle 3 G2: Calc 1 KV SVG bbox clearance (>2px both sides), Calc 8 N=1/N=2/alltoall crossover regimes & LAB 1/8/10 search ranking + nav", t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search),
     ]

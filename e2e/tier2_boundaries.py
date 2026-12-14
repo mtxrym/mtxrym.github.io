@@ -1,10 +1,13 @@
-"""Tier 2: Boundaries, Corner Cases, Responsive & Accessibility Suite (108 Tests: T2_001 - T2_108).
+"""Tier 2: Boundaries, Corner Cases, Responsive & Accessibility Suite v2 (142 Tests: T2_001 - T2_142).
 
 - Area 2A (T2_001-T2_012): Hash Routing Malformed, Corner & Adversarial XSS Inputs (12)
-- Area 2B (T2_013-T2_046): Calculator Mathematical & DOM Boundaries (Calcs 1-6 + ReAct) (34)
+- Area 2B (T2_013-T2_046): Calculator Mathematical & DOM Boundaries (Calcs 1-6 + ReAct v1) (34)
 - Area 2C (T2_047-T2_068): Responsive Layout & Mobile Diagram Legibility Across 5 Viewports (22)
 - Area 2D (T2_069-T2_082): Dark Mode Zero-Purple Anti-Cliché, Theme Persistence & Contrast (14)
 - Area 2E (T2_083-T2_108): Search Edge Cases, Typography/Focus UX & Accessibility (26)
+- Area 2F (T2_109-T2_116): v2 Upgraded Calcs 1-6 & ReAct Scenarios 3-4 Boundaries (8)
+- Area 2G (T2_117-T2_130): NEW Calc 7, Calc 8 & Calc 9 Mathematical & Subnormal Boundaries (14)
+- Area 2H (T2_131-T2_142): New v2 Readability UX Controls, Section Search & CSS Hygiene (12)
 """
 
 from __future__ import annotations
@@ -15,8 +18,19 @@ from typing import Any
 
 from .common import (
     CANONICAL_ROUTES,
+    CONTRACTED_SEARCH_TRACK_FILTERS,
     CORE_CHAPTERS,
+    DESC_AGENT_PASS_POW_K,
+    DESC_AGENT_P_TASK,
     DESC_BUBBLE_PCT,
+    DESC_CALC2_ACT_STAGE_PEAK,
+    DESC_CALC2_PP_ACT_MULT,
+    DESC_CALC3_EXPOSED_KV_MS,
+    DESC_CALC3_TTFT_MS,
+    DESC_CALC4_MLA_PREFILL_ABSORBED,
+    DESC_CALC4_MLA_PREFILL_DECOMPRESSED,
+    DESC_CALC4_MLA_PREFILL_RATIO,
+    DESC_CALC4_MOE_DROPPED_PCT,
     DESC_CALC6_ACTIVE_CACHED,
     DESC_CALC6_ACTIVE_COST,
     DESC_CALC6_ACTIVE_HIT_RATE,
@@ -24,20 +38,38 @@ from .common import (
     DESC_CALC6_HIT_RATE,
     DESC_CALC6_STABLE_COST,
     DESC_CALC6_TOTAL_IN,
+    DESC_CISPO_GRAD_MULT,
+    DESC_COMM_EFF_COMPUTE_MS,
+    DESC_COMM_RING_BUSBW,
+    DESC_COMM_RING_US,
     DESC_DAPO_SKIP,
     DESC_DECODE_AI,
     DESC_DRGRPO_WEIGHTS,
     DESC_GRPO_ADV,
+    DESC_GRPO_CLIPPED_GRAD_MULT,
     DESC_GRPO_WEIGHTS,
     DESC_GSPO_RATIO,
+    DESC_JUDGE_KAPPA,
+    DESC_JUDGE_THETA_CORR,
+    DESC_KL_K1,
+    DESC_KL_K2,
+    DESC_KL_K3,
     DESC_KV_BYTES_PER_TOK,
     DESC_MAX_BATCH,
     DESC_RIDGE_POINT,
+    DESC_SPEC_BREAK_EVEN_BATCH,
+    DESC_SPEC_EXPECTED_TOKENS,
+    DESC_SPEC_SPEEDUP,
     DESC_STATIC_MEM,
+    DESC_TIS_WEIGHT,
     DESC_YARN_ATTN_SCALE,
+    REQUIRED_LAB_IDS,
+    SUBNORMAL_MIN,
+    V2_ANTI_PURPLE_SELECTORS,
     TestCase,
     TestSession,
     assert_clean_page,
+    assert_deep_link_opens_details,
     assert_lab_mounted,
     assert_rel_close,
     assert_single_h1,
@@ -48,29 +80,49 @@ from .common import (
     calc4_params,
     calc5_params,
     calc6_params,
+    calc7_params,
+    calc8_params,
+    calc9_params,
     calc_call,
     capture_lab_snapshot,
     check_elements_no_purple,
     check_no_horizontal_overflow,
     check_root_mobile_header_fit,
     click_button_matching,
+    click_mobile_toc_link,
+    close_diagram_lightbox,
     close_mobile_drawer,
     close_search_modal,
     composite_bg_layers,
     composite_over,
     contrast_ratio,
+    find_closed_details_anchor,
+    find_visible_code_tabs_index,
     get_active_nav_chapters,
     get_body_luminance,
+    get_completed_chapters_pref,
+    get_mobile_toc_state,
     goto_llm,
     is_forbidden_purple_indigo,
     make_test,
     normalize_bytes_from_path,
+    normalize_ms_from_path,
+    normalize_pct_from_path,
     normalize_percent,
+    normalize_us_from_path,
+    open_diagram_lightbox,
     open_search_modal,
     parse_css_color,
     require_extracted,
     rgb_to_hsl,
+    run_calc_node,
+    select_search_track_filter,
     set_theme_mode,
+    snapshot_nav_chapter_state,
+    switch_code_tab,
+    switch_react_scenario,
+    toggle_all_deep_dives,
+    toggle_chapter_mastery,
     toggle_react_ablation,
     wait_for_mobile_drawer_open,
     wait_for_route_settled,
@@ -512,7 +564,7 @@ def t2_024_calc2_muon_vs_adamw_memory(session: TestSession) -> None:
 
 
 def t2_025_calc2_pp1_zero_bubble(session: TestSession) -> None:
-    for sched in ("1F1B", "ZB1P", "DualPipe", "DualPipeV"):
+    for sched in ("1F1B", "ZB1P", "ZB2P", "ZBV", "DualPipe", "DualPipeV"):
         d = calc_call(
             session.root_dir,
             "calcParallelism5D",
@@ -1275,31 +1327,35 @@ def _check_llm_routes_no_overflow(
 
 
 def t2_052_llm_no_overflow_375x812_overview_a1(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 375, 812, ["overview", "a1"], "T2_052")
+    _check_llm_routes_no_overflow(session, 375, 812, ["overview", "a1", "a4", "a5", "a6"], "T2_052")
 
 
 def t2_053_llm_no_overflow_375x812_b2_c2_labs(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 375, 812, ["b2", "c2", "labs"], "T2_053")
+    _check_llm_routes_no_overflow(session, 375, 812, ["b2", "b5", "b6", "c2", "c5", "c6", "labs"], "T2_053")
 
 
 def t2_054_llm_no_overflow_380x800_a1_b4_c3(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 380, 800, ["a1", "b4", "c3"], "T2_054")
+    _check_llm_routes_no_overflow(session, 380, 800, ["a1", "a5", "b4", "b6", "c3", "c6"], "T2_054")
 
 
 def t2_055_llm_no_overflow_768x1024_overview_a1_b2(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 768, 1024, ["overview", "a1", "b2"], "T2_055")
+    _check_llm_routes_no_overflow(session, 768, 1024, ["overview", "a1", "a5", "b2", "b5"], "T2_055")
 
 
 def t2_056_llm_no_overflow_768x1024_c2_labs_refs(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 768, 1024, ["c2", "labs", "references"], "T2_056")
+    _check_llm_routes_no_overflow(session, 768, 1024, ["c2", "c5", "c6", "labs", "references"], "T2_056")
 
 
 def t2_057_llm_no_overflow_1280x800_core_routes(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 1280, 800, ["overview", "a1", "b2", "c2", "labs"], "T2_057")
+    _check_llm_routes_no_overflow(
+        session, 1280, 800, ["overview", "a1", "a5", "a6", "b2", "b5", "b6", "c2", "c5", "c6", "labs"], "T2_057"
+    )
 
 
 def t2_058_llm_no_overflow_1440x900_core_routes(session: TestSession) -> None:
-    _check_llm_routes_no_overflow(session, 1440, 900, ["overview", "a4", "b4", "c4", "references"], "T2_058")
+    _check_llm_routes_no_overflow(
+        session, 1440, 900, ["overview", "a4", "a5", "a6", "b4", "b5", "b6", "c4", "c5", "c6", "references"], "T2_058"
+    )
 
 
 def t2_059_desktop_1280_two_sidebar_layout(session: TestSession) -> None:
@@ -1389,7 +1445,9 @@ def _check_mobile_diagrams_for_chapters(session: TestSession, chapters: list[str
             goto_llm(page, session.base_url, ch)
             check_no_horizontal_overflow(page, f"{tid}:{ch}")
             diags = page.evaluate(
-                """() => Array.from(document.querySelectorAll('#chapter-content .diagram-scroll')).map(wrap => {
+                """() => Array.from(document.querySelectorAll('#chapter-content .diagram-scroll'))
+                    .filter(wrap => !wrap.closest('details:not([open]), [hidden]'))
+                    .map(wrap => {
                     const wst = getComputedStyle(wrap);
                     const svg = wrap.querySelector('svg.tech-diagram');
                     if (!svg) return { missingSvg: true };
@@ -1431,25 +1489,25 @@ def _check_mobile_diagrams_for_chapters(session: TestSession, chapters: list[str
 
 
 def t2_063_mobile_375_diagrams_track_a(session: TestSession) -> None:
-    _check_mobile_diagrams_for_chapters(session, ["a1", "a2", "a3", "a4"], "T2_063")
+    _check_mobile_diagrams_for_chapters(session, ["a1", "a2", "a3", "a4", "a5", "a6"], "T2_063")
 
 
 def t2_064_mobile_375_diagrams_track_b(session: TestSession) -> None:
-    _check_mobile_diagrams_for_chapters(session, ["b1", "b2", "b3", "b4"], "T2_064")
+    _check_mobile_diagrams_for_chapters(session, ["b1", "b2", "b3", "b4", "b5", "b6"], "T2_064")
 
 
 def t2_065_mobile_375_diagrams_track_c(session: TestSession) -> None:
-    _check_mobile_diagrams_for_chapters(session, ["c1", "c2", "c3", "c4"], "T2_065")
+    _check_mobile_diagrams_for_chapters(session, ["c1", "c2", "c3", "c4", "c5", "c6"], "T2_065")
 
 
 def t2_066_mobile_375_tables_scrollable(session: TestSession) -> None:
     with session.isolated_page(viewport={"width": 375, "height": 812}) as (page, tel):
-        for ch in ("a1", "b2", "c3"):
+        for ch in ("a1", "a6", "b2", "b5", "c3", "c6"):
             goto_llm(page, session.base_url, ch)
             check_no_horizontal_overflow(page, f"T2_066:{ch}")
             ok = page.evaluate(
                 """() => {
-                    const tables = Array.from(document.querySelectorAll('#chapter-content .data-table'));
+                    const tables = Array.from(document.querySelectorAll('#chapter-content .data-table, #chapter-content .runbook-table'));
                     if (!tables.length) return { ok: false, reason: 'no tables' };
                     for (const t of tables) {
                         if (t.scrollWidth > 375) {
@@ -1496,11 +1554,12 @@ def t2_067_mobile_375_header_compact_no_clip(session: TestSession) -> None:
 
 def t2_068_mobile_375_code_blocks_no_overflow(session: TestSession) -> None:
     with session.isolated_page(viewport={"width": 375, "height": 812}) as (page, tel):
-        for ch in ("a2", "b1", "c1"):
+        for ch in ("a2", "a5", "b1", "b6", "c1", "c4"):
             goto_llm(page, session.base_url, ch)
             check_no_horizontal_overflow(page, f"T2_068:{ch}")
             bad = page.evaluate(
                 """() => Array.from(document.querySelectorAll('#chapter-content pre.code-block'))
+                    .filter(el => !el.closest('[hidden]') && getComputedStyle(el).display !== 'none')
                     .map(el => getComputedStyle(el).overflowX)
                     .filter(ox => ox !== 'auto' && ox !== 'scroll')"""
             )
@@ -1572,67 +1631,81 @@ def t2_073_theme_fallback_to_ai_coding_prefs(session: TestSession) -> None:
         assert_clean_page(tel, "T2_073")
 
 
+def _audit_dark_css_tokens_no_purple(page: Any, label: str) -> None:
+    resolved = page.evaluate(
+        """() => {
+            const names = new Set();
+            const walkRules = (rules) => {
+                if (!rules) return;
+                for (const rule of Array.from(rules)) {
+                    if (rule.style) {
+                        for (let i = 0; i < rule.style.length; i++) {
+                            const prop = rule.style[i];
+                            if (prop && prop.startsWith('--')) names.add(prop);
+                        }
+                    }
+                    if (rule.cssRules) walkRules(rule.cssRules);
+                }
+            };
+            for (const sheet of Array.from(document.styleSheets)) {
+                try {
+                    walkRules(sheet.cssRules);
+                } catch (_e) {
+                    // Cross-origin stylesheet (none expected in zero-CDN site)
+                }
+            }
+            const rootStyle = getComputedStyle(document.documentElement);
+            const bodyStyle = getComputedStyle(document.body);
+            const wrap = document.createElement('div');
+            wrap.style.display = 'none';
+            const probe = document.createElement('div');
+            wrap.appendChild(probe);
+            document.body.appendChild(wrap);
+            const out = [];
+            for (const name of Array.from(names).sort()) {
+                const raw = (rootStyle.getPropertyValue(name) || bodyStyle.getPropertyValue(name) || '').trim();
+                if (!raw) continue;
+                // Two-parent-color CSSOM probe: color-valued custom properties resolve identically
+                // regardless of parent color, whereas non-color properties are IACVT and inherit wrap's color.
+                probe.style.color = `var(${name})`;
+                wrap.style.color = 'rgb(1, 2, 3)';
+                const c1 = getComputedStyle(probe).color;
+                wrap.style.color = 'rgb(4, 5, 6)';
+                const c2 = getComputedStyle(probe).color;
+                if (c1 && c1 === c2) {
+                    out.push({ name, raw, computed: c1 });
+                }
+            }
+            wrap.remove();
+            return out;
+        }"""
+    )
+    assert len(resolved) >= 1, f"[{label}] No color-valued CSS custom properties found in loaded stylesheets in dark mode"
+    violations: list[str] = []
+    for item in resolved:
+        parsed = parse_css_color(item["computed"])
+        if parsed and is_forbidden_purple_indigo(*parsed):
+            h, s, l_val = rgb_to_hsl(*parsed[:3])
+            violations.append(f"{item['name']}={item['raw']} ({item['computed']}, HSL={h:.1f}°/{s:.1f}%/{l_val:.1f}%)")
+    assert not violations, f"[{label}] Forbidden purple/indigo CSS token(s) in dark mode: {violations}"
+
+
 def t2_074_dark_mode_zero_purple_css_tokens(session: TestSession) -> None:
+    # Pass 1: OS prefers-color-scheme: dark
     with session.isolated_page(color_scheme="dark") as (page, tel):
         goto_llm(page, session.base_url, "overview")
         set_theme_mode(page, "dark")
-        resolved = page.evaluate(
-            """() => {
-                const names = new Set();
-                const walkRules = (rules) => {
-                    if (!rules) return;
-                    for (const rule of Array.from(rules)) {
-                        if (rule.style) {
-                            for (let i = 0; i < rule.style.length; i++) {
-                                const prop = rule.style[i];
-                                if (prop && prop.startsWith('--')) names.add(prop);
-                            }
-                        }
-                        if (rule.cssRules) walkRules(rule.cssRules);
-                    }
-                };
-                for (const sheet of Array.from(document.styleSheets)) {
-                    try {
-                        walkRules(sheet.cssRules);
-                    } catch (_e) {
-                        // Cross-origin stylesheet (none expected in zero-CDN site)
-                    }
-                }
-                const rootStyle = getComputedStyle(document.documentElement);
-                const bodyStyle = getComputedStyle(document.body);
-                const wrap = document.createElement('div');
-                wrap.style.display = 'none';
-                const probe = document.createElement('div');
-                wrap.appendChild(probe);
-                document.body.appendChild(wrap);
-                const out = [];
-                for (const name of Array.from(names).sort()) {
-                    const raw = (rootStyle.getPropertyValue(name) || bodyStyle.getPropertyValue(name) || '').trim();
-                    if (!raw) continue;
-                    // Two-parent-color CSSOM probe: color-valued custom properties resolve identically
-                    // regardless of parent color, whereas non-color properties are IACVT and inherit wrap's color.
-                    probe.style.color = `var(${name})`;
-                    wrap.style.color = 'rgb(1, 2, 3)';
-                    const c1 = getComputedStyle(probe).color;
-                    wrap.style.color = 'rgb(4, 5, 6)';
-                    const c2 = getComputedStyle(probe).color;
-                    if (c1 && c1 === c2) {
-                        out.push({ name, raw, computed: c1 });
-                    }
-                }
-                wrap.remove();
-                return out;
-            }"""
-        )
-        assert len(resolved) >= 1, "No color-valued CSS custom properties found in loaded stylesheets in dark mode"
-        violations: list[str] = []
-        for item in resolved:
-            parsed = parse_css_color(item["computed"])
-            if parsed and is_forbidden_purple_indigo(*parsed):
-                h, s, l_val = rgb_to_hsl(*parsed[:3])
-                violations.append(f"{item['name']}={item['raw']} ({item['computed']}, HSL={h:.1f}°/{s:.1f}%/{l_val:.1f}%)")
-        assert not violations, f"Forbidden purple/indigo CSS token(s) in dark mode: {violations}"
-        assert_clean_page(tel, "T2_074")
+        _audit_dark_css_tokens_no_purple(page, "T2_074:media-dark")
+        assert_clean_page(tel, "T2_074:media-dark")
+
+    # Pass 2: Explicit manual #theme-toggle from light -> html[data-theme="dark"]
+    with session.isolated_page(color_scheme="light") as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        set_theme_mode(page, "dark")
+        dt = page.evaluate("() => document.documentElement.getAttribute('data-theme')")
+        assert dt == "dark", f"Manual #theme-toggle from light did not activate html[data-theme='dark'] (got {dt!r})"
+        _audit_dark_css_tokens_no_purple(page, "T2_074:manual-dark")
+        assert_clean_page(tel, "T2_074:manual-dark")
 
 
 def t2_075_dark_mode_zero_purple_links_and_nav(session: TestSession) -> None:
@@ -1648,6 +1721,7 @@ def t2_075_dark_mode_zero_purple_links_and_nav(session: TestSession) -> None:
                     ".nav-chapter[aria-current='page']",
                     "#toc-list .active",
                     "#chapter-content a",
+                    ".cross-link",
                     "#reading-progress-bar",
                 ],
                 label=f"T2_075:{r}",
@@ -1656,36 +1730,64 @@ def t2_075_dark_mode_zero_purple_links_and_nav(session: TestSession) -> None:
 
 
 def t2_076_dark_mode_zero_purple_buttons_badges_callouts(session: TestSession) -> None:
-    with session.isolated_page(color_scheme="dark") as (page, tel):
-        goto_llm(page, session.base_url, "a1")
-        set_theme_mode(page, "dark")
-        for r in ("a1", "b2", "c2", "labs"):
-            goto_llm(page, session.base_url, r)
+    base_selectors = [
+        "#llm-header button",
+        "#back-to-home",
+        "#chapter-pager button, #chapter-pager a, #prev-chapter-btn, #next-chapter-btn",
+        "#resume-banner a",
+        ".badge-track",
+        ".badge-diff",
+        ".callout",
+        ".callout-info",
+        ".pitfall-box",
+        ".lab-tabs button",
+        ".lab-card button",
+        ".code-tabs button",
+    ]
+    all_selectors = list(dict.fromkeys([*base_selectors, *V2_ANTI_PURPLE_SELECTORS]))
+
+    def _run_pass(color_scheme: str, mode_label: str, verify_data_theme: bool) -> None:
+        with session.isolated_page(color_scheme=color_scheme) as (page, tel):
+            goto_llm(page, session.base_url, "a1")
+            set_theme_mode(page, "dark")
+            if verify_data_theme:
+                dt = page.evaluate("() => document.documentElement.getAttribute('data-theme')")
+                assert dt == "dark", (
+                    f"[{mode_label}] Manual #theme-toggle did not set html[data-theme='dark'] (got {dt!r})"
+                )
+            for r in ("overview", "a1", "a5", "b2", "b6", "c2", "c6", "labs"):
+                goto_llm(page, session.base_url, r)
+                check_elements_no_purple(page, all_selectors, label=f"T2_076:{mode_label}:{r}")
+
+            # Open #search-modal so #search-track-filters .search-filter-chip are visibly audited
+            open_search_modal(page, method="button")
             check_elements_no_purple(
                 page,
-                [
-                    "#llm-header button",
-                    "#back-to-home",
-                    "#chapter-pager button, #chapter-pager a, #prev-chapter-btn, #next-chapter-btn",
-                    "#resume-banner a",
-                    ".badge-track",
-                    ".badge-diff",
-                    ".callout",
-                    ".callout-info",
-                    ".pitfall-box",
-                    ".lab-tabs button",
-                    ".lab-card button",
-                ],
-                label=f"T2_076:{r}",
+                ["#search-modal", "#search-track-filters .search-filter-chip", "#search-close"],
+                label=f"T2_076:{mode_label}:search-modal",
             )
-        assert_clean_page(tel, "T2_076")
+            close_search_modal(page, method="escape")
+
+            # Audit .mobile-toc at 375px mobile viewport
+            page.set_viewport_size({"width": 375, "height": 812})
+            goto_llm(page, session.base_url, "a5")
+            page.wait_for_timeout(80)
+            check_elements_no_purple(
+                page,
+                [".mobile-toc", *V2_ANTI_PURPLE_SELECTORS],
+                label=f"T2_076:{mode_label}:mobile-375",
+            )
+            assert_clean_page(tel, f"T2_076:{mode_label}")
+
+    _run_pass("dark", "media-dark", verify_data_theme=False)
+    _run_pass("light", "manual-dark", verify_data_theme=True)
 
 
 def t2_077_dark_mode_no_gradient_text_or_neon_glow(session: TestSession) -> None:
     with session.isolated_page(color_scheme="dark") as (page, tel):
         goto_llm(page, session.base_url, "overview")
         set_theme_mode(page, "dark")
-        for r in ("overview", "a1"):
+        for r in ("overview", "a1", "a5", "c6"):
             goto_llm(page, session.base_url, r)
             audit = page.evaluate(
                 """() => {
@@ -1693,7 +1795,7 @@ def t2_077_dark_mode_no_gradient_text_or_neon_glow(session: TestSession) -> None
                     const h1st = getComputedStyle(h1);
                     const clip = h1st.backgroundClip || h1st.webkitBackgroundClip || '';
                     const fill = h1st.webkitTextFillColor || h1st.color || '';
-                    const shadows = Array.from(document.querySelectorAll('.callout, .pitfall-box, .lab-card'))
+                    const shadows = Array.from(document.querySelectorAll('.callout, .pitfall-box, .lab-card, .chapter-tldr, .formula-card, .compare-col, .runbook-box'))
                         .map(el => getComputedStyle(el).boxShadow)
                         .filter(s => s && s !== 'none');
                     return { clip, fill, shadows };
@@ -1704,7 +1806,6 @@ def t2_077_dark_mode_no_gradient_text_or_neon_glow(session: TestSession) -> None
             )
             assert not is_grad_text, f"[{r}] Gradient-clipped headline text detected: {audit}"
             for sh in audit["shadows"]:
-                # Parse blur radius and color in box-shadow
                 blurs = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)px", sh)]
                 max_blur = max(blurs) if blurs else 0.0
                 c_m = re.search(r"rgba?\([^)]+\)", sh)
@@ -1737,6 +1838,7 @@ def _audit_svg_diagram_text_contrast(page: Any, chapters: list[str], label: str)
                 };
                 const out = [];
                 for (const svg of document.querySelectorAll('#chapter-content svg.tech-diagram')) {
+                    if (svg.closest('details:not([open]), [hidden]')) continue;
                     const bgLayers = collectBgLayers(svg);
                     const shapes = Array.from(svg.querySelectorAll('rect, circle, ellipse, polygon')).map(s => ({
                         el: s,
@@ -1791,7 +1893,7 @@ def t2_078_dark_mode_svg_diagram_contrast(session: TestSession) -> None:
     with session.isolated_page(color_scheme="dark") as (page, tel):
         goto_llm(page, session.base_url, "a1")
         set_theme_mode(page, "dark")
-        _audit_svg_diagram_text_contrast(page, ["a1", "b1", "c1"], "T2_078-dark")
+        _audit_svg_diagram_text_contrast(page, ["a1", "a5", "b1", "b6", "c1", "c6"], "T2_078-dark")
         assert_clean_page(tel, "T2_078")
 
 
@@ -1799,7 +1901,7 @@ def t2_079_light_mode_svg_diagram_contrast(session: TestSession) -> None:
     with session.isolated_page(color_scheme="light") as (page, tel):
         goto_llm(page, session.base_url, "a1")
         set_theme_mode(page, "light")
-        _audit_svg_diagram_text_contrast(page, ["a1", "b1", "c1"], "T2_079-light")
+        _audit_svg_diagram_text_contrast(page, ["a1", "a5", "b1", "b6", "c1", "c6"], "T2_079-light")
         assert_clean_page(tel, "T2_079")
 
 
@@ -1893,11 +1995,22 @@ def t2_082_dark_mode_labs_controls_contrast(session: TestSession) -> None:
 # Area 2E: Search Edge Cases, Typography/Focus UX & Accessibility (26)
 # ---------------------------------------------------------------------------
 
-def _search_query_results(page: Any, query: str) -> dict[str, Any]:
+def _search_query_results(
+    page: Any,
+    query: str,
+    *,
+    expect_match: bool = False,
+    debounce_wait_ms: int = 320,
+) -> dict[str, Any]:
     inp = page.locator("#search-input")
     inp.fill(query)
-    # Wait briefly for synchronous/microtask render
-    page.wait_for_function("() => document.querySelector('#search-results') !== null", timeout=2000)
+    # Always settle past the search debounce window (150-250ms) BEFORE polling/reading #search-results
+    page.wait_for_timeout(max(debounce_wait_ms, 320))
+    if expect_match:
+        page.wait_for_function(
+            "() => document.querySelectorAll('#search-results a[href], #search-results [data-chapter]').length > 0",
+            timeout=2500,
+        )
     return page.evaluate(
         """() => {
             const box = document.querySelector('#search-results');
@@ -1944,7 +2057,7 @@ def t2_086_search_cjk_roofline_datamove(session: TestSession) -> None:
         goto_llm(page, session.base_url, "overview")
         open_search_modal(page, method="slash")
         for q in ("屋顶线", "数据搬移"):
-            res = _search_query_results(page, q)
+            res = _search_query_results(page, q, expect_match=True)
             assert res["count"] >= 1, f"No search results for CJK query {q!r}"
             joined = " ".join(res["targets"])
             assert "a1" in joined or "overview" in joined, f"Query {q!r} did not match a1/overview: {res['targets']}"
@@ -1955,11 +2068,11 @@ def t2_087_search_cjk_bojie_and_constrained(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "overview")
         open_search_modal(page, method="slash")
-        r1 = _search_query_results(page, "李博杰")
+        r1 = _search_query_results(page, "李博杰", expect_match=True)
         assert any("references" in t or "overview" in t for t in r1["targets"]), (
             f"Query '李博杰' did not match references/overview: {r1['targets']}"
         )
-        r2 = _search_query_results(page, "约束解码")
+        r2 = _search_query_results(page, "约束解码", expect_match=True)
         assert any("c1" in t for t in r2["targets"]), f"Query '约束解码' did not match c1: {r2['targets']}"
         assert_clean_page(tel, "T2_087")
 
@@ -1968,11 +2081,11 @@ def t2_088_search_en_acronyms_mla_gspo_nvfp4(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "overview")
         open_search_modal(page, method="button")
-        r_mla = _search_query_results(page, "MLA")
+        r_mla = _search_query_results(page, "MLA", expect_match=True)
         assert any("b1" in t or "a3" in t for t in r_mla["targets"]), f"'MLA' missed b1/a3: {r_mla['targets']}"
-        r_gspo = _search_query_results(page, "GSPO")
+        r_gspo = _search_query_results(page, "GSPO", expect_match=True)
         assert any("b4" in t for t in r_gspo["targets"]), f"'GSPO' missed b4: {r_gspo['targets']}"
-        r_fp4 = _search_query_results(page, "NVFP4")
+        r_fp4 = _search_query_results(page, "NVFP4", expect_match=True)
         assert any("a4" in t or "a1" in t or "b3" in t for t in r_fp4["targets"]), (
             f"'NVFP4' missed a4/a1/b3: {r_fp4['targets']}"
         )
@@ -1983,9 +2096,9 @@ def t2_089_search_en_acronyms_camel_mcp(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "overview")
         open_search_modal(page, method="button")
-        r_camel = _search_query_results(page, "CaMeL")
-        assert any("c4" in t for t in r_camel["targets"]), f"'CaMeL' missed c4: {r_camel['targets']}"
-        r_mcp = _search_query_results(page, "MCP")
+        r_camel = _search_query_results(page, "CaMeL", expect_match=True)
+        assert any("c6" in t for t in r_camel["targets"]), f"'CaMeL' missed c6: {r_camel['targets']}"
+        r_mcp = _search_query_results(page, "MCP", expect_match=True)
         assert any("c3" in t for t in r_mcp["targets"]), f"'MCP' missed c3: {r_mcp['targets']}"
         assert_clean_page(tel, "T2_089")
 
@@ -2150,7 +2263,8 @@ def t2_097_prefers_reduced_motion(session: TestSession) -> None:
         assert_clean_page(tel, "T2_097")
 
 
-def t2_098_single_h1_all_15_routes(session: TestSession) -> None:
+def t2_098_single_h1_all_21_routes(session: TestSession) -> None:
+    assert len(CANONICAL_ROUTES) == 21
     page, tel = session.get_readonly_page()
     for route in CANONICAL_ROUTES:
         goto_llm(page, session.base_url, route)
@@ -2159,6 +2273,7 @@ def t2_098_single_h1_all_15_routes(session: TestSession) -> None:
 
 
 def t2_099_heading_hierarchy_and_unique_ids(session: TestSession) -> None:
+    assert len(CORE_CHAPTERS) == 18
     page, tel = session.get_readonly_page()
     for ch in CORE_CHAPTERS:
         goto_llm(page, session.base_url, ch)
@@ -2170,12 +2285,25 @@ def t2_099_heading_hierarchy_and_unique_ids(session: TestSession) -> None:
                 for (const id of allIds) counts[id] = (counts[id] || 0) + 1;
                 const dups = Object.entries(counts).filter(([, c]) => c > 1).map(([id]) => id);
                 const h1Count = document.querySelectorAll('h1').length;
-                return { h2Count: h2s.length, dups, h1Count };
+                const headings = Array.from(
+                    document.querySelectorAll('#chapter-content h1, #chapter-content h2, #chapter-content h3, #chapter-content h4, #chapter-content h5, #chapter-content h6')
+                ).filter(h => !h.closest('.lab-mount') && !h.closest('.lab-card'));
+                let prevLevel = 1;
+                const skips = [];
+                for (const h of headings) {
+                    const lvl = parseInt(h.tagName.slice(1), 10);
+                    if (lvl > prevLevel + 1) {
+                        skips.push(`h${prevLevel}->h${lvl}(${(h.textContent || '').trim().slice(0, 24)})`);
+                    }
+                    prevLevel = lvl;
+                }
+                return { h2Count: h2s.length, dups, h1Count, skips };
             }"""
         )
         assert audit["h2Count"] >= 4, f"[{ch}] Expected >= 4 h2[id], got {audit['h2Count']}"
         assert not audit["dups"], f"[{ch}] Duplicate element IDs in document: {audit['dups']}"
         assert audit["h1Count"] == 1, f"[{ch}] Expected 1 h1, got {audit['h1Count']}"
+        assert not audit["skips"], f"[{ch}] Heading level skip(s): {audit['skips']}"
     assert_clean_page(tel, "T2_099")
 
 
@@ -2183,14 +2311,19 @@ def t2_100_all_tech_diagrams_aria_attrs(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     for ch in CORE_CHAPTERS:
         goto_llm(page, session.base_url, ch)
-        bad = page.evaluate(
-            """() => Array.from(document.querySelectorAll('svg.tech-diagram')).map((s, i) => ({
-                i,
-                role: s.getAttribute('role') || '',
-                aria: (s.getAttribute('aria-label') || '').trim(),
-            })).filter(x => x.role !== 'img' || x.aria.length < 6)"""
+        res = page.evaluate(
+            """() => {
+                const svgs = Array.from(document.querySelectorAll('svg.tech-diagram'));
+                const bad = svgs.map((s, i) => ({
+                    i,
+                    role: s.getAttribute('role') || '',
+                    aria: (s.getAttribute('aria-label') || '').trim(),
+                })).filter(x => x.role !== 'img' || x.aria.length < 6);
+                return { svgCount: svgs.length, bad };
+            }"""
         )
-        assert not bad, f"[{ch}] svg.tech-diagram missing role='img' or aria-label (>=6 chars): {bad}"
+        assert res["svgCount"] >= 1, f"[{ch}] Expected >= 1 svg.tech-diagram"
+        assert not res["bad"], f"[{ch}] svg.tech-diagram missing role='img' or aria-label (>=6 chars): {res['bad']}"
     assert_clean_page(tel, "T2_100")
 
 
@@ -2200,14 +2333,25 @@ def t2_101_interactive_controls_accessible_names(session: TestSession) -> None:
     ctrl_ids = [
         "back-to-home", "mobile-nav-toggle", "search-trigger", "font-size-toggle",
         "focus-mode-toggle", "theme-toggle", "search-close", "prev-chapter-btn", "next-chapter-btn",
+        "lightbox-close",
     ]
     missing = page.evaluate(
-        """(ids) => ids.filter(id => {
-            const el = document.getElementById(id);
-            if (!el) return true;
-            const name = (el.getAttribute('aria-label') || '') + (el.getAttribute('title') || '') + (el.textContent || '');
-            return name.trim().length === 0;
-        })""",
+        """(ids) => {
+            const errs = ids.filter(id => {
+                const el = document.getElementById(id);
+                if (!el) return true;
+                const name = (el.getAttribute('aria-label') || '') + (el.getAttribute('title') || '') + (el.textContent || '');
+                return name.trim().length === 0;
+            });
+            for (const sel of ['.chapter-mastery-btn', '#toggle-deep-dives']) {
+                const el = document.querySelector(sel);
+                if (el) {
+                    const name = (el.getAttribute('aria-label') || '') + (el.getAttribute('title') || '') + (el.textContent || '');
+                    if (name.trim().length === 0) errs.push(sel);
+                }
+            }
+            return errs;
+        }""",
         ctrl_ids,
     )
     assert not missing, f"Interactive shell controls missing accessible names: {missing}"
@@ -2235,7 +2379,7 @@ def t2_102_html_lang_and_semantic_landmarks(session: TestSession) -> None:
 
 def t2_103_thought_questions_details_toggle(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
-        for ch in ("a1", "b4", "c4"):
+        for ch in ("a1", "a6", "b4", "b6", "c4", "c6"):
             goto_llm(page, session.base_url, ch)
             details = page.locator("#chapter-content .thought-questions details")
             cnt = details.count()
@@ -2255,13 +2399,14 @@ def t2_104_optional_deep_progressive_disclosure(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         marker_hits = 0
         details_tested = 0
+        markers = ("可选深入", "深度推导", "实战排障", "协议/源码细节")
         for ch in CORE_CHAPTERS:
             goto_llm(page, session.base_url, ch)
             txt = page.locator("#chapter-content").inner_text()
-            if "可选深入" in txt:
+            if any(m in txt for m in markers):
                 marker_hits += 1
             opt = page.locator("#chapter-content details.optional-deep")
-            for i in range(opt.count()):
+            for i in range(min(opt.count(), 2)):
                 d = opt.nth(i)
                 was_open = bool(d.evaluate("el => el.open"))
                 d.locator("summary").click()
@@ -2271,13 +2416,14 @@ def t2_104_optional_deep_progressive_disclosure(session: TestSession) -> None:
                 assert bool(d.evaluate("el => el.open")) == was_open
                 details_tested += 1
         assert marker_hits >= 1 or details_tested >= 1, (
-            "Neither [可选深入] marker nor details.optional-deep found across chapters a1-c4"
+            "Neither typed deep-dive markers nor details.optional-deep found across chapters a1-c6"
         )
         assert_clean_page(tel, "T2_104")
 
 
 def t2_105_pager_boundary_first_and_last(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
+
     def _btn_inactive(btn_id: str) -> bool:
         return bool(
             page.evaluate(
@@ -2323,6 +2469,7 @@ def t2_107_keyboard_tab_navigation_no_trap(session: TestSession) -> None:
         page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); }")
         visited: list[str] = []
         in_closed_modal = False
+        in_closed_lightbox = False
         for _ in range(12):
             page.keyboard.press("Tab")
             info = page.evaluate(
@@ -2330,16 +2477,22 @@ def t2_107_keyboard_tab_navigation_no_trap(session: TestSession) -> None:
                     const a = document.activeElement;
                     const modal = document.getElementById('search-modal');
                     const modalClosed = modal && (modal.getAttribute('aria-hidden') === 'true' || getComputedStyle(modal).display === 'none');
+                    const lb = document.getElementById('diagram-lightbox');
+                    const lbClosed = lb && (lb.getAttribute('aria-hidden') === 'true' || getComputedStyle(lb).display === 'none');
                     return {
                         desc: a ? `${a.tagName.toLowerCase()}#${a.id || ''}.${(a.className || '').toString().slice(0,20)}` : 'none',
                         trappedInModal: !!(modalClosed && modal && a && modal.contains(a)),
+                        trappedInLightbox: !!(lbClosed && lb && a && lb.contains(a)),
                     };
                 }"""
             )
             if info["trappedInModal"]:
                 in_closed_modal = True
+            if info["trappedInLightbox"]:
+                in_closed_lightbox = True
             visited.append(info["desc"])
         assert not in_closed_modal, f"Keyboard Tab focus entered closed #search-modal: {visited}"
+        assert not in_closed_lightbox, f"Keyboard Tab focus entered closed #diagram-lightbox: {visited}"
         assert len(set(visited)) >= 4, f"Keyboard Tab appears trapped on few elements: {visited}"
         assert_clean_page(tel, "T2_107")
 
@@ -2373,7 +2526,1319 @@ def t2_108_external_links_valid_and_noopener_all_chapters(session: TestSession) 
 
 
 # ---------------------------------------------------------------------------
-# Tier 2 Registry (Exact 108 Tests: T2_001 - T2_108)
+# Area 2F: v2 Upgraded Calcs 1-6 & ReAct Scenarios 3-4 Boundaries (8)
+# ---------------------------------------------------------------------------
+
+def t2_109_calc1_vera_rubin_dense_vs_sparse_and_nvfp4_kv(session: TestSession) -> None:
+    bf16 = calc1_ridge_value(session.root_dir, "vera_rubin_gpu", "bf16")
+    fp8 = calc1_ridge_value(session.root_dir, "vera_rubin_gpu", "fp8")
+    fp4 = calc1_ridge_value(session.root_dir, "vera_rubin_gpu", "fp4")
+    assert_rel_close(bf16, 208.333, label="Vera Rubin BF16 dense ridge")
+    assert bf16 < 250.0, f"Vera Rubin BF16 ridge {bf16} failed dense guard (sparse 416.7?)"
+    assert_rel_close(fp8, 911.458, label="Vera Rubin FP8 dense ridge")
+    assert fp8 < 1100.0, f"Vera Rubin FP8 ridge {fp8} failed dense guard (sparse 1822.9?)"
+    assert_rel_close(fp4, 1822.917, label="Vera Rubin FP4 dense ridge (35P / 19.2 TB/s)")
+    assert fp4 < 2200.0, f"Vera Rubin FP4 ridge {fp4} failed dense guard (sparse 50P = 2604.2?)"
+
+    d_fp8 = calc_call(
+        session.root_dir, "calcRooflineAndMemory",
+        calc1_params(
+            gpu="h100_sxm", model="llama3_70b", precision="fp8", kv_precision="fp8",
+            seq_len=131072, include_kv_bytes=False,
+        ),
+        extract=[DESC_KV_BYTES_PER_TOK],
+    )
+    d_nvfp4 = calc_call(
+        session.root_dir, "calcRooflineAndMemory",
+        calc1_params(
+            gpu="h100_sxm", model="llama3_70b", precision="fp8", kv_precision="nvfp4",
+            seq_len=131072, include_kv_bytes=False,
+        ),
+        extract=[DESC_KV_BYTES_PER_TOK],
+    )
+    assert_rel_close(normalize_bytes_from_path(*require_extracted(d_fp8, "kvBytesPerToken")), 163840.0, label="Llama-3 70B FP8 KV B/tok")
+    assert_rel_close(normalize_bytes_from_path(*require_extracted(d_nvfp4, "kvBytesPerToken")), 92160.0, label="Llama-3 70B NVFP4 KV B/tok (0.5625B)")
+
+    for mk in ("kimi_linear_48b", "gemma3_27b"):
+        dm = calc_call(
+            session.root_dir, "calcRooflineAndMemory",
+            calc1_params(gpu="h200_sxm", model=mk, precision="bf16", kv_precision="bf16", seq_len=131072),
+            extract=[DESC_KV_BYTES_PER_TOK],
+        )
+        kv_b = normalize_bytes_from_path(*require_extracted(dm, "kvBytesPerToken"))
+        assert 0 < kv_b < 327680.0, f"{mk} KV/tok ({kv_b}) expected finite positive < Llama-3 70B BF16 (327,680)"
+
+
+def t2_110_calc2_korthikanti_sp_toggle_and_cpu_offload_warn(session: TestSession) -> None:
+    d_sp = calc_call(
+        session.root_dir, "calcParallelism5D",
+        calc2_params(
+            model="llama3_70b", seq_len=8192, tp=8, pp=8, cp=1, pp_schedule="1F1B",
+            activation_checkpointing="selective_attn", use_sp=True,
+        ),
+        extract=[DESC_CALC2_ACT_STAGE_PEAK],
+    )
+    d_nosp = calc_call(
+        session.root_dir, "calcParallelism5D",
+        calc2_params(
+            model="llama3_70b", seq_len=8192, tp=8, pp=8, cp=1, pp_schedule="1F1B",
+            activation_checkpointing="selective_attn", use_sp=False,
+        ),
+        extract=[DESC_CALC2_ACT_STAGE_PEAK],
+    )
+    act_sp = normalize_bytes_from_path(*require_extracted(d_sp, "actStagePeak"))
+    act_nosp = normalize_bytes_from_path(*require_extracted(d_nosp, "actStagePeak"))
+    assert_rel_close(act_sp / 1e9, 22.8170, rel_tol=0.01, label="Calc 2 selective_attn SP=True stage peak GB")
+    assert act_nosp > act_sp * 2.5, (
+        f"Disabling SP on selective_attn must jump activation >2.5x (~3.06x): noSP={act_nosp/1e9:.2f}GB vs SP={act_sp/1e9:.2f}GB"
+    )
+
+    d_none = calc_call(
+        session.root_dir, "calcParallelism5D",
+        calc2_params(
+            model="llama3_70b", seq_len=8192, tp=8, pp=8, cp=1, pp_schedule="1F1B",
+            activation_checkpointing="none", use_sp=True,
+        ),
+        extract=[DESC_CALC2_ACT_STAGE_PEAK],
+    )
+    d_offload = calc_call(
+        session.root_dir, "calcParallelism5D",
+        calc2_params(
+            model="llama3_70b", seq_len=8192, tp=8, pp=8, cp=1, pp_schedule="1F1B",
+            activation_checkpointing="cpu_offload", use_sp=True,
+        ),
+        extract=[DESC_CALC2_ACT_STAGE_PEAK],
+    )
+    act_none = normalize_bytes_from_path(*require_extracted(d_none, "actStagePeak"))
+    act_off = normalize_bytes_from_path(*require_extracted(d_offload, "actStagePeak"))
+    assert act_none > 200e9, f"none checkpointing expected >200 GB (~237.57 GB), got {act_none/1e9:.2f} GB"
+    assert act_off < act_none * 0.25, f"cpu_offload ({act_off/1e9:.2f} GB) did not cut GPU activation vs none ({act_none/1e9:.2f} GB)"
+    warns = " ".join(d_offload.get("warnings", []))
+    assert re.search(r"pcie|offload|cpu|卸载|带宽|latency|延迟", warns, re.I), (
+        f"cpu_offload mode should emit PCIe/CPU offload warning, got {d_offload.get('warnings')}"
+    )
+
+
+def t2_111_calc2_zb2p_and_zbv_zero_bubble_memory_bounds(session: TestSession) -> None:
+    res: dict[str, dict[str, Any]] = {}
+    for sched in ("1F1B", "ZB2P", "ZBV"):
+        d = calc_call(
+            session.root_dir, "calcParallelism5D",
+            calc2_params(
+                world_size=64, tp=8, pp=8, microbatches=32, pp_schedule=sched,
+                activation_checkpointing="selective_attn", use_sp=True,
+            ),
+            extract=[DESC_BUBBLE_PCT, DESC_CALC2_ACT_STAGE_PEAK, DESC_CALC2_PP_ACT_MULT],
+        )
+        res[sched] = d
+    b_1f1b = normalize_pct_from_path(*require_extracted(res["1F1B"], "bubblePct"))
+    b_zb2p = float(require_extracted(res["ZB2P"], "bubblePct")[1])
+    b_zbv = float(require_extracted(res["ZBV"], "bubblePct")[1])
+    assert b_zb2p <= 1e-6 and b_zbv <= 1e-6 and b_1f1b > 10.0, (
+        f"ZB2P/ZBV must achieve 0% bubble vs 1F1B ({b_1f1b}%): zb2p={b_zb2p}, zbv={b_zbv}"
+    )
+    if all("ppActMult" in res[s]["extracted"] for s in ("1F1B", "ZB2P", "ZBV")):
+        m_1f1b = float(require_extracted(res["1F1B"], "ppActMult")[1])
+        m_zb2p = float(require_extracted(res["ZB2P"], "ppActMult")[1])
+        m_zbv = float(require_extracted(res["ZBV"], "ppActMult")[1])
+        assert m_zbv < 0.65 * m_zb2p, f"ZBV activation multiplier ({m_zbv}) must be < 0.65x ZB2P ({m_zb2p})"
+        assert_rel_close(m_zbv, m_1f1b, rel_tol=0.05, label="ZBV vs 1F1B activation multiplier")
+    else:
+        a_1f1b = normalize_bytes_from_path(*require_extracted(res["1F1B"], "actStagePeak"))
+        a_zb2p = normalize_bytes_from_path(*require_extracted(res["ZB2P"], "actStagePeak"))
+        a_zbv = normalize_bytes_from_path(*require_extracted(res["ZBV"], "actStagePeak"))
+        assert a_zbv < 0.65 * a_zb2p, f"ZBV activation ({a_zbv}) must be < 0.65x ZB2P ({a_zb2p})"
+        assert_rel_close(a_zbv, a_1f1b, rel_tol=0.05, label="ZBV vs 1F1B activation memory")
+
+
+def t2_112_calc3_calc4_v2_pipeline_offload_and_mla_prefill_trap(session: TestSession) -> None:
+    d_blk = calc_call(
+        session.root_dir, "calcPDDisaggregation",
+        calc3_params(
+            gpu="gb200_gpu", model="llama3_70b", prompt_len=8192, link_bw_gbs=25.0,
+            kv_transfer_mode="blocking", prefix_offload_tier="none", prefix_hit_rate=0.0,
+        ),
+        extract=[DESC_CALC3_EXPOSED_KV_MS],
+    )
+    d_pipe = calc_call(
+        session.root_dir, "calcPDDisaggregation",
+        calc3_params(
+            gpu="gb200_gpu", model="llama3_70b", prompt_len=8192, link_bw_gbs=25.0,
+            kv_transfer_mode="layer_pipelined", prefix_offload_tier="none", prefix_hit_rate=0.0,
+        ),
+        extract=[DESC_CALC3_EXPOSED_KV_MS],
+    )
+    exp_blk = float(require_extracted(d_blk, "exposedKvMs")[1])
+    exp_pipe = float(require_extracted(d_pipe, "exposedKvMs")[1])
+    assert exp_pipe < exp_blk, (
+        f"layer_pipelined exposed KV ({exp_pipe}ms) must be < blocking ({exp_blk}ms)"
+    )
+
+    # Prefix offload vs recompute on IB NDR 50 GB/s H100 where RDMA read beats prefill compute
+    d_no_off = calc_call(
+        session.root_dir, "calcPDDisaggregation",
+        calc3_params(
+            gpu="h100_sxm", model="llama3_70b", prompt_len=8192, link_bw_gbs=50.0,
+            kv_transfer_mode="blocking", prefix_offload_tier="none", prefix_hit_rate=0.0,
+        ),
+        extract=[DESC_CALC3_TTFT_MS],
+    )
+    d_off = calc_call(
+        session.root_dir, "calcPDDisaggregation",
+        calc3_params(
+            gpu="h100_sxm", model="llama3_70b", prompt_len=8192, link_bw_gbs=50.0,
+            kv_transfer_mode="blocking", prefix_offload_tier="rdma_mooncake", prefix_hit_rate=0.80,
+        ),
+        extract=[DESC_CALC3_TTFT_MS],
+    )
+    ttft_no_off = float(require_extracted(d_no_off, "disaggTtftMs")[1])
+    ttft_off = float(require_extracted(d_off, "disaggTtftMs")[1])
+    assert ttft_off < ttft_no_off, (
+        f"rdma_mooncake 80% prefix offload TTFT ({ttft_off}ms) must be < none ({ttft_no_off}ms)"
+    )
+
+    d4_tight = calc_call(
+        session.root_dir, "calcAttentionRoPEMoE",
+        calc4_params(model="deepseek_v3", seq_len=8192, capacity_factor=1.0, zipf_skew=1.5),
+        extract=[
+            DESC_CALC4_MLA_PREFILL_DECOMPRESSED,
+            DESC_CALC4_MLA_PREFILL_ABSORBED,
+            DESC_CALC4_MLA_PREFILL_RATIO,
+            DESC_CALC4_MOE_DROPPED_PCT,
+        ],
+    )
+    if "mlaPrefillDecompressed" in d4_tight["extracted"] and "mlaPrefillAbsorbed" in d4_tight["extracted"]:
+        f_dec = float(require_extracted(d4_tight, "mlaPrefillDecompressed")[1])
+        f_abs = float(require_extracted(d4_tight, "mlaPrefillAbsorbed")[1])
+        assert_rel_close(f_abs / f_dec, 4.0, rel_tol=0.01, label="Calc 4 MLA prefill 4x FLOP trap")
+    else:
+        assert_rel_close(float(require_extracted(d4_tight, "mlaPrefillRatio")[1]), 4.0, rel_tol=0.01, label="Calc 4 MLA prefill 4x FLOP trap")
+    d4_wide = calc_call(
+        session.root_dir, "calcAttentionRoPEMoE",
+        calc4_params(model="deepseek_v3", seq_len=8192, capacity_factor=2.0, zipf_skew=1.5),
+        extract=[DESC_CALC4_MOE_DROPPED_PCT],
+    )
+    drop_tight = normalize_pct_from_path(*require_extracted(d4_tight, "moeDroppedPct"))
+    drop_wide = normalize_pct_from_path(*require_extracted(d4_wide, "moeDroppedPct"))
+    assert drop_tight > 0.0 and drop_tight > drop_wide, (
+        f"MoE drop at CF=1.0 ({drop_tight}%) must be >0 and > CF=2.0 ({drop_wide}%)"
+    )
+
+
+def t2_113_calc5_cispo_grad_schulman_kl_and_tis_clamp(session: TestSession) -> None:
+    d_cispo = calc_call(
+        session.root_dir, "calcReasoningRL",
+        calc5_params(
+            rewards=[1, 0, 0, 0], eps_low=0.20, dapo_eps_high=0.28,
+            gspo_outlier_tokens=5, gspo_outlier_ratio=1.80,
+            cispo_ratio=1.80, outlier_rollout_index=0,
+        ),
+        extract=[DESC_CISPO_GRAD_MULT, DESC_GRPO_CLIPPED_GRAD_MULT],
+    )
+    cispo_gm = float(require_extracted(d_cispo, "cispoGradMult")[1])
+    assert_rel_close(cispo_gm, 2.217025, rel_tol=0.01, label="CISPO effectiveGradMult > 0")
+    assert cispo_gm > 0.0
+    if "grpoClippedGradMult" in d_cispo["extracted"]:
+        assert abs(float(require_extracted(d_cispo, "grpoClippedGradMult")[1])) <= 1e-6
+
+    for log_r in (0.50, -0.50, 0.0, 10.0, -10.0):
+        d_kl = calc_call(
+            session.root_dir, "calcReasoningRL",
+            calc5_params(log_pi_ref_over_pi_theta=log_r),
+            extract=[DESC_KL_K1, DESC_KL_K2, DESC_KL_K3],
+        )
+        assert d_kl.get("badNum") is None
+        k1 = float(require_extracted(d_kl, "klK1")[1])
+        k2 = float(require_extracted(d_kl, "klK2")[1])
+        k3 = float(require_extracted(d_kl, "klK3")[1])
+        assert k3 >= -1e-9, f"Schulman k3 must be strictly non-negative (got {k3} at log_r={log_r})"
+        if log_r == 0.50:
+            assert_rel_close(k1, -0.50, label="k1(+0.5)")
+            assert_rel_close(k2, 0.125, label="k2(+0.5)")
+            assert_rel_close(k3, 0.148721, label="k3(+0.5)")
+        elif log_r == -0.50:
+            assert_rel_close(k1, 0.50, label="k1(-0.5)")
+            assert_rel_close(k2, 0.125, label="k2(-0.5)")
+            assert_rel_close(k3, 0.106531, label="k3(-0.5)")
+
+    d_tis_cap = calc_call(
+        session.root_dir, "calcReasoningRL",
+        calc5_params(rollout_logp_drift=5.0, tis_cap=2.0),
+        extract=[DESC_TIS_WEIGHT],
+    )
+    assert_rel_close(float(require_extracted(d_tis_cap, "tisWeight")[1]), 2.0, label="TIS clamp @ drift=5.0")
+
+    d_tis_small = calc_call(
+        session.root_dir, "calcReasoningRL",
+        calc5_params(rollout_logp_drift=0.2, tis_cap=2.0),
+        extract=[DESC_TIS_WEIGHT],
+    )
+    assert_rel_close(float(require_extracted(d_tis_small, "tisWeight")[1]), math.exp(0.2), label="TIS unclamped @ drift=0.2")
+
+    d_tis_huge = calc_call(
+        session.root_dir, "calcReasoningRL",
+        calc5_params(rollout_logp_drift=1000.0, tis_cap=2.0),
+        extract=[DESC_TIS_WEIGHT],
+    )
+    assert d_tis_huge.get("badNum") is None, "TIS overflowed on rolloutLogpDrift=1000"
+    w_huge = float(require_extracted(d_tis_huge, "tisWeight")[1])
+    assert 0.0 < w_huge <= 2.0 + 1e-6, f"TIS huge drift exceeded tisCap: {w_huge}"
+
+
+def t2_114_calc6_anthropic_1h_single_read_penalty_and_openai_1024_floor(session: TestSession) -> None:
+    d_1h_k2 = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(
+            turns=2, system_tokens=4000, tool_tokens=6000, step_tokens=1500,
+            price_in=3.0, price_cache=0.3, prefix_stable=True, cache_model="anthropic_1h",
+        ),
+        extract=[DESC_CALC6_ACTIVE_COST],
+    )
+    d_unc_k2 = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(
+            turns=2, system_tokens=4000, tool_tokens=6000, step_tokens=1500,
+            price_in=3.0, price_cache=0.3, prefix_stable=False, mutate_every=1, cache_model="generic",
+        ),
+        extract=[DESC_CALC6_ACTIVE_MUTATED_COST],
+    )
+    c_1h_k2 = float(require_extracted(d_1h_k2, "activeCost")[1])
+    c_unc_k2 = float(require_extracted(d_unc_k2, "activeMutatedCost")[1])
+    assert c_1h_k2 > c_unc_k2, (
+        f"Anthropic 1h 2.0x write surcharge with 1 read (2.1x) must cost > uncached (2.0x): {c_1h_k2} vs {c_unc_k2}"
+    )
+
+    c_models: dict[str, float] = {}
+    for cm in ("generic", "anthropic_5m", "anthropic_1h"):
+        dm = calc_call(
+            session.root_dir, "calcAgentContextEconomics",
+            calc6_params(
+                turns=20, system_tokens=4000, tool_tokens=6000, step_tokens=1500,
+                price_in=3.0, price_cache=0.3, prefix_stable=True, cache_model=cm,
+            ),
+            extract=[DESC_CALC6_ACTIVE_COST],
+        )
+        c_models[cm] = float(require_extracted(dm, "activeCost")[1])
+    assert c_models["anthropic_1h"] > c_models["anthropic_5m"] > c_models["generic"], f"Unexpected ordering: {c_models}"
+
+    d_oa_low = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(
+            system_tokens=400, tool_tokens=400, turns=2, step_tokens=100,
+            prefix_stable=True, cache_model="openai_auto",
+        ),
+        extract=[DESC_CALC6_ACTIVE_HIT_RATE, DESC_CALC6_ACTIVE_CACHED],
+    )
+    assert abs(float(require_extracted(d_oa_low, "activeHitRate")[1])) <= 1e-6
+    assert abs(float(require_extracted(d_oa_low, "activeCachedTokens")[1])) <= 1e-6
+
+    d_oa_hi = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(
+            system_tokens=1200, tool_tokens=400, turns=5, step_tokens=200,
+            prefix_stable=True, cache_model="openai_auto",
+        ),
+        extract=[DESC_CALC6_ACTIVE_HIT_RATE, DESC_CALC6_ACTIVE_CACHED],
+    )
+    assert float(require_extracted(d_oa_hi, "activeHitRate")[1]) > 0.0
+    assert float(require_extracted(d_oa_hi, "activeCachedTokens")[1]) > 0.0
+
+
+def t2_115_calc6_sliding_vs_cliff_compaction_cache_degradation(session: TestSession) -> None:
+    base = dict(
+        turns=40, system_tokens=4000, tool_tokens=6000, step_tokens=1500,
+        context_window=32000, prefix_stable=True, compaction_enabled=True,
+    )
+    d_cliff = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(**base, compaction_mode="cliff"),
+        extract=[DESC_CALC6_ACTIVE_HIT_RATE, DESC_CALC6_ACTIVE_COST],
+    )
+    d_slide = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(**base, compaction_mode="sliding"),
+        extract=[DESC_CALC6_ACTIVE_HIT_RATE, DESC_CALC6_ACTIVE_COST],
+    )
+    hit_cliff = normalize_pct_from_path(*require_extracted(d_cliff, "activeHitRate"))
+    hit_slide = normalize_pct_from_path(*require_extracted(d_slide, "activeHitRate"))
+    cost_cliff = float(require_extracted(d_cliff, "activeCost")[1])
+    cost_slide = float(require_extracted(d_slide, "activeCost")[1])
+    assert hit_cliff > hit_slide, f"CliffCompaction hit ({hit_cliff}%) must strictly exceed sliding ({hit_slide}%)"
+    assert cost_cliff < cost_slide, f"CliffCompaction cost ({cost_cliff}) must be strictly < sliding ({cost_slide})"
+
+
+def t2_116_react_scenarios_3_and_4_bounds_and_ablation(session: TestSession) -> None:
+    exp = run_calc_node(session.root_dir, "inspect_exports")
+    raw = exp["reactScenarios"]
+    scenarios = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
+    assert len(scenarios) >= 4, f"Expected >= 4 REACT_SCENARIOS, got {len(scenarios)}"
+    joined_meta = " ".join(str(sc.get("id", "")) + " " + str(sc.get("title", "")) for sc in scenarios if isinstance(sc, dict))
+    assert re.search(r"mcp-rugpull-saga|rug|saga", joined_meta, re.I), f"Scenario 3 missing: {joined_meta}"
+    assert re.search(r"interleaved-cliff-compaction|interleaved|cliff", joined_meta, re.I), f"Scenario 4 missing: {joined_meta}"
+
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "c1")
+        mount = assert_lab_mounted(page, '.lab-mount[data-lab="react-stepper"]', "react-stepper")
+        for sc_name, pat in (
+            ("Scenario 3 (mcp-rugpull-saga)", r"mcp-rugpull-saga|mcp|rug|saga|投毒|补偿"),
+            ("Scenario 4 (interleaved-cliff-compaction)", r"interleaved-cliff-compaction|interleaved|cliff|thinking|签名|悬崖"),
+        ):
+            switch_react_scenario(mount, pat)
+            snap0 = capture_lab_snapshot(mount)
+            assert not snap0["invalid_tokens"], f"{sc_name} invalid tokens at step 0"
+            if click_button_matching(mount, r"prev|上一|←|‹", required=False):
+                assert capture_lab_snapshot(mount)["full_text"] == snap0["full_text"], f"{sc_name} Prev at step 0 mutated state"
+            steps_advanced = 0
+            prev_txt = snap0["full_text"]
+            for _ in range(15):
+                if not click_button_matching(mount, r"next|下一|→|›", required=False):
+                    break
+                cur_txt = capture_lab_snapshot(mount)["full_text"]
+                if cur_txt == prev_txt:
+                    break
+                steps_advanced += 1
+                prev_txt = cur_txt
+            assert steps_advanced >= 2, f"{sc_name} advanced only {steps_advanced} steps (<2)"
+            if click_button_matching(mount, r"next|下一|→|›", required=False):
+                assert capture_lab_snapshot(mount)["full_text"] == prev_txt, f"{sc_name} Next at final step did not clamp"
+            before_ab = capture_lab_snapshot(mount)
+            toggle_react_ablation(mount, required=True)
+            after_ab = capture_lab_snapshot(mount)
+            assert not after_ab["invalid_tokens"], f"{sc_name} invalid tokens after ablation"
+            assert after_ab["full_text"] != before_ab["full_text"], f"{sc_name} ablation did not change rendered DOM"
+        assert_clean_page(tel, "T2_116")
+
+
+# ---------------------------------------------------------------------------
+# Area 2G: NEW Calc 7, Calc 8 & Calc 9 Mathematical Boundaries (14)
+# ---------------------------------------------------------------------------
+
+def t2_117_calc7_moe_low_batch_b1_slowdown_warning(session: TestSession) -> None:
+    d1 = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(
+            model="deepseek_v3", gpu="h200_sxm", num_gpus=8, weight_precision="fp8", kv_precision="fp8",
+            seq_len=4096, gamma=4, alpha=0.75, draft_cost_ratio=0.04, batch_size=1,
+        ),
+        extract=[DESC_SPEC_SPEEDUP],
+    )
+    d64 = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(
+            model="deepseek_v3", gpu="h200_sxm", num_gpus=8, weight_precision="fp8", kv_precision="fp8",
+            seq_len=4096, gamma=4, alpha=0.75, draft_cost_ratio=0.04, batch_size=64,
+        ),
+        extract=[DESC_SPEC_SPEEDUP],
+    )
+    d256 = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(
+            model="deepseek_v3", gpu="h200_sxm", num_gpus=8, weight_precision="fp8", kv_precision="fp8",
+            seq_len=4096, gamma=4, alpha=0.75, draft_cost_ratio=0.04, batch_size=256,
+        ),
+        extract=[DESC_SPEC_SPEEDUP],
+    )
+    sp1 = float(require_extracted(d1, "specSpeedup")[1])
+    sp64 = float(require_extracted(d64, "specSpeedup")[1])
+    sp256 = float(require_extracted(d256, "specSpeedup")[1])
+    assert_rel_close(sp1, 0.955, rel_tol=0.01, label="Calc 7 MoE B=1 slowdown (0.955x)")
+    assert sp1 < 1.0 < sp64 < sp256
+    assert_rel_close(sp64, 2.340, rel_tol=0.01, label="Calc 7 MoE B=64 rebound")
+    assert_rel_close(sp256, 2.629, rel_tol=0.01, label="Calc 7 MoE B=256 peak")
+    warns = " ".join(d1.get("warnings", []))
+    flag = bool(d1["result"].get("lowBatchMoeWarning"))
+    assert flag or re.search(r"moe|expert|专家|减速|slowdown|1\.0|<\s*1|低\s*batch|batch", warns, re.I), (
+        f"MoE B=1 slowdown must emit low-batch MoE warning/flag: warnings={d1.get('warnings')}"
+    )
+
+
+def t2_118_calc7_alpha_one_singularity_guard(session: TestSession) -> None:
+    for alpha, gamma in ((1.0, 4), (0.9999999999, 4), (0.999999999999, 4), (1.0, 8)):
+        d = calc_call(
+            session.root_dir, "calcSpeculativeDecoding",
+            calc7_params(alpha=alpha, gamma=gamma),
+            extract=[DESC_SPEC_EXPECTED_TOKENS],
+        )
+        assert d.get("badNum") is None, f"alpha={alpha}, gamma={gamma} produced NaN/Inf: {d.get('badNum')}"
+        etau = float(require_extracted(d, "specExpectedTokens")[1])
+        assert_rel_close(etau, float(gamma + 1), label=f"Calc 7 E[tau] at alpha={alpha}, gamma={gamma}")
+
+
+def t2_119_calc7_high_batch_saturation_warning_vs_magicdec(session: TestSession) -> None:
+    d_short = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(
+            model="llama3_70b", gpu="h100_sxm", num_gpus=2, weight_precision="fp8", kv_precision="fp8",
+            seq_len=512, batch_size=256, gamma=4, alpha=0.75, draft_cost_ratio=0.04,
+        ),
+        extract=[DESC_SPEC_SPEEDUP, DESC_SPEC_BREAK_EVEN_BATCH],
+    )
+    sp_short = float(require_extracted(d_short, "specSpeedup")[1])
+    b_be_short = require_extracted(d_short, "specBreakEvenBatch")[1]
+    assert_rel_close(sp_short, 0.701, rel_tol=0.01, label="Calc 7 short-context B=256 saturation")
+    assert sp_short < 1.0
+    assert isinstance(b_be_short, (int, float)) and 155 <= float(b_be_short) <= 170, f"Expected B_be ~162, got {b_be_short}"
+    warns = " ".join(d_short.get("warnings", []))
+    assert re.search(r"saturat|break|compute|slowdown|饱和|算力|盈亏|减速|1\.0|<\s*1", warns, re.I), (
+        f"High-batch saturation B=256 > B_be=162 must emit warning: {d_short.get('warnings')}"
+    )
+
+    d_long = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(
+            model="llama3_70b", gpu="h100_sxm", num_gpus=2, weight_precision="fp8", kv_precision="fp8",
+            seq_len=32768, batch_size=256, gamma=4, alpha=0.75, draft_cost_ratio=0.04,
+        ),
+        extract=[DESC_SPEC_SPEEDUP, DESC_SPEC_BREAK_EVEN_BATCH],
+    )
+    sp_long = float(require_extracted(d_long, "specSpeedup")[1])
+    b_be_long = require_extracted(d_long, "specBreakEvenBatch")[1]
+    assert_rel_close(sp_long, 2.630, rel_tol=0.01, label="Calc 7 MagicDec S=32768 B=256 speedup")
+    assert b_be_long is None or float(b_be_long) > 1024, f"MagicDec expected null or >1024 break-even, got {b_be_long}"
+
+
+def t2_120_calc7_subnormal_min_value_finiteness(session: TestSession) -> None:
+    d_sub = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(
+            batch_size=SUBNORMAL_MIN, seq_len=SUBNORMAL_MIN, gamma=SUBNORMAL_MIN,  # type: ignore[arg-type]
+            alpha=SUBNORMAL_MIN, draft_cost_ratio=SUBNORMAL_MIN, tree_nodes=SUBNORMAL_MIN,  # type: ignore[arg-type]
+            num_gpus=SUBNORMAL_MIN, compute_util=SUBNORMAL_MIN, mem_bw_util=SUBNORMAL_MIN,  # type: ignore[arg-type]
+        ),
+    )
+    assert d_sub.get("badNum") is None, f"Calc 7 subnormal Number.MIN_VALUE produced {d_sub.get('badNum')}"
+    d_zero = calc_call(
+        session.root_dir, "calcSpeculativeDecoding",
+        calc7_params(batch_size=0, seq_len=0, gamma=0, alpha=-1.0, draft_cost_ratio=-0.5, num_gpus=0),
+    )
+    assert d_zero.get("badNum") is None, f"Calc 7 zero/negative inputs produced {d_zero.get('badNum')}"
+
+
+def t2_121_calc8_n1_single_rank_graceful_clamp(session: TestSession) -> None:
+    for coll in ("allreduce", "reducescatter", "allgather", "alltoall"):
+        d = calc_call(
+            session.root_dir, "calcCollectiveComm",
+            calc8_params(collective=coll, ranks=1, message_mb=64.0, interconnect="nvlink4_8gpu"),
+            extract=[DESC_COMM_RING_US],
+        )
+        assert d.get("badNum") is None, f"Calc 8 ranks=1 ({coll}) produced {d.get('badNum')}"
+        if "commRingUs" in d["extracted"]:
+            val = normalize_us_from_path(*require_extracted(d, "commRingUs"))
+            assert math.isfinite(val) and val >= 0.0
+
+
+def t2_122_calc8_m0_zero_message_graceful_clamp(session: TestSession) -> None:
+    for coll in ("allreduce", "alltoall"):
+        d = calc_call(
+            session.root_dir, "calcCollectiveComm",
+            calc8_params(collective=coll, ranks=8, message_mb=0.0, interconnect="nvlink4_8gpu"),
+        )
+        assert d.get("badNum") is None, f"Calc 8 messageMB=0 ({coll}) produced {d.get('badNum')}"
+
+
+def t2_123_calc8_n_gt_max_domain_warning(session: TestSession) -> None:
+    domain_exceed_re = re.compile(
+        r"(?:(?:exceed\w*|over|beyond|above|>)\s*[^\n]{0,40}(?:domain|max\s*domain|limit|cap|\b8\b|\b72\b)"
+        r"|(?:max\s*domain|domain)\s*(?:exceed\w*|overflow|violat\w*|breach\w*|cap\s*exceed\w*|limit\s*(?:exceed\w*|reach\w*|violat\w*|hit))"
+        r"|scale-?out|cross-?node|multi-?node|跨机|跨节点|超出?[^\n]{0,20}(?:域|上限|限制|规模)|超过[^\n]{0,20}(?:域|上限|限制|8|72))",
+        re.I,
+    )
+    d_nv4 = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=16, message_mb=64.0, interconnect="nvlink4_8gpu"),
+    )
+    assert domain_exceed_re.search(" ".join(d_nv4.get("warnings", []))), (
+        f"Expected N=16 > maxDomain=8 warning for nvlink4_8gpu, got {d_nv4.get('warnings')}"
+    )
+
+    d_nv5_over = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=128, message_mb=64.0, interconnect="nvlink5_nvl72"),
+    )
+    assert domain_exceed_re.search(" ".join(d_nv5_over.get("warnings", []))), (
+        f"Expected N=128 > maxDomain=72 warning for nvlink5_nvl72, got {d_nv5_over.get('warnings')}"
+    )
+
+    d_nv4_ok = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=8, message_mb=64.0, interconnect="nvlink4_8gpu"),
+    )
+    assert not domain_exceed_re.search(" ".join(d_nv4_ok.get("warnings", []))), (
+        f"Did not expect domain-exceed warning at N=8 == maxDomain=8, got {d_nv4_ok.get('warnings')}"
+    )
+
+    d_nv5_ok = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=72, message_mb=64.0, interconnect="nvlink5_nvl72"),
+    )
+    assert not domain_exceed_re.search(" ".join(d_nv5_ok.get("warnings", []))), (
+        f"Did not expect domain-exceed warning at N=72 == maxDomain=72, got {d_nv5_ok.get('warnings')}"
+    )
+
+
+def t2_124_calc8_sm_occupancy_tax_widens_effective_compute(session: TestSession) -> None:
+    d_ibgda = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(
+            collective="alltoall", ranks=64, message_mb=3.84, interconnect="ib_ndr_400g",
+            compute_window_ms=1.0, comm_backend="deepep_ibgda",
+        ),
+        extract=[DESC_COMM_EFF_COMPUTE_MS],
+    )
+    d_nccl = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(
+            collective="alltoall", ranks=64, message_mb=3.84, interconnect="ib_ndr_400g",
+            compute_window_ms=1.0, comm_backend="nccl_sm_tax",
+        ),
+        extract=[DESC_COMM_EFF_COMPUTE_MS],
+    )
+    p_ib, v_ib = require_extracted(d_ibgda, "commEffComputeMs")
+    p_nc, v_nc = require_extracted(d_nccl, "commEffComputeMs")
+    eff_ibgda = normalize_ms_from_path(p_ib, float(v_ib))
+    eff_nccl = normalize_ms_from_path(p_nc, float(v_nc))
+    assert_rel_close(eff_ibgda, 1.0, rel_tol=0.01, label="DeepEP IBGDA 0% SM occupancy tax")
+    assert eff_nccl > eff_ibgda * 1.05, (
+        f"NCCL SM tax effective compute ({eff_nccl}ms) must widen >1.05x vs DeepEP IBGDA ({eff_ibgda}ms)"
+    )
+
+
+def t2_125_calc8_rocev2_ecmp_vs_uec_spray_no_sharp_fallback(session: TestSession) -> None:
+    d_roce = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=64, message_mb=64.0, interconnect="rocev2_400g_ecmp"),
+        extract=[DESC_COMM_RING_US, DESC_COMM_RING_BUSBW],
+    )
+    d_uec = calc_call(
+        session.root_dir, "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=64, message_mb=64.0, interconnect="uec_800g_spray"),
+        extract=[DESC_COMM_RING_US, DESC_COMM_RING_BUSBW],
+    )
+    for label, d in (("rocev2_400g_ecmp", d_roce), ("uec_800g_spray", d_uec)):
+        assert d.get("badNum") is None
+        res = d["result"]
+        algs = res.get("algorithms") if isinstance(res.get("algorithms"), dict) else {}
+        sharp_candidates = [
+            obj
+            for obj in (algs.get("sharp"), algs.get("nvls"), res.get("sharp"), res.get("nvls"))
+            if obj is not None
+        ]
+
+        def _is_sharp_entry_unsupported(obj: Any) -> bool:
+            if not isinstance(obj, dict):
+                return False
+            if obj.get("supported") is True:
+                return False
+            if obj.get("supported") is False:
+                return True
+            return (
+                obj.get("latencyUs") is None
+                and obj.get("latencyMs") is None
+                and obj.get("latency") is None
+            )
+
+        no_sharp = (
+            (
+                res.get("supportsSharp") is False
+                or (isinstance(res.get("interconnect"), dict) and res["interconnect"].get("supportsSharp") is False)
+                or not sharp_candidates
+                or all(_is_sharp_entry_unsupported(obj) for obj in sharp_candidates)
+                or bool(re.search(r"sharp|nvls|不支持|unsupported", " ".join(d.get("warnings", [])), re.I))
+            )
+            and all(_is_sharp_entry_unsupported(obj) for obj in sharp_candidates)
+        )
+        assert no_sharp, f"{label} should signal SHARP/NVLS unsupported cleanly: keys={list(res.keys())}, sharp={sharp_candidates}"
+    ring_roce = normalize_us_from_path(*require_extracted(d_roce, "commRingUs"))
+    ring_uec = normalize_us_from_path(*require_extracted(d_uec, "commRingUs"))
+    bw_roce = float(require_extracted(d_roce, "commRingBusBw")[1])
+    bw_uec = float(require_extracted(d_uec, "commRingBusBw")[1])
+    assert ring_uec < ring_roce and bw_uec > bw_roce, (
+        f"UEC 800G Spray (ring={ring_uec}us, bw={bw_uec}GB/s) must beat RoCEv2 400G ECMP (ring={ring_roce}us, bw={bw_roce}GB/s)"
+    )
+
+
+def t2_126_calc8_subnormal_min_value_finiteness(session: TestSession) -> None:
+    for coll in ("allreduce", "alltoall"):
+        d = calc_call(
+            session.root_dir, "calcCollectiveComm",
+            calc8_params(
+                collective=coll, ranks=SUBNORMAL_MIN, message_mb=SUBNORMAL_MIN,  # type: ignore[arg-type]
+                compute_window_ms=SUBNORMAL_MIN,
+            ),
+        )
+        assert d.get("badNum") is None, f"Calc 8 subnormal ({coll}) produced {d.get('badNum')}"
+
+
+def t2_127_calc9_rogan_gladen_singularity_guard(session: TestSession) -> None:
+    for tp, fp, fn, tn in ((10, 90, 90, 10), (50, 50, 50, 50)):
+        d = calc_call(
+            session.root_dir, "calcAgentReliabilityAndEval",
+            calc9_params(tp=tp, fp=fp, fn=fn, tn=tn, unlabeled_judge_pass_rate=0.55),
+            extract=[DESC_JUDGE_THETA_CORR],
+        )
+        assert d.get("badNum") is None, f"Rogan-Gladen singularity ({tp},{fp},{fn},{tn}) produced {d.get('badNum')}"
+        theta = normalize_pct_from_path(*require_extracted(d, "judgeThetaCorr"))
+        assert 0.0 <= theta <= 100.0, f"Guarded thetaCorr out of [0, 100]%: {theta}"
+        warns = " ".join(d.get("warnings", []))
+        assert re.search(r"rogan|gladen|sens|spec|随机|区分|无效|singularity|校正|无法|<=\s*1|invalid", warns, re.I), (
+            f"Rogan-Gladen singularity ({tp},{fp},{fn},{tn}) must emit warning: {d.get('warnings')}"
+        )
+
+
+def t2_128_calc9_cohen_kappa_singularity_guard(session: TestSession) -> None:
+    for tp, fp, fn, tn in ((200, 0, 0, 0), (0, 0, 0, 200), (0, 0, 0, 0)):
+        d = calc_call(
+            session.root_dir, "calcAgentReliabilityAndEval",
+            calc9_params(tp=tp, fp=fp, fn=fn, tn=tn),
+            extract=[DESC_JUDGE_KAPPA],
+        )
+        assert d.get("badNum") is None, f"Cohen kappa singularity ({tp},{fp},{fn},{tn}) produced {d.get('badNum')}"
+        kappa = float(require_extracted(d, "judgeKappa")[1])
+        assert -1.0 <= kappa <= 1.0, f"Guarded Cohen kappa out of [-1, 1]: {kappa}"
+        assert len(d.get("warnings", [])) >= 1, (
+            f"Degenerate confusion matrix ({tp},{fp},{fn},{tn}) must emit warning"
+        )
+
+
+def t2_129_calc9_constrained_decoding_monotonicity(session: TestSession) -> None:
+    descs = [DESC_AGENT_P_TASK, DESC_AGENT_PASS_POW_K]
+    runs = {}
+    for key, constrained, psyn in (
+        ("A", False, 0.0),
+        ("B", False, 0.008),
+        ("C", False, 0.05),
+        ("D", True, 0.05),
+    ):
+        d = calc_call(
+            session.root_dir, "calcAgentReliabilityAndEval",
+            calc9_params(
+                step_semantic_acc=0.98, step_syntax_err=psyn, constrained_decoding=constrained,
+                steps_per_task=15, trials_k=5,
+            ),
+            extract=descs,
+        )
+        # Compare raw float(v) directly: all 4 runs return the same field on the same scale,
+        # avoiding [0,1] vs [0,100] scale-flip when pass^5 <= 1.0% (0.4691%).
+        runs[key] = (
+            float(require_extracted(d, "agentPTask")[1]),
+            float(require_extracted(d, "agentPassPowK")[1]),
+        )
+    assert runs["C"][0] < runs["B"][0] < runs["A"][0], f"p_task monotonicity failed: {runs}"
+    assert runs["C"][1] < runs["B"][1] < runs["A"][1], f"pass^k monotonicity failed: {runs}"
+    assert_rel_close(runs["D"][0], runs["A"][0], rel_tol=0.001, label="constrainedDecoding=True forces p_syn=0")
+
+
+def t2_130_calc9_subnormal_min_value_finiteness(session: TestSession) -> None:
+    d = calc_call(
+        session.root_dir, "calcAgentReliabilityAndEval",
+        calc9_params(
+            step_semantic_acc=SUBNORMAL_MIN, step_syntax_err=SUBNORMAL_MIN,
+            steps_per_task=SUBNORMAL_MIN, trials_k=SUBNORMAL_MIN,  # type: ignore[arg-type]
+            cost_per_run=SUBNORMAL_MIN, target_sla=SUBNORMAL_MIN,
+            tp=SUBNORMAL_MIN, fp=SUBNORMAL_MIN, fn=SUBNORMAL_MIN, tn=SUBNORMAL_MIN,  # type: ignore[arg-type]
+            unlabeled_judge_pass_rate=SUBNORMAL_MIN,
+        ),
+    )
+    assert d.get("badNum") is None, f"Calc 9 subnormal Number.MIN_VALUE produced {d.get('badNum')}"
+
+
+# ---------------------------------------------------------------------------
+# Area 2H: New v2 Readability UX Controls, Section Search & CSS Hygiene (12)
+# ---------------------------------------------------------------------------
+
+def t2_131_code_tabs_keyboard_navigation(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        chosen_ch: str | None = None
+        chosen_idx: int = -1
+        search_order = ["c1", "c3", "a2", "b4", *[c for c in CORE_CHAPTERS if c not in {"c1", "c3", "a2", "b4"}]]
+        for ch in search_order:
+            goto_llm(page, session.base_url, ch)
+            idx = find_visible_code_tabs_index(page)
+            if idx >= 0:
+                chosen_ch = ch
+                chosen_idx = idx
+                break
+        assert chosen_ch is not None and chosen_idx >= 0, (
+            "No chapter contains a visible .code-tabs[data-code-tabs] (outside closed <details>/[hidden]) with >= 2 role=tab buttons"
+        )
+
+        tabs_root = page.locator("#chapter-content .code-tabs[data-code-tabs]").nth(chosen_idx)
+        tabs = tabs_root.locator('.code-tablist[role="tablist"] button[role="tab"]')
+        panels = tabs_root.locator('.code-tab-panel[role="tabpanel"]')
+        n = tabs.count()
+        assert n >= 2 and panels.count() == n, f"[{chosen_ch}] Tab/panel count mismatch: tabs={n}, panels={panels.count()}"
+
+        assert tabs.nth(0).get_attribute("aria-selected") == "true"
+        assert not panels.nth(0).evaluate("el => el.hidden || getComputedStyle(el).display === 'none'")
+        assert panels.nth(1).evaluate("el => el.hidden || getComputedStyle(el).display === 'none'")
+
+        # Press End FIRST from tab 0 (guaranteed 0 -> n-1 >= 1, non-vacuous even for n == 2!),
+        # then Home (n-1 -> 0), then ArrowRight (0 -> 1), then ArrowLeft (1 -> 0).
+        tabs.nth(0).focus()
+        st_end = switch_code_tab(tabs_root, n - 1, keyboard="End")
+        assert st_end["activeTabFocused"], f"[{chosen_ch}] End did not move focus to tab[{n - 1}]"
+        assert st_end["activeCodeLen"] > 0, f"[{chosen_ch}] Last code-tab panel missing code content"
+
+        st_home = switch_code_tab(tabs_root, 0, keyboard="Home")
+        assert st_home["activeTabFocused"], f"[{chosen_ch}] Home did not move focus to tab[0]"
+
+        st_right = switch_code_tab(tabs_root, 1, keyboard="ArrowRight")
+        assert st_right["activeTabFocused"], f"[{chosen_ch}] ArrowRight did not move focus to tab[1]"
+        assert st_right["activeCodeLen"] > 0, f"[{chosen_ch}] Second code-tab panel missing code content"
+
+        st_left = switch_code_tab(tabs_root, 0, keyboard="ArrowLeft")
+        assert st_left["activeTabFocused"], f"[{chosen_ch}] ArrowLeft did not move focus to tab[0]"
+        assert_clean_page(tel, "T2_131")
+
+
+def t2_132_mobile_toc_responsive_visibility_and_jump(session: TestSession) -> None:
+    with session.isolated_page(viewport={"width": 375, "height": 812}) as (page, tel):
+        goto_llm(page, session.base_url, "a5")
+        for w, h, should_vis in (
+            (375, 812, True),
+            (768, 1024, True),
+            (1024, 768, True),
+            (1280, 800, False),
+            (1440, 900, False),
+        ):
+            page.set_viewport_size({"width": w, "height": h})
+            page.wait_for_timeout(80)
+            st = get_mobile_toc_state(page)
+            assert st["exists"], f"#mobile-toc missing at {w}x{h}"
+            if should_vis:
+                assert st["visible"] and len(st["links"]) >= 4, (
+                    f"#mobile-toc should be visible with >=4 links at {w}x{h}: {st}"
+                )
+            else:
+                assert not st["visible"], f"#mobile-toc must be hidden above 1200px ({w}x{h}): {st}"
+
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.wait_for_timeout(80)
+        page.evaluate("() => window.scrollTo(0, 0)")
+        href = click_mobile_toc_link(page, index=2)
+        assert href.startswith("#"), f"Unexpected #mobile-toc href: {href!r}"
+        page.wait_for_function("() => window.scrollY > 50", timeout=3000)
+        check_no_horizontal_overflow(page, "T2_132")
+        assert_clean_page(tel, "T2_132")
+
+
+def t2_133_diagram_lightbox_open_esc_close_focus_no_body_lock(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        init_hidden = page.evaluate(
+            """() => {
+                const lb = document.getElementById('diagram-lightbox');
+                return lb && lb.getAttribute('aria-hidden') === 'true'
+                    && lb.getAttribute('role') === 'dialog'
+                    && lb.getAttribute('aria-modal') === 'true';
+            }"""
+        )
+        assert init_hidden, "#diagram-lightbox must start aria-hidden='true' with role=dialog aria-modal=true"
+
+        info = open_diagram_lightbox(page, figure_index=0)
+        assert info["svgWidth"] >= 300 and info["svgHeight"] >= 100, f"Lightbox SVG too small: {info}"
+
+        closed_esc = close_diagram_lightbox(page, method="escape")
+        assert closed_esc["restoredToTrigger"], f"Esc close did not restore focus to trigger: {closed_esc}"
+
+        open_diagram_lightbox(page, figure_index=0)
+        closed_btn = close_diagram_lightbox(page, method="button")
+        assert closed_btn["restoredToTrigger"], f"#lightbox-close did not restore focus to trigger: {closed_btn}"
+        assert_clean_page(tel, "T2_133")
+
+
+def t2_134_toggle_deep_dives_expand_collapse_all(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        chosen: str | None = None
+        for ch in CORE_CHAPTERS:
+            goto_llm(page, session.base_url, ch)
+            if page.locator("#chapter-content details.optional-deep").count() >= 2:
+                chosen = ch
+                break
+        assert chosen is not None, "No core chapter has >= 2 details.optional-deep elements"
+
+        tldr_items = page.locator("#chapter-content .chapter-tldr li").count()
+        assert page.locator("#chapter-content .chapter-tldr").is_visible() and tldr_items >= 3, (
+            f"[{chosen}] .chapter-tldr missing or <3 takeaways ({tldr_items})"
+        )
+
+        st_open = toggle_all_deep_dives(page)
+        assert st_open["total"] >= 2 and st_open["openCount"] == st_open["total"], (
+            f"[{chosen}] First #toggle-deep-dives click did not expand all optional-deep: {st_open}"
+        )
+        check_no_horizontal_overflow(page, f"T2_134:{chosen}:open")
+
+        st_closed = toggle_all_deep_dives(page)
+        assert st_closed["openCount"] == 0, (
+            f"[{chosen}] Second #toggle-deep-dives click did not collapse all optional-deep: {st_closed}"
+        )
+        assert_clean_page(tel, "T2_134")
+
+
+def t2_135_deeplink_inside_closed_details_auto_opens(session: TestSession) -> None:
+    # Phase 1: Scan naturally existing closed <details> anchors across all 18 core chapters
+    page_ro, _tel_ro = session.get_readonly_page()
+    natural_target: tuple[str, str] | None = None
+    for ch in CORE_CHAPTERS:
+        goto_llm(page_ro, session.base_url, ch)
+        anchor = find_closed_details_anchor(page_ro)
+        if anchor and anchor.get("id"):
+            natural_target = (ch, str(anchor["id"]))
+            break
+
+    if natural_target is not None:
+        ch, inner_id = natural_target
+        with session.isolated_page() as (page, tel):
+            assert_deep_link_opens_details(page, session.base_url, ch, inner_id)
+            assert_clean_page(tel, "T2_135")
+    else:
+        # Phase 2 non-vacuous fallback: inject contracted <details> anchor into window.LLMGuide.chapters['a1'].html
+        with session.isolated_page() as (page, tel):
+            goto_llm(page, session.base_url, "overview")
+            injected = page.evaluate(
+                """() => {
+                    const ch = window.LLMGuide && window.LLMGuide.chapters && window.LLMGuide.chapters.a1;
+                    if (!ch || typeof ch.html !== 'string') return false;
+                    ch.html += '<details class="optional-deep"><summary>Deep</summary><div id="e2e-deep-anchor">Target</div></details>';
+                    return true;
+                }"""
+            )
+            assert injected, "Could not access contracted window.LLMGuide.chapters.a1.html"
+            page.evaluate("() => { window.location.hash = '#a1/e2e-deep-anchor'; }")
+            wait_for_route_settled(page, expected_chapter="a1")
+            page.wait_for_timeout(250)
+            audit = page.evaluate(
+                """() => {
+                    const el = document.getElementById('e2e-deep-anchor');
+                    if (!el) return { found: false };
+                    const det = el.closest('details');
+                    return {
+                        found: true,
+                        open: !!(det && det.open),
+                        height: el.getBoundingClientRect().height,
+                    };
+                }"""
+            )
+            assert audit["found"] and audit["open"] and audit["height"] > 0, (
+                f"Deep-link #a1/e2e-deep-anchor failed to auto-open ancestor <details>: {audit}"
+            )
+            assert_clean_page(tel, "T2_135")
+
+
+def t2_136_search_strips_svg_text_no_pollution(session: TestSession) -> None:
+    executed_checks = 0
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        # Check 1: Natural SVG-only single indivisible tokens (length >= 6, ZERO multi-word strings)
+        # absent from all prose + chapter metadata + manifest + labCatalog.
+        svg_only_labels = page.evaluate(
+            """() => {
+                const parser = new DOMParser();
+                const proseChunks = [];
+                const seen = new WeakSet();
+                const isDomNode = (x) => (
+                    (typeof Node !== 'undefined' && x instanceof Node)
+                    || (typeof Window !== 'undefined' && x instanceof Window)
+                    || (x && typeof x.nodeType === 'number' && typeof x.nodeName === 'string')
+                );
+                const walkMeta = (val, depth = 0) => {
+                    if (val == null) return;
+                    if (typeof val === 'string') { proseChunks.push(val); return; }
+                    if (depth > 4 || typeof val !== 'object') return;
+                    if (isDomNode(val) || seen.has(val)) return;
+                    seen.add(val);
+                    if (Array.isArray(val)) {
+                        for (const item of val) walkMeta(item, depth + 1);
+                        return;
+                    }
+                    try {
+                        for (const [k, v] of Object.entries(val)) {
+                            if (k === 'html') continue;
+                            walkMeta(v, depth + 1);
+                        }
+                    } catch (_e) {}
+                };
+                const guide = window.LLMGuide || {};
+                const svgTokens = new Set();
+                for (const ch of Object.values(guide.chapters || {})) {
+                    if (!ch || typeof ch.html !== 'string') continue;
+                    const doc = parser.parseFromString(ch.html, 'text/html');
+                    for (const t of doc.querySelectorAll('svg text')) {
+                        const raw = (t.textContent || '').trim();
+                        for (const tok of raw.split(/[^A-Za-z0-9\\u4e00-\\u9fff]+/)) {
+                            if (tok.length >= 6 && /[a-z\\u4e00-\\u9fff]{3,}/i.test(tok)) {
+                                svgTokens.add(tok);
+                            }
+                        }
+                    }
+                    doc.querySelectorAll('svg').forEach(s => s.remove());
+                    proseChunks.push(doc.body.textContent || '');
+                    walkMeta(ch, 0);
+                }
+                walkMeta(guide.manifest, 0);
+                walkMeta(guide.labCatalog, 0);
+                walkMeta(guide.labs, 0);
+                const proseLow = proseChunks.join(' ').toLowerCase();
+                return Array.from(svgTokens).filter(tok => !proseLow.includes(tok.toLowerCase())).slice(0, 5);
+            }"""
+        )
+        if svg_only_labels:
+            open_search_modal(page, method="button")
+            r_svg = _search_query_results(page, svg_only_labels[0], expect_match=False, debounce_wait_ms=350)
+            assert r_svg["count"] == 0, (
+                f"Search polluted by <svg> label {svg_only_labels[0]!r}: matched {r_svg['targets']}"
+            )
+            r_real = _search_query_results(page, "Roofline", expect_match=True)
+            assert "<svg" not in r_real["html"].lower(), "Raw <svg leaked into #search-results"
+            close_search_modal(page, method="escape")
+            executed_checks += 1
+        assert_clean_page(tel, "T2_136:natural")
+
+    # Check 2: Controlled sentinel injected via init_script intercepting LLMGuide.registerChapter/registerChapters
+    # BEFORE app.js initializes (works non-vacuously on BOTH eager AND lazy search indexers!).
+    sentinel_init_js = r"""
+    (() => {
+      const SENTINEL = '<svg class="tech-diagram"><text>ZZZSVGONLYSENTINEL991</text></svg><p>ZZZPROSESENTINEL992</p>';
+      function patchChapter(ch, forcedId) {
+        const cid = forcedId || (ch && ch.id);
+        if (ch && cid === 'a1' && typeof ch.html === 'string' && !ch.html.includes('ZZZPROSESENTINEL992')) {
+          if (Object.isFrozen(ch)) {
+            window.__e2eSvgSentinelInjected = true;
+            return Object.assign({}, ch, { html: ch.html + SENTINEL });
+          }
+          ch.html += SENTINEL;
+          window.__e2eSvgSentinelInjected = true;
+        }
+        return ch;
+      }
+      function wrapRegisterFn(fnName, fn) {
+        return function() {
+          const args = Array.from(arguments);
+          if (fnName === 'registerChapters' && Array.isArray(args[0])) {
+            args[0] = args[0].map(c => patchChapter(c));
+          } else if (typeof args[0] === 'string' && args[1] && typeof args[1] === 'object') {
+            args[1] = patchChapter(args[1], args[0]);
+          } else {
+            args[0] = patchChapter(args[0]);
+          }
+          return fn.apply(this, args);
+        };
+      }
+      function wrapGuide(g) {
+        if (!g || typeof g !== 'object' || g.__e2eSentinelWrapped) return g;
+        g.__e2eSentinelWrapped = true;
+        for (const fnName of ['registerChapter', 'registerChapters']) {
+          if (typeof g[fnName] === 'function') {
+            g[fnName] = wrapRegisterFn(fnName, g[fnName]);
+          } else {
+            let fnVal;
+            try {
+              Object.defineProperty(g, fnName, {
+                configurable: true,
+                enumerable: true,
+                get() { return fnVal; },
+                set(v) {
+                  fnVal = (typeof v === 'function') ? wrapRegisterFn(fnName, v) : v;
+                }
+              });
+            } catch (_e) {}
+          }
+        }
+        if (g.chapters && g.chapters.a1) g.chapters.a1 = patchChapter(g.chapters.a1, 'a1');
+        return g;
+      }
+      let guideVal = window.LLMGuide;
+      if (guideVal) guideVal = wrapGuide(guideVal);
+      try {
+        Object.defineProperty(window, 'LLMGuide', {
+          configurable: true,
+          enumerable: true,
+          get() { return guideVal; },
+          set(v) { guideVal = wrapGuide(v); }
+        });
+      } catch (_e) {}
+    })();
+    """
+    with session.isolated_page(init_script=sentinel_init_js) as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        # Post-load fallback in case registerChapter was bypassed
+        page.evaluate(
+            """() => {
+                if (!window.__e2eSvgSentinelInjected) {
+                    const ch = window.LLMGuide && window.LLMGuide.chapters && window.LLMGuide.chapters.a1;
+                    if (ch && typeof ch.html === 'string' && !ch.html.includes('ZZZPROSESENTINEL992')) {
+                        ch.html += '<svg class="tech-diagram"><text>ZZZSVGONLYSENTINEL991</text></svg><p>ZZZPROSESENTINEL992</p>';
+                        window.__e2eSvgSentinelInjected = true;
+                    }
+                }
+            }"""
+        )
+        open_search_modal(page, method="button")
+        r_prose = _search_query_results(page, "ZZZPROSESENTINEL992", expect_match=False, debounce_wait_ms=350)
+        if r_prose["count"] >= 1:
+            assert any("a1" in t for t in r_prose["targets"]), (
+                f"Prose sentinel indexed but missed a1: {r_prose['targets']}"
+            )
+            r_svg_s = _search_query_results(page, "ZZZSVGONLYSENTINEL991", expect_match=False, debounce_wait_ms=350)
+            assert r_svg_s["count"] == 0, (
+                f"Search indexed injected <svg><text> sentinel ZZZSVGONLYSENTINEL991: {r_svg_s['targets']}"
+            )
+            executed_checks += 1
+        assert_clean_page(tel, "T2_136:sentinel")
+
+    assert executed_checks >= 1, "Neither natural SVG-only token check nor pre-init sentinel check executed"
+
+
+def t2_137_search_track_filter_chips_narrow_results(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        open_search_modal(page, method="button")
+        chips = page.evaluate(
+            """() => Array.from(document.querySelectorAll('#search-track-filters .search-filter-chip[data-track]'))
+                .map(el => (el.getAttribute('data-track') || '').trim())"""
+        )
+        assert set(CONTRACTED_SEARCH_TRACK_FILTERS).issubset(set(chips)), (
+            f"Missing Track filter chips: expected {CONTRACTED_SEARCH_TRACK_FILTERS}, saw {chips}"
+        )
+
+        r_all = _search_query_results(page, "KV", expect_match=True)
+        has_a = any(re.search(r"#?a[1-6](?:/|$)", t) for t in r_all["targets"])
+        has_bc = any(re.search(r"#?[bc][1-6](?:/|$)", t) for t in r_all["targets"])
+        assert has_a and has_bc, f"Expected cross-track hits for 'KV' under all, got {r_all['targets']}"
+
+        select_search_track_filter(page, "infra")
+        r_infra = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results a[href], #search-results [data-chapter]'));
+                return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
+            }"""
+        )
+        assert len(r_infra) >= 1 and all(re.search(r"#?a[1-6](?:/|$)", t) for t in r_infra), (
+            f"Infra filter leaked non-Track-A results: {r_infra}"
+        )
+
+        select_search_track_filter(page, "agent")
+        r_agent = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results a[href], #search-results [data-chapter]'));
+                return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
+            }"""
+        )
+        assert len(r_agent) >= 1 and all(re.search(r"#?c[1-6](?:/|$)", t) for t in r_agent), (
+            f"Agent filter leaked non-Track-C results: {r_agent}"
+        )
+
+        select_search_track_filter(page, "all")
+        r_restored = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results a[href], #search-results [data-chapter]'));
+                return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
+            }"""
+        )
+        assert len(r_restored) >= len(r_infra) and any(re.search(r"#?[bc][1-6](?:/|$)", t) for t in r_restored), (
+            f"Resetting filter to 'all' did not restore multi-track results: {r_restored}"
+        )
+        assert_clean_page(tel, "T2_137")
+
+
+def t2_138_search_cmd_ctrl_k_shortcut_opens_modal(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "a1")
+        open_search_modal(page, method="ctrl_k")
+        assert page.evaluate("() => document.activeElement && document.activeElement.id === 'search-input'"), (
+            "Ctrl+K did not focus #search-input"
+        )
+        close_search_modal(page, method="escape")
+
+        open_search_modal(page, method="meta_k")
+        assert page.evaluate("() => document.activeElement && document.activeElement.id === 'search-input'"), (
+            "Cmd/Meta+K did not focus #search-input"
+        )
+        close_search_modal(page, method="escape")
+        assert_clean_page(tel, "T2_138")
+
+
+def t2_139_chapter_mastery_toggle_persists_reload_and_sidebar(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "a5")
+        btn = page.locator(".chapter-mastery-btn").first
+        btn.wait_for(state="visible", timeout=3000)
+        assert btn.get_attribute("aria-pressed") == "false", "Fresh mastery button must start aria-pressed='false'"
+
+        on_state = toggle_chapter_mastery(page, "a5")
+        assert on_state["ariaPressed"] == "true"
+        assert "a5" in on_state["completedChapters"], f"completedChapters missing 'a5': {on_state}"
+        assert on_state["navAfter"] != on_state["navBefore"], (
+            f"Sidebar nav-chapter[data-chapter='a5'] did not reflect mastery completion: {on_state}"
+        )
+
+        page.reload(wait_until="domcontentloaded")
+        wait_for_route_settled(page, expected_chapter="a5")
+        assert page.locator(".chapter-mastery-btn").first.get_attribute("aria-pressed") == "true", (
+            "Mastery aria-pressed='true' lost after reload"
+        )
+        assert "a5" in get_completed_chapters_pref(page), "completedChapters lost 'a5' after reload"
+        nav_reloaded = snapshot_nav_chapter_state(page, "a5")
+        assert nav_reloaded != on_state["navBefore"], "Sidebar completion indicator lost after reload"
+
+        off_state = toggle_chapter_mastery(page, "a5")
+        assert off_state["ariaPressed"] == "false"
+        assert "a5" not in off_state["completedChapters"], f"'a5' not removed from completedChapters: {off_state}"
+        assert_clean_page(tel, "T2_139")
+
+
+def t2_140_css_hygiene_no_body_scroll_lock_bare_svg_or_smooth_scroll(session: TestSession) -> None:
+    raw_css = (session.root_dir / "llm" / "styles.css").read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", raw_css, flags=re.S)
+    assert not re.search(r"\bbody\.(?:lightbox|nav|search)-open\b", css), (
+        "Forbidden body.{lightbox,nav,search}-open scroll lock in llm/styles.css"
+    )
+    assert not re.search(r"html\.(?:lightbox|nav|search)-open\s*(?:>\s*)?body\b", css), (
+        "Forbidden html.{lightbox,nav,search}-open body scroll lock in llm/styles.css"
+    )
+    for required_lock in ("html.lightbox-open", "html.nav-open", "html.search-open"):
+        assert required_lock in css, f"Missing contracted {required_lock} scroll lock selector in llm/styles.css"
+    assert not re.search(r"(?:^|[},])\s*svg\s*\{", css, re.M), (
+        "Forbidden bare top-level `svg { ... }` selector in llm/styles.css"
+    )
+    assert not re.search(r"\bscroll-padding-top\s*:", css, re.I), (
+        "Forbidden `scroll-padding-top:` in llm/styles.css"
+    )
+    assert not re.search(r"\bscroll-behavior\s*:\s*smooth\b", css, re.I), (
+        "Forbidden global `scroll-behavior: smooth` in llm/styles.css"
+    )
+
+
+def t2_141_dark_mode_v2_editorial_components_contrast_no_purple(session: TestSession) -> None:
+    def _audit_editorial_contrast(page: Any, mode_label: str, ch: str) -> None:
+        samples = page.evaluate(
+            """() => {
+                const collectBg = (el) => {
+                    const layers = [];
+                    let cur = el;
+                    while (cur && cur.nodeType === 1) {
+                        const c = getComputedStyle(cur).backgroundColor;
+                        if (c && c !== 'transparent' && c !== 'rgba(0, 0, 0, 0)') layers.push(c);
+                        cur = cur.parentElement;
+                    }
+                    return layers;
+                };
+                const out = [];
+                for (const sel of ['.chapter-tldr li', '.formula-expr', '.runbook-box td', '.compare-col p']) {
+                    const el = document.querySelector(`#chapter-content ${sel}`);
+                    if (!el) continue;
+                    const st = getComputedStyle(el);
+                    if (st.display === 'none' || st.visibility === 'hidden' || el.getBoundingClientRect().height === 0) continue;
+                    out.push({ sel, fg: st.color, bgLayers: collectBg(el) });
+                }
+                return out;
+            }"""
+        )
+        assert samples, f"[{mode_label}:{ch}] No visible v2 editorial text nodes sampled"
+        for s in samples:
+            fg_rgba = parse_css_color(s["fg"])
+            if fg_rgba is None:
+                continue
+            bg_rgb = composite_bg_layers(s["bgLayers"], (255, 255, 255))
+            fg_rgb = composite_over(fg_rgba, bg_rgb)
+            cr = contrast_ratio(fg_rgb, bg_rgb)
+            assert cr >= 4.5, (
+                f"[{mode_label}:{ch}] v2 component {s['sel']} WCAG AA contrast {cr:.2f} < 4.5 (fg={fg_rgb}, bg={bg_rgb})"
+            )
+
+    def _audit_v2_dark_pass(page: Any, mode_label: str) -> None:
+        for ch in ("overview", "a5", "b5", "c3", "c6"):
+            goto_llm(page, session.base_url, ch)
+            check_elements_no_purple(page, V2_ANTI_PURPLE_SELECTORS, label=f"T2_141:{mode_label}:{ch}")
+            if ch != "overview":
+                _audit_editorial_contrast(page, mode_label, ch)
+
+        # Audit #search-track-filters .search-filter-chip while #search-modal is visibly open
+        open_search_modal(page, method="button")
+        check_elements_no_purple(
+            page,
+            ["#search-track-filters .search-filter-chip", "#search-modal", "#search-close"],
+            label=f"T2_141:{mode_label}:search-chips",
+        )
+        close_search_modal(page, method="escape")
+
+        # Audit #diagram-lightbox & #lightbox-close while lightbox is visibly open on #a5
+        goto_llm(page, session.base_url, "a5")
+        open_diagram_lightbox(page, figure_index=0)
+        check_elements_no_purple(
+            page,
+            ["#diagram-lightbox", "#lightbox-close"],
+            label=f"T2_141:{mode_label}:lightbox",
+        )
+        close_diagram_lightbox(page, method="escape")
+
+        # Audit .mobile-toc at 375px mobile viewport
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.wait_for_timeout(80)
+        check_elements_no_purple(page, V2_ANTI_PURPLE_SELECTORS, label=f"T2_141:{mode_label}:mobile-375")
+        page.set_viewport_size({"width": 1280, "height": 800})
+        page.wait_for_timeout(60)
+
+    # Pass 1: OS prefers-color-scheme: dark (+ light contrast pass)
+    with session.isolated_page(color_scheme="dark") as (page, tel):
+        goto_llm(page, session.base_url, "a5")
+        set_theme_mode(page, "dark")
+        _audit_v2_dark_pass(page, "media-dark")
+
+        set_theme_mode(page, "light")
+        for ch in ("a5", "b5", "c3", "c6"):
+            goto_llm(page, session.base_url, ch)
+            _audit_editorial_contrast(page, "light", ch)
+        assert_clean_page(tel, "T2_141:media-dark-and-light")
+
+    # Pass 2: Explicit manual #theme-toggle from light -> html[data-theme="dark"]
+    with session.isolated_page(color_scheme="light") as (page, tel):
+        goto_llm(page, session.base_url, "a5")
+        set_theme_mode(page, "dark")
+        dt = page.evaluate("() => document.documentElement.getAttribute('data-theme')")
+        assert dt == "dark", f"T2_141 manual #theme-toggle did not set html[data-theme='dark'] (got {dt!r})"
+        _audit_v2_dark_pass(page, "manual-dark")
+        assert_clean_page(tel, "T2_141:manual-dark")
+
+
+def t2_142_right_toc_progress_and_back_to_top_controls(session: TestSession) -> None:
+    with session.isolated_page(viewport={"width": 1280, "height": 800}) as (page, tel):
+        goto_llm(page, session.base_url, "a5")
+        page.evaluate("() => window.scrollTo(0, 0)")
+        page.wait_for_timeout(120)
+        toc_prog = page.locator("#right-toc .toc-progress").first
+        toc_prog.wait_for(state="visible", timeout=3000)
+        t0 = toc_prog.inner_text().strip()
+        assert re.search(r"\d+\s*%|分钟|min", t0, re.I), f".toc-progress lacks numeric % / remaining min: {t0!r}"
+
+        page.evaluate("() => window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) * 0.60)")
+        page.wait_for_timeout(200)
+        t_mid = toc_prog.inner_text().strip()
+        assert t_mid != t0, f".toc-progress text did not update on 60% scroll: {t0!r} -> {t_mid!r}"
+
+        active_in_view = page.evaluate(
+            """() => {
+                const toc = document.getElementById('right-toc');
+                const act = document.querySelector('#toc-list a.active, #toc-list .active a, #toc-list [aria-current]');
+                if (!toc || !act) return { ok: false, reason: 'missing active toc link' };
+                const tr = toc.getBoundingClientRect();
+                const ar = act.getBoundingClientRect();
+                return { ok: ar.top >= tr.top - 8 && ar.bottom <= tr.bottom + 8, tr: [tr.top, tr.bottom], ar: [ar.top, ar.bottom] };
+            }"""
+        )
+        assert active_in_view["ok"], f"Active Right TOC item scrolled out of #right-toc viewport: {active_in_view}"
+
+        page.evaluate("() => window.scrollTo(0, document.documentElement.scrollHeight)")
+        page.wait_for_timeout(180)
+        btt = page.locator("#back-to-top-btn")
+        btt.wait_for(state="visible", timeout=3000)
+        btt.click()
+        page.wait_for_function("() => window.scrollY <= 80", timeout=3000)
+        assert_clean_page(tel, "T2_142")
+
+
+# ---------------------------------------------------------------------------
+# Tier 2 Registry (Exact 142 Tests: T2_001 - T2_142)
 # ---------------------------------------------------------------------------
 
 def get_tier2_tests() -> list[TestCase]:
@@ -2404,7 +3869,7 @@ def get_tier2_tests() -> list[TestCase]:
         make_test(2, "T2_022_calc2_tp_gt_nvlink_domain_warning", "Calc 2 warns on TP=16 > nvlinkDomain=8 and clears at nvlinkDomain=72", t2_022_calc2_tp_gt_nvlink_domain_warning, needs_browser=False),
         make_test(2, "T2_023_calc2_dualpipe_dense_2x_warning", "Calc 2 DualPipe emits 2x dense weight warning while DualPipeV stays ~1x", t2_023_calc2_dualpipe_dense_2x_warning, needs_browser=False),
         make_test(2, "T2_024_calc2_muon_vs_adamw_memory", "Calc 2 Muon optimizer static memory strictly < AdamW", t2_024_calc2_muon_vs_adamw_memory, needs_browser=False),
-        make_test(2, "T2_025_calc2_pp1_zero_bubble", "Calc 2 PP=1 produces exact 0% bubble across all schedules", t2_025_calc2_pp1_zero_bubble, needs_browser=False),
+        make_test(2, "T2_025_calc2_pp1_zero_bubble", "Calc 2 PP=1 produces exact 0% bubble across all 6 PP schedules", t2_025_calc2_pp1_zero_bubble, needs_browser=False),
         make_test(2, "T2_026_calc2_interleaved_reduces_bubble", "Calc 2 Interleaved (v=2) reduces bubble vs 1F1B", t2_026_calc2_interleaved_reduces_bubble, needs_browser=False),
         make_test(2, "T2_027_calc2_invalid_mesh_graceful", "Calc 2 handles invalid TP*PP > W mesh cleanly without NaN", t2_027_calc2_invalid_mesh_graceful, needs_browser=False),
         make_test(2, "T2_028_calc3_ethernet_25gbs_kv_bottleneck", "Calc 3 Ethernet 25 GB/s scales T_kv 36x vs 900 GB/s & warns", t2_028_calc3_ethernet_25gbs_kv_bottleneck, needs_browser=False),
@@ -2432,23 +3897,23 @@ def get_tier2_tests() -> list[TestCase]:
         make_test(2, "T2_049_root_no_overflow_768x1024", "Root / at 768x1024 has zero horizontal overflow & visible #nav-llm-guide", t2_049_root_no_overflow_768x1024),
         make_test(2, "T2_050_root_no_overflow_1280x800", "Root / at 1280x800 has zero overflow & #nav-llm-guide text visible", t2_050_root_no_overflow_1280x800),
         make_test(2, "T2_051_root_no_overflow_1440x900", "Root / at 1440x900 has zero horizontal overflow & visible #nav-llm-guide", t2_051_root_no_overflow_1440x900),
-        make_test(2, "T2_052_llm_no_overflow_375x812_overview_a1", "/llm/ at 375x812 has zero body overflow on #overview & #a1", t2_052_llm_no_overflow_375x812_overview_a1),
-        make_test(2, "T2_053_llm_no_overflow_375x812_b2_c2_labs", "/llm/ at 375x812 has zero body overflow on #b2, #c2 & #labs", t2_053_llm_no_overflow_375x812_b2_c2_labs),
-        make_test(2, "T2_054_llm_no_overflow_380x800_a1_b4_c3", "/llm/ at 380x800 has zero body overflow on #a1, #b4 & #c3", t2_054_llm_no_overflow_380x800_a1_b4_c3),
-        make_test(2, "T2_055_llm_no_overflow_768x1024_overview_a1_b2", "/llm/ at 768x1024 has zero body overflow on #overview, #a1 & #b2", t2_055_llm_no_overflow_768x1024_overview_a1_b2),
-        make_test(2, "T2_056_llm_no_overflow_768x1024_c2_labs_refs", "/llm/ at 768x1024 has zero body overflow on #c2, #labs & #references", t2_056_llm_no_overflow_768x1024_c2_labs_refs),
-        make_test(2, "T2_057_llm_no_overflow_1280x800_core_routes", "/llm/ at 1280x800 has zero body overflow across core routes", t2_057_llm_no_overflow_1280x800_core_routes),
-        make_test(2, "T2_058_llm_no_overflow_1440x900_core_routes", "/llm/ at 1440x900 has zero body overflow across core routes", t2_058_llm_no_overflow_1440x900_core_routes),
+        make_test(2, "T2_052_llm_no_overflow_375x812_overview_a1", "/llm/ at 375x812 has zero body overflow on #overview, #a1, #a4, #a5 & #a6", t2_052_llm_no_overflow_375x812_overview_a1),
+        make_test(2, "T2_053_llm_no_overflow_375x812_b2_c2_labs", "/llm/ at 375x812 has zero body overflow on #b2, #b5, #b6, #c2, #c5, #c6 & #labs", t2_053_llm_no_overflow_375x812_b2_c2_labs),
+        make_test(2, "T2_054_llm_no_overflow_380x800_a1_b4_c3", "/llm/ at 380x800 has zero body overflow on #a1, #a5, #b4, #b6, #c3 & #c6", t2_054_llm_no_overflow_380x800_a1_b4_c3),
+        make_test(2, "T2_055_llm_no_overflow_768x1024_overview_a1_b2", "/llm/ at 768x1024 has zero body overflow on #overview, #a1, #a5, #b2 & #b5", t2_055_llm_no_overflow_768x1024_overview_a1_b2),
+        make_test(2, "T2_056_llm_no_overflow_768x1024_c2_labs_refs", "/llm/ at 768x1024 has zero body overflow on #c2, #c5, #c6, #labs & #references", t2_056_llm_no_overflow_768x1024_c2_labs_refs),
+        make_test(2, "T2_057_llm_no_overflow_1280x800_core_routes", "/llm/ at 1280x800 has zero body overflow across v1+v2 core routes", t2_057_llm_no_overflow_1280x800_core_routes),
+        make_test(2, "T2_058_llm_no_overflow_1440x900_core_routes", "/llm/ at 1440x900 has zero body overflow across v1+v2 core routes", t2_058_llm_no_overflow_1440x900_core_routes),
         make_test(2, "T2_059_desktop_1280_two_sidebar_layout", "Desktop 1280x800 shows non-overlapping left sidebar, main & right TOC", t2_059_desktop_1280_two_sidebar_layout),
         make_test(2, "T2_060_desktop_1440_generous_reading_col", "Desktop 1440x900 provides generous 600-940px reading column", t2_060_desktop_1440_generous_reading_col),
         make_test(2, "T2_061_tablet_768_right_toc_collapse_and_drawer", "Tablet 768x1024 collapses #right-toc & opens #left-sidebar drawer", t2_061_tablet_768_right_toc_collapse_and_drawer),
         make_test(2, "T2_062_mobile_375_drawer_toggle", "Mobile 375x812 hides #left-sidebar initially & toggles cleanly via button", t2_062_mobile_375_drawer_toggle),
-        make_test(2, "T2_063_mobile_375_diagrams_track_a", "Mobile 375x812 Track A diagrams stay >=560px, >=11px text & scrollable", t2_063_mobile_375_diagrams_track_a),
-        make_test(2, "T2_064_mobile_375_diagrams_track_b", "Mobile 375x812 Track B diagrams stay >=560px, >=11px text & scrollable", t2_064_mobile_375_diagrams_track_b),
-        make_test(2, "T2_065_mobile_375_diagrams_track_c", "Mobile 375x812 Track C diagrams stay >=560px, >=11px text & scrollable", t2_065_mobile_375_diagrams_track_c),
-        make_test(2, "T2_066_mobile_375_tables_scrollable", "Mobile 375x812 wide tables sit in scrollable wrapper with zero body overflow", t2_066_mobile_375_tables_scrollable),
+        make_test(2, "T2_063_mobile_375_diagrams_track_a", "Mobile 375x812 Track A (a1-a6) diagrams stay >=560px, >=11px text & scrollable", t2_063_mobile_375_diagrams_track_a),
+        make_test(2, "T2_064_mobile_375_diagrams_track_b", "Mobile 375x812 Track B (b1-b6) diagrams stay >=560px, >=11px text & scrollable", t2_064_mobile_375_diagrams_track_b),
+        make_test(2, "T2_065_mobile_375_diagrams_track_c", "Mobile 375x812 Track C (c1-c6) diagrams stay >=560px, >=11px text & scrollable", t2_065_mobile_375_diagrams_track_c),
+        make_test(2, "T2_066_mobile_375_tables_scrollable", "Mobile 375x812 wide .data-table/.runbook-table sit in scrollable wrapper with zero overflow", t2_066_mobile_375_tables_scrollable),
         make_test(2, "T2_067_mobile_375_header_compact_no_clip", "Mobile 375x812 #llm-header is <=84px tall with zero clipped controls", t2_067_mobile_375_header_compact_no_clip),
-        make_test(2, "T2_068_mobile_375_code_blocks_no_overflow", "Mobile 375x812 pre.code-block scrolls horizontally with zero body overflow", t2_068_mobile_375_code_blocks_no_overflow),
+        make_test(2, "T2_068_mobile_375_code_blocks_no_overflow", "Mobile 375x812 visible pre.code-block scrolls horizontally with zero body overflow", t2_068_mobile_375_code_blocks_no_overflow),
         # Area 2D (14)
         make_test(2, "T2_069_theme_manual_toggle_light_dark", "Manual #theme-toggle flips light <-> dark dataset & body luminance", t2_069_theme_manual_toggle_light_dark),
         make_test(2, "T2_070_theme_persists_across_reload", "Dark theme persists via localStorage['llm-guide:prefs'] across reload", t2_070_theme_persists_across_reload),
@@ -2456,11 +3921,11 @@ def get_tier2_tests() -> list[TestCase]:
         make_test(2, "T2_072_theme_prefers_color_scheme_light", "Fresh session honors prefers-color-scheme: light automatically", t2_072_theme_prefers_color_scheme_light),
         make_test(2, "T2_073_theme_fallback_to_ai_coding_prefs", "/llm/ falls back to root ai-coding-prefs dark theme when llm-guide:prefs unset", t2_073_theme_fallback_to_ai_coding_prefs),
         make_test(2, "T2_074_dark_mode_zero_purple_css_tokens", "Dark mode CSS accent tokens have ZERO forbidden purple/indigo (232°-305°)", t2_074_dark_mode_zero_purple_css_tokens),
-        make_test(2, "T2_075_dark_mode_zero_purple_links_and_nav", "Dark mode links, active nav/TOC & progress bar have ZERO purple/indigo", t2_075_dark_mode_zero_purple_links_and_nav),
-        make_test(2, "T2_076_dark_mode_zero_purple_buttons_badges_callouts", "Dark mode buttons, badges, callouts & lab tabs have ZERO purple/indigo", t2_076_dark_mode_zero_purple_buttons_badges_callouts),
+        make_test(2, "T2_075_dark_mode_zero_purple_links_and_nav", "Dark mode links, .cross-link, active nav/TOC & progress bar across 21 routes have ZERO purple", t2_075_dark_mode_zero_purple_links_and_nav),
+        make_test(2, "T2_076_dark_mode_zero_purple_buttons_badges_callouts", "Dark mode v1+v2 buttons, badges, callouts & editorial boxes have ZERO purple/indigo", t2_076_dark_mode_zero_purple_buttons_badges_callouts),
         make_test(2, "T2_077_dark_mode_no_gradient_text_or_neon_glow", "Dark mode has zero gradient-clipped h1 text & zero neon box-shadow glow", t2_077_dark_mode_no_gradient_text_or_neon_glow),
-        make_test(2, "T2_078_dark_mode_svg_diagram_contrast", "Dark mode SVG diagram labels satisfy >= 3.0 WCAG contrast", t2_078_dark_mode_svg_diagram_contrast),
-        make_test(2, "T2_079_light_mode_svg_diagram_contrast", "Light mode SVG diagram labels satisfy >= 3.0 WCAG contrast", t2_079_light_mode_svg_diagram_contrast),
+        make_test(2, "T2_078_dark_mode_svg_diagram_contrast", "Dark mode SVG diagram labels across a1/a5/b1/b6/c1/c6 satisfy >= 3.0 WCAG contrast", t2_078_dark_mode_svg_diagram_contrast),
+        make_test(2, "T2_079_light_mode_svg_diagram_contrast", "Light mode SVG diagram labels across a1/a5/b1/b6/c1/c6 satisfy >= 3.0 WCAG contrast", t2_079_light_mode_svg_diagram_contrast),
         make_test(2, "T2_080_dark_mode_body_text_wcag_aa", "Dark mode prose text satisfies WCAG AA >= 4.5 contrast", t2_080_dark_mode_body_text_wcag_aa),
         make_test(2, "T2_081_light_mode_body_text_wcag_aa", "Light mode prose text satisfies WCAG AA >= 4.5 contrast", t2_081_light_mode_body_text_wcag_aa),
         make_test(2, "T2_082_dark_mode_labs_controls_contrast", "Dark mode lab controls satisfy >= 3.0 contrast & zero purple", t2_082_dark_mode_labs_controls_contrast),
@@ -2471,7 +3936,7 @@ def get_tier2_tests() -> list[TestCase]:
         make_test(2, "T2_086_search_cjk_roofline_datamove", "Search matches CJK queries '屋顶线' and '数据搬移'", t2_086_search_cjk_roofline_datamove),
         make_test(2, "T2_087_search_cjk_bojie_and_constrained", "Search matches CJK queries '李博杰' and '约束解码'", t2_087_search_cjk_bojie_and_constrained),
         make_test(2, "T2_088_search_en_acronyms_mla_gspo_nvfp4", "Search matches English acronyms MLA, GSPO & NVFP4", t2_088_search_en_acronyms_mla_gspo_nvfp4),
-        make_test(2, "T2_089_search_en_acronyms_camel_mcp", "Search matches English acronyms CaMeL & MCP", t2_089_search_en_acronyms_camel_mcp),
+        make_test(2, "T2_089_search_en_acronyms_camel_mcp", "Search matches English acronyms CaMeL (#c6) & MCP (#c3)", t2_089_search_en_acronyms_camel_mcp),
         make_test(2, "T2_090_search_regex_metachars_safe", "Search safely handles regex metacharacters without SyntaxError", t2_090_search_regex_metachars_safe),
         make_test(2, "T2_091_search_xss_payload_escaped", "Search escapes HTML/script/img XSS payloads in results", t2_091_search_xss_payload_escaped),
         make_test(2, "T2_092_search_escape_and_close_button", "Search modal opens via / & button and dismisses via Esc & close button", t2_092_search_escape_and_close_button),
@@ -2480,17 +3945,54 @@ def get_tier2_tests() -> list[TestCase]:
         make_test(2, "T2_095_font_size_persists_reload", "Selected font size persists across full page reload", t2_095_font_size_persists_reload),
         make_test(2, "T2_096_focus_mode_hides_sidebars", "#focus-mode-toggle hides and restores both sidebars cleanly", t2_096_focus_mode_hides_sidebars),
         make_test(2, "T2_097_prefers_reduced_motion", "prefers-reduced-motion media query reduces transition durations", t2_097_prefers_reduced_motion),
-        make_test(2, "T2_098_single_h1_all_15_routes", "Every one of the 15 canonical routes renders exactly 1 visible h1", t2_098_single_h1_all_15_routes),
-        make_test(2, "T2_099_heading_hierarchy_and_unique_ids", "All 12 chapters have >=4 h2[id] and zero duplicate element IDs", t2_099_heading_hierarchy_and_unique_ids),
-        make_test(2, "T2_100_all_tech_diagrams_aria_attrs", "100% of svg.tech-diagram elements carry role='img' & aria-label", t2_100_all_tech_diagrams_aria_attrs),
-        make_test(2, "T2_101_interactive_controls_accessible_names", "All contracted shell buttons & links have non-empty accessible names", t2_101_interactive_controls_accessible_names),
+        make_test(2, "T2_098_single_h1_all_21_routes", "Every one of the 21 canonical routes renders exactly 1 visible h1", t2_098_single_h1_all_21_routes),
+        make_test(2, "T2_099_heading_hierarchy_and_unique_ids", "All 18 chapters have >=4 h2[id], zero heading-level skips & zero duplicate IDs", t2_099_heading_hierarchy_and_unique_ids),
+        make_test(2, "T2_100_all_tech_diagrams_aria_attrs", "100% of svg.tech-diagram elements across 18 chapters carry role='img' & aria-label", t2_100_all_tech_diagrams_aria_attrs),
+        make_test(2, "T2_101_interactive_controls_accessible_names", "All contracted v1+v2 shell buttons & links have non-empty accessible names", t2_101_interactive_controls_accessible_names),
         make_test(2, "T2_102_html_lang_and_semantic_landmarks", "<html lang='zh...'> & header/nav/main/article/aside landmarks present", t2_102_html_lang_and_semantic_landmarks),
         make_test(2, "T2_103_thought_questions_details_toggle", "Thought-question <details> elements toggle open/closed cleanly", t2_103_thought_questions_details_toggle),
-        make_test(2, "T2_104_optional_deep_progressive_disclosure", "[可选深入] / details.optional-deep progressive disclosure works cleanly", t2_104_optional_deep_progressive_disclosure),
+        make_test(2, "T2_104_optional_deep_progressive_disclosure", "Typed deep-dive details.optional-deep progressive disclosure works cleanly across a1-c6", t2_104_optional_deep_progressive_disclosure),
         make_test(2, "T2_105_pager_boundary_first_and_last", "Pager disables/hides prev on #overview and next on #references", t2_105_pager_boundary_first_and_last),
         make_test(2, "T2_106_resume_banner_hidden_fresh_session", "#resume-banner stays hidden on fresh empty localStorage session", t2_106_resume_banner_hidden_fresh_session),
-        make_test(2, "T2_107_keyboard_tab_navigation_no_trap", "Keyboard Tab advances across controls without entering closed modal", t2_107_keyboard_tab_navigation_no_trap),
-        make_test(2, "T2_108_external_links_valid_and_noopener_all_chapters", "All external links across curriculum have valid hrefs & noopener noreferrer", t2_108_external_links_valid_and_noopener_all_chapters),
+        make_test(2, "T2_107_keyboard_tab_navigation_no_trap", "Keyboard Tab advances across controls without entering closed modal or lightbox", t2_107_keyboard_tab_navigation_no_trap),
+        make_test(2, "T2_108_external_links_valid_and_noopener_all_chapters", "All external links across 18 chapters + overview/references have valid hrefs & noopener noreferrer", t2_108_external_links_valid_and_noopener_all_chapters),
+        # Area 2F (8: T2_109 - T2_116)
+        make_test(2, "T2_109_calc1_vera_rubin_dense_vs_sparse_and_nvfp4_kv", "Calc 1 Vera Rubin dense ridge guard (rejects 50P sparse) & NVFP4 0.5625 B KV width", t2_109_calc1_vera_rubin_dense_vs_sparse_and_nvfp4_kv, needs_browser=False),
+        make_test(2, "T2_110_calc2_korthikanti_sp_toggle_and_cpu_offload_warn", "Calc 2 SP toggle jumps activation >2.5x & cpu_offload cuts activation + warns", t2_110_calc2_korthikanti_sp_toggle_and_cpu_offload_warn, needs_browser=False),
+        make_test(2, "T2_111_calc2_zb2p_and_zbv_zero_bubble_memory_bounds", "Calc 2 ZB2P & ZBV achieve 0% bubble while ZBV keeps 1x PP activation vs ZB2P 2x", t2_111_calc2_zb2p_and_zbv_zero_bubble_memory_bounds, needs_browser=False),
+        make_test(2, "T2_112_calc3_calc4_v2_pipeline_offload_and_mla_prefill_trap", "Calc 3 layer_pipelined/offload reductions & Calc 4 MLA 4x prefill trap + MoE drop", t2_112_calc3_calc4_v2_pipeline_offload_and_mla_prefill_trap, needs_browser=False),
+        make_test(2, "T2_113_calc5_cispo_grad_schulman_kl_and_tis_clamp", "Calc 5 CISPO non-zero grad, Schulman k3>=0 across extremes & TIS drift=1000 clamp", t2_113_calc5_cispo_grad_schulman_kl_and_tis_clamp, needs_browser=False),
+        make_test(2, "T2_114_calc6_anthropic_1h_single_read_penalty_and_openai_1024_floor", "Calc 6 Anthropic 1h K=2 single-read penalty & OpenAI <1024 0% hit floor", t2_114_calc6_anthropic_1h_single_read_penalty_and_openai_1024_floor, needs_browser=False),
+        make_test(2, "T2_115_calc6_sliding_vs_cliff_compaction_cache_degradation", "Calc 6 CliffCompaction beats sliding window on both hit rate & cost", t2_115_calc6_sliding_vs_cliff_compaction_cache_degradation, needs_browser=False),
+        make_test(2, "T2_116_react_scenarios_3_and_4_bounds_and_ablation", "ReAct Scenarios 3 (MCP Rug-Pull/Saga) & 4 (Interleaved/Cliff) clamp bounds & ablate", t2_116_react_scenarios_3_and_4_bounds_and_ablation),
+        # Area 2G (14: T2_117 - T2_130)
+        make_test(2, "T2_117_calc7_moe_low_batch_b1_slowdown_warning", "Calc 7 DeepSeek-V3 MoE B=1 slowdown (0.955x < 1.0) emits warning & rebounds at B=64/256", t2_117_calc7_moe_low_batch_b1_slowdown_warning, needs_browser=False),
+        make_test(2, "T2_118_calc7_alpha_one_singularity_guard", "Calc 7 guards alpha->1.0 geometric 0/0 singularity cleanly to E[tau]=gamma+1", t2_118_calc7_alpha_one_singularity_guard, needs_browser=False),
+        make_test(2, "T2_119_calc7_high_batch_saturation_warning_vs_magicdec", "Calc 7 dense B=256 > B_be=162 saturation warning vs MagicDec S=32768 2.63x speedup", t2_119_calc7_high_batch_saturation_warning_vs_magicdec, needs_browser=False),
+        make_test(2, "T2_120_calc7_subnormal_min_value_finiteness", "Calc 7 handles Number.MIN_VALUE subnormal and zero/negative inputs with zero NaN", t2_120_calc7_subnormal_min_value_finiteness, needs_browser=False),
+        make_test(2, "T2_121_calc8_n1_single_rank_graceful_clamp", "Calc 8 N=1 single-rank clamps cleanly across all 4 collectives with zero NaN", t2_121_calc8_n1_single_rank_graceful_clamp, needs_browser=False),
+        make_test(2, "T2_122_calc8_m0_zero_message_graceful_clamp", "Calc 8 M=0 zero-byte message clamps cleanly with zero NaN/Infinity", t2_122_calc8_m0_zero_message_graceful_clamp, needs_browser=False),
+        make_test(2, "T2_123_calc8_n_gt_max_domain_warning", "Calc 8 warns on N > maxDomain (NVLink4 N=16, NVL72 N=128) and clears at N=72", t2_123_calc8_n_gt_max_domain_warning, needs_browser=False),
+        make_test(2, "T2_124_calc8_sm_occupancy_tax_widens_effective_compute", "Calc 8 NCCL SM occupancy tax widens effective compute vs DeepEP IBGDA 0% tax", t2_124_calc8_sm_occupancy_tax_widens_effective_compute, needs_browser=False),
+        make_test(2, "T2_125_calc8_rocev2_ecmp_vs_uec_spray_no_sharp_fallback", "Calc 8 RoCEv2 ECMP vs UEC 800G Spray signal no-SHARP fallback & UEC beats RoCEv2", t2_125_calc8_rocev2_ecmp_vs_uec_spray_no_sharp_fallback, needs_browser=False),
+        make_test(2, "T2_126_calc8_subnormal_min_value_finiteness", "Calc 8 handles Number.MIN_VALUE subnormal inputs with zero NaN/Infinity", t2_126_calc8_subnormal_min_value_finiteness, needs_browser=False),
+        make_test(2, "T2_127_calc9_rogan_gladen_singularity_guard", "Calc 9 guards Rogan-Gladen Sens+Spec<=1.0 singularity with finite fallback + warning", t2_127_calc9_rogan_gladen_singularity_guard, needs_browser=False),
+        make_test(2, "T2_128_calc9_cohen_kappa_singularity_guard", "Calc 9 guards Cohen kappa 1-p_e=0 / N=0 degenerate matrices cleanly + warns", t2_128_calc9_cohen_kappa_singularity_guard, needs_browser=False),
+        make_test(2, "T2_129_calc9_constrained_decoding_monotonicity", "Calc 9 syntax error monotonically degrades pass^k & constrainedDecoding forces p_syn=0", t2_129_calc9_constrained_decoding_monotonicity, needs_browser=False),
+        make_test(2, "T2_130_calc9_subnormal_min_value_finiteness", "Calc 9 handles Number.MIN_VALUE across all 11 numeric parameters with zero NaN", t2_130_calc9_subnormal_min_value_finiteness, needs_browser=False),
+        # Area 2H (12: T2_131 - T2_142)
+        make_test(2, "T2_131_code_tabs_keyboard_navigation", ".code-tabs[data-code-tabs] supports ArrowRight/ArrowLeft/Home/End keyboard ARIA nav", t2_131_code_tabs_keyboard_navigation),
+        make_test(2, "T2_132_mobile_toc_responsive_visibility_and_jump", "#mobile-toc visible <=1200px, hidden >1200px, jumps & auto-closes at 375px", t2_132_mobile_toc_responsive_visibility_and_jump),
+        make_test(2, "T2_133_diagram_lightbox_open_esc_close_focus_no_body_lock", "#diagram-lightbox opens with html.lightbox-open (ZERO body lock) & restores focus on Esc/button", t2_133_diagram_lightbox_open_esc_close_focus_no_body_lock),
+        make_test(2, "T2_134_toggle_deep_dives_expand_collapse_all", "#toggle-deep-dives expands and collapses 100% of chapter details.optional-deep", t2_134_toggle_deep_dives_expand_collapse_all),
+        make_test(2, "T2_135_deeplink_inside_closed_details_auto_opens", "Fresh deep-link #<ch>/<slug> inside closed <details> auto-opens ancestor <details>", t2_135_deeplink_inside_closed_details_auto_opens),
+        make_test(2, "T2_136_search_strips_svg_text_no_pollution", "Section-level search strips <svg> text so SVG-only labels yield 0 false hits", t2_136_search_strips_svg_text_no_pollution),
+        make_test(2, "T2_137_search_track_filter_chips_narrow_results", "#search-track-filters 7 Track chips accurately filter & restore search results", t2_137_search_track_filter_chips_narrow_results),
+        make_test(2, "T2_138_search_cmd_ctrl_k_shortcut_opens_modal", "Ctrl+K and Cmd/Meta+K shortcuts open #search-modal and focus #search-input", t2_138_search_cmd_ctrl_k_shortcut_opens_modal),
+        make_test(2, "T2_139_chapter_mastery_toggle_persists_reload_and_sidebar", ".chapter-mastery-btn persists completedChapters across reload & updates sidebar", t2_139_chapter_mastery_toggle_persists_reload_and_sidebar),
+        make_test(2, "T2_140_css_hygiene_no_body_scroll_lock_bare_svg_or_smooth_scroll", "llm/styles.css has zero body.*-open lock, bare svg{}, scroll-padding-top or smooth scroll", t2_140_css_hygiene_no_body_scroll_lock_bare_svg_or_smooth_scroll, needs_browser=False),
+        make_test(2, "T2_141_dark_mode_v2_editorial_components_contrast_no_purple", "All v2 editorial components pass zero-purple (dark) & WCAG AA >=4.5 contrast (dark+light)", t2_141_dark_mode_v2_editorial_components_contrast_no_purple),
+        make_test(2, "T2_142_right_toc_progress_and_back_to_top_controls", "Right TOC .toc-progress updates on scroll, keeps active link visible & #back-to-top-btn scrolls top", t2_142_right_toc_progress_and_back_to_top_controls),
     ]
-    assert len(tests) == 108, f"Expected exactly 108 Tier 2 tests, got {len(tests)}"
+    assert len(tests) == 142, f"Expected exactly 142 Tier 2 tests, got {len(tests)}"
     return tests

@@ -1,12 +1,12 @@
-"""Tier 1: Opaque-Box Feature Coverage Suite (114 Tests: T1_001 - T1_114).
+"""Tier 1: Opaque-Box Feature Coverage Suite v2 (183 Tests: T1_001 - T1_183).
 
-Category-partitioned happy-path coverage across all 18 deliverable features in PROJECT.md §3:
-- Area 1A (T1_001-T1_010): Endpoint, Root Integration, Static Assets, Zero Errors & JS Registry (10)
-- Area 1B (T1_011-T1_027): Canonical Routing, Navigation & TOC Across All 15 Routes (17)
-- Area 1C (T1_028-T1_035): Module 0 Overview & Bojie Li Attribution (8)
-- Area 1D (T1_036-T1_071): 12-Chapter 8-Part Anatomy, SVG Semantics & 2025-2026 Frontier Topics (36)
-- Area 1E (T1_072-T1_106): Pure Math Engine Golden Vectors & Live Browser Interactive Labs (35)
-- Area 1F (T1_107-T1_114): CI Workflow, Static Syntax & Repo Safety Checks (8)
+Category-partitioned happy-path coverage across all 24 deliverable features in PROJECT.md §3 & §5:
+- Area 1A (T1_001-T1_011): Endpoint, Root Integration, Assets, Zero Errors, v1+v2 Shell & JS Registry (11)
+- Area 1B (T1_012-T1_034): Canonical Routing (21 Routes), Deep Links (<details> auto-open) & Code UI (23)
+- Area 1C (T1_035-T1_044): Module 0 v2 (4 Roles, 4 Tables, 1-Turn Anatomy) & Annotated #references (10)
+- Area 1D (T1_045-T1_116): 18 Core Chapters x 4 (Anatomy, >=9K CJK Depth, SVG Semantics, Frontier Topics) (72)
+- Area 1E (T1_117-T1_174): Calc Engine Exports, Presets, 27 v1 + 19 v2 Golden Tests, 11 Mounts & 10-Tab #labs (58)
+- Area 1F (T1_175-T1_183): CI 15-JS Gate, 12-Script Order, Stdlib Unittest, Zero-CDN & v2 CSS Hygiene (9)
 """
 
 from __future__ import annotations
@@ -21,11 +21,36 @@ from urllib.parse import urljoin
 
 from .common import (
     CANONICAL_ROUTES,
+    CONTRACTED_SEARCH_TRACK_FILTERS,
     CONTRACTED_SHELL_IDS,
+    CONTRACTED_V2_COMPONENT_CLASSES,
+    CONTRACTED_V2_SHELL_IDS,
     CORE_CHAPTERS,
+    DESC_AGENT_PASS_AT_K,
+    DESC_AGENT_PASS_POW_K,
+    DESC_AGENT_P_STEP_REQ,
+    DESC_AGENT_P_TASK,
     DESC_BUBBLE_PCT,
     DESC_BUBBLE_TIME,
+    DESC_CALC2_ACT_ATTN_SHARE,
+    DESC_CALC2_ACT_STAGE_PEAK,
+    DESC_CALC2_MFU_BREAKDOWN,
+    DESC_CALC2_MFU_PCT,
+    DESC_CALC2_PP_ACT_MULT,
+    DESC_CALC2_RECOMPUTE_FLOPS,
+    DESC_CALC2_RECOMPUTE_OVERHEAD_PCT,
+    DESC_CALC2_USEFUL_FLOPS,
+    DESC_CALC3_EXPOSED_KV_MS,
+    DESC_CALC3_TTFT_MS,
+    DESC_CALC4_MLA_PREFILL_ABSORBED,
+    DESC_CALC4_MLA_PREFILL_DECOMPRESSED,
+    DESC_CALC4_MLA_PREFILL_RATIO,
+    DESC_CALC4_MOE_DROPPED_PCT,
+    DESC_CALC6_ACTIVE_CACHED,
+    DESC_CALC6_ACTIVE_COST,
+    DESC_CALC6_ACTIVE_HIT_RATE,
     DESC_CALC6_ACTIVE_MUTATED_COST,
+    DESC_CALC6_BREAKEVEN_READS,
     DESC_CALC6_CACHED,
     DESC_CALC6_COST_MULT,
     DESC_CALC6_HIT_RATE,
@@ -33,25 +58,57 @@ from .common import (
     DESC_CALC6_STABLE_COST,
     DESC_CALC6_TOTAL_IN,
     DESC_CALC6_UNCACHED,
+    DESC_CISPO_GRAD_MULT,
+    DESC_COMM_A2A_DEEPEP_US,
+    DESC_COMM_A2A_NCCL_US,
+    DESC_COMM_A2A_ROCE_US,
+    DESC_COMM_A2A_UCCL_US,
+    DESC_COMM_CROSSOVER_MB,
+    DESC_COMM_RING_BUSBW,
+    DESC_COMM_RING_US,
+    DESC_COMM_SHARP_BUSBW,
+    DESC_COMM_SHARP_US,
+    DESC_COMM_TREE_US,
     DESC_DAPO_SKIP,
     DESC_DRGRPO_ADV,
     DESC_DRGRPO_WEIGHTS,
     DESC_GRPO_ADV,
+    DESC_GRPO_CLIPPED_GRAD_MULT,
     DESC_GRPO_WEIGHTS,
     DESC_GSPO_RATIO,
+    DESC_JUDGE_KAPPA,
+    DESC_JUDGE_PE,
+    DESC_JUDGE_PO,
+    DESC_JUDGE_SENS,
+    DESC_JUDGE_SPEC,
+    DESC_JUDGE_THETA_CORR,
+    DESC_KL_K1,
+    DESC_KL_K2,
+    DESC_KL_K3,
     DESC_KV_BYTES_PER_TOK,
     DESC_KV_TOTAL,
+    DESC_RLOO_ADV,
+    DESC_SPEC_BREAK_EVEN_BATCH,
+    DESC_SPEC_EXPECTED_TOKENS,
+    DESC_SPEC_SPEEDUP,
     DESC_STATIC_MEM,
+    DESC_TIS_WEIGHT,
     DESC_YARN_ATTN_SCALE,
     HUB_LAB_MOUNT_SELECTOR,
+    MIN_CORE_CHAPTER_CJK,
+    NEW_V2_CHAPTERS,
     QUANT_MATH_CHAPTERS,
+    REQUIRED_CALC_FUNCTIONS,
     REQUIRED_GPU_PRESETS,
     REQUIRED_LAB_IDS,
     REQUIRED_LLM_JS_FILES,
     REQUIRED_MODEL_PRESETS,
+    REQUIRED_REACT_SCENARIO_IDS,
     TestCase,
     TestSession,
+    assert_ci_gates_all_js,
     assert_clean_page,
+    assert_deep_link_opens_details,
     assert_lab_mounted,
     assert_rel_close,
     assert_single_h1,
@@ -62,24 +119,34 @@ from .common import (
     calc4_params,
     calc5_params,
     calc6_params,
+    calc7_params,
+    calc8_params,
+    calc9_params,
     calc_call,
     capture_lab_snapshot,
     check_python_file_stdlib_only,
     click_button_matching,
     detect_active_hub_lab_id,
     determine_rl_group_scale,
+    find_closed_details_anchor,
     get_active_nav_chapters,
+    get_hub_lab_tabs,
     get_visible_lab_mount,
     goto_llm,
+    lab_mount_selector,
     make_test,
     mutate_lab_and_assert_reactive,
     normalize_bytes_from_path,
+    normalize_mb_from_path,
+    normalize_pct_from_path,
     normalize_percent,
+    normalize_us_from_path,
     require_extracted,
     run_calc_node,
     run_cmd,
     run_node_check,
     select_option_matching,
+    strip_hash_comments,
     wait_for_route_settled,
 )
 
@@ -165,7 +232,9 @@ def t1_004_relative_favicon_and_assets_http200(session: TestSession) -> None:
         )
 
         assert assets["styles"], "Expected at least one local stylesheet in llm/index.html"
-        assert assets["scripts"], "Expected local scripts in llm/index.html"
+        assert len(assets["scripts"]) >= len(REQUIRED_LLM_JS_FILES), (
+            f"Expected >= {len(REQUIRED_LLM_JS_FILES)} local scripts in llm/index.html, got {len(assets['scripts'])}"
+        )
         for ref in assets["styles"] + assets["scripts"]:
             assert not re.match(r"^(https?:)?//", ref, re.I), f"Non-relative asset URL: {ref!r}"
             resolved = urljoin(page.url, ref)
@@ -210,7 +279,9 @@ def t1_006_window_llmguide_namespace_contract(session: TestSession) -> None:
     )
     assert contract["exists"], "window.LLMGuide namespace missing"
     assert contract["tracksIsArr"] and contract["tracksLen"] >= 3, f"Invalid tracks: {contract}"
-    assert contract["manifestIsArr"] and contract["manifestLen"] >= 15, f"Invalid manifest: {contract}"
+    assert contract["manifestIsArr"] and contract["manifestLen"] >= len(CANONICAL_ROUTES), (
+        f"Invalid manifestLen (expected >= {len(CANONICAL_ROUTES)}): {contract}"
+    )
     expected_chapters = {"overview", *CORE_CHAPTERS, "references"}
     missing_ch = expected_chapters - set(contract["chapterKeys"])
     assert not missing_ch, f"Missing registered chapters in window.LLMGuide.chapters: {sorted(missing_ch)}"
@@ -236,7 +307,6 @@ def t1_007_shell_dom_controls_contract(session: TestSession) -> None:
         CONTRACTED_SHELL_IDS,
     )
     assert not missing, f"Missing contracted shell DOM IDs: {missing}"
-    # Verify main#main-content and article#chapter-content semantic tags
     tags = page.evaluate(
         """() => ({
             main: document.getElementById('main-content')?.tagName.toLowerCase(),
@@ -248,7 +318,38 @@ def t1_007_shell_dom_controls_contract(session: TestSession) -> None:
     assert_clean_page(tel, "T1_007")
 
 
-def t1_008_sidebar_contains_all_15_routes(session: TestSession) -> None:
+def t1_008_v2_shell_lightbox_and_search_filters_contract(session: TestSession) -> None:
+    page, tel = session.get_readonly_page()
+    goto_llm(page, session.base_url, "overview")
+    audit = page.evaluate(
+        """(args) => {
+            const missing = args.v2Ids.filter(id => !document.getElementById(id));
+            const lb = document.getElementById('diagram-lightbox');
+            const chips = Array.from(document.querySelectorAll('#search-track-filters .search-filter-chip[data-track]'))
+                .map(el => (el.getAttribute('data-track') || '').trim());
+            return {
+                missing,
+                lbRole: lb ? (lb.getAttribute('role') || '') : '',
+                lbModal: lb ? (lb.getAttribute('aria-modal') || '') : '',
+                lbHidden: lb ? (lb.getAttribute('aria-hidden') || '') : '',
+                chips,
+            };
+        }""",
+        {"v2Ids": CONTRACTED_V2_SHELL_IDS},
+    )
+    assert not audit["missing"], f"Missing contracted v2 shell DOM IDs: {audit['missing']}"
+    assert audit["lbRole"] == "dialog" and audit["lbModal"] == "true", (
+        f"#diagram-lightbox missing role='dialog' aria-modal='true': {audit}"
+    )
+    assert audit["lbHidden"] == "true", f"#diagram-lightbox should start aria-hidden='true': {audit}"
+    missing_tracks = set(CONTRACTED_SEARCH_TRACK_FILTERS) - set(audit["chips"])
+    assert not missing_tracks, (
+        f"#search-track-filters missing .search-filter-chip[data-track] for: {sorted(missing_tracks)} (saw {audit['chips']})"
+    )
+    assert_clean_page(tel, "T1_008")
+
+
+def t1_009_sidebar_contains_all_21_routes(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "overview")
     links = page.evaluate(
@@ -265,11 +366,13 @@ def t1_008_sidebar_contains_all_15_routes(session: TestSession) -> None:
             f"Sidebar link for {route} has href={by_ch[route]['href']!r}, expected '#{route}'"
         )
         assert by_ch[route]["text"], f"Sidebar link for {route} has empty text"
-    assert len(links) >= 15
-    assert_clean_page(tel, "T1_008")
+    assert len(links) >= len(CANONICAL_ROUTES), (
+        f"Expected >= {len(CANONICAL_ROUTES)} sidebar links, got {len(links)}"
+    )
+    assert_clean_page(tel, "T1_009")
 
 
-def t1_009_anti_fouc_head_script_present(session: TestSession) -> None:
+def t1_010_anti_fouc_head_script_present(session: TestSession) -> None:
     html_path = session.root_dir / "llm" / "index.html"
     assert html_path.is_file(), f"Missing {html_path}"
     raw = html_path.read_text(encoding="utf-8")
@@ -287,7 +390,7 @@ def t1_009_anti_fouc_head_script_present(session: TestSession) -> None:
     )
 
 
-def t1_010_static_html_and_code_escaping_integrity(session: TestSession) -> None:
+def t1_011_static_html_and_code_escaping_integrity(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "overview")
     raw_issues = page.evaluate(
@@ -303,7 +406,6 @@ def t1_010_static_html_and_code_escaping_integrity(session: TestSession) -> None
     )
     assert not raw_issues, f"Raw forbidden tags in chapter HTML: {raw_issues}"
 
-    # Verify rendered pre.code-block code contains only SPAN descendants (no unescaped <tag>)
     for ch in CORE_CHAPTERS:
         goto_llm(page, session.base_url, ch)
         bad_tags = page.evaluate(
@@ -320,11 +422,11 @@ def t1_010_static_html_and_code_escaping_integrity(session: TestSession) -> None
             }"""
         )
         assert not bad_tags, f"[{ch}] Unescaped HTML element(s) parsed inside pre.code-block code: {bad_tags}"
-    assert_clean_page(tel, "T1_010")
+    assert_clean_page(tel, "T1_011")
 
 
 # ---------------------------------------------------------------------------
-# Area 1B: Canonical Routing, Navigation & TOC Across All 15 Routes
+# Area 1B: Canonical Routing, Navigation & TOC Across All 21 Routes
 # ---------------------------------------------------------------------------
 
 def _assert_canonical_route(session: TestSession, route: str) -> None:
@@ -350,7 +452,12 @@ def _assert_canonical_route(session: TestSession, route: str) -> None:
                 if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
                 return true;
             };
-            const labsTabs = document.querySelectorAll('#chapter-content .lab-tabs button, #chapter-content .lab-tabs [role="tab"]');
+            const outerHubTabs = Array.from(document.querySelectorAll('#chapter-content .lab-tabs'))
+                .find(el => !el.closest('.lab-card, .lab-mount'));
+            const labsTabs = outerHubTabs
+                ? Array.from(outerHubTabs.querySelectorAll('button, [role="tab"]'))
+                    .filter(b => !b.closest('.lab-card, .lab-mount'))
+                : [];
             return {
                 textLen: article ? article.innerText.trim().length : 0,
                 tocCount: tocLinks.length,
@@ -377,7 +484,9 @@ def _assert_canonical_route(session: TestSession, route: str) -> None:
         assert stats["nextEnabled"], "[overview] #next-chapter-btn must be enabled"
     elif route == "labs":
         assert stats["textLen"] >= 150, f"[labs] Too short: {stats['textLen']} chars"
-        assert stats["labsTabCount"] >= 7, f"[labs] Expected >= 7 .lab-tabs buttons, got {stats['labsTabCount']}"
+        assert stats["labsTabCount"] >= len(REQUIRED_LAB_IDS), (
+            f"[labs] Expected >= {len(REQUIRED_LAB_IDS)} .lab-tabs buttons, got {stats['labsTabCount']}"
+        )
         assert stats["prevEnabled"] and stats["nextEnabled"], "[labs] Pager buttons must be valid"
     elif route == "references":
         assert stats["textLen"] >= 400, f"[references] Too short: {stats['textLen']} chars"
@@ -386,26 +495,34 @@ def _assert_canonical_route(session: TestSession, route: str) -> None:
     assert_clean_page(tel, f"route:{route}")
 
 
-def t1_026_deep_link_sub_anchor_routing(session: TestSession) -> None:
+def t1_033_deep_link_sub_anchor_routing(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
-        for target_ch in ("a1", "b4", "c2"):
+        details_target: tuple[str, str] | None = None
+        for target_ch in ("a1", "a5", "b4", "b6", "c2", "c6"):
             goto_llm(page, session.base_url, target_ch)
             slugs = page.evaluate(
-                """() => Array.from(document.querySelectorAll('#chapter-content h2[id]')).map(h => h.id)"""
+                "() => Array.from(document.querySelectorAll('#chapter-content h2[id]')).map(h => h.id)"
             )
             assert len(slugs) >= 2, f"[{target_ch}] Expected >= 2 h2[id] headings for deep-link discovery"
+            if details_target is None:
+                anchor = find_closed_details_anchor(page)
+                if anchor and anchor.get("id"):
+                    details_target = (target_ch, anchor["id"])
             slug = slugs[1]
             goto_llm(page, session.base_url, "overview")
             goto_llm(page, session.base_url, f"{target_ch}/{slug}", expected_chapter=target_ch)
             assert get_active_nav_chapters(page) == [target_ch]
             exists = page.evaluate("""(s) => !!document.getElementById(s)""", slug)
             assert exists, f"Deep-link target #{slug} missing in rendered #{target_ch}"
-        assert_clean_page(tel, "T1_026")
+        if details_target is not None:
+            goto_llm(page, session.base_url, "overview")
+            assert_deep_link_opens_details(page, session.base_url, details_target[0], details_target[1])
+        assert_clean_page(tel, "T1_033")
 
 
-def t1_027_code_block_syntax_highlight_and_copy_ui(session: TestSession) -> None:
+def t1_034_code_block_syntax_highlight_and_copy_ui(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
-    for ch in ("a2", "b1", "c1"):
+    for ch in ("a2", "a5", "b1", "b6", "c1", "c3"):
         goto_llm(page, session.base_url, ch)
         blocks = page.evaluate(
             """() => Array.from(document.querySelectorAll('#chapter-content pre.code-block'))
@@ -426,7 +543,9 @@ def t1_027_code_block_syntax_highlight_and_copy_ui(session: TestSession) -> None
                 const findCopyBtn = (root) => {
                     if (!root) return null;
                     for (const btn of root.querySelectorAll('button')) {
-                        if (!btn.closest('.lab-mount, .lab-card')) return btn;
+                        if (btn.closest('.lab-mount, .lab-card, .code-tablist')) continue;
+                        if (btn.getAttribute('role') === 'tab') continue;
+                        return btn;
                     }
                     return null;
                 };
@@ -436,47 +555,53 @@ def t1_027_code_block_syntax_highlight_and_copy_ui(session: TestSession) -> None
         )
         assert blocks, f"[{ch}] No pre.code-block found"
         for idx, blk in enumerate(blocks):
-            assert blk["lines"] >= 4, f"[{ch}] Code block #{idx} has only {blk['lines']} non-empty lines"
+            assert blk["lines"] >= 1, f"[{ch}] Code block #{idx} is empty (0 non-empty lines)"
             assert blk["hasCopyBtn"], f"[{ch}] Code block #{idx} missing copy <button>"
             assert blk["spans"] > 0 or blk["hasLang"], (
                 f"[{ch}] Code block #{idx} lacks syntax highlight spans and data-lang"
             )
-    assert_clean_page(tel, "T1_027")
+    assert_clean_page(tel, "T1_034")
 
 
 # ---------------------------------------------------------------------------
-# Area 1C: Module 0 Overview & Bojie Li Attribution (#overview & #references)
+# Area 1C: Module 0 v2 Overview & Annotated #references
 # ---------------------------------------------------------------------------
 
-def t1_028_overview_unifying_stack_thesis(session: TestSession) -> None:
+def t1_035_overview_unifying_stack_thesis(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "overview")
     text = page.locator("#chapter-content").inner_text()
     assert re.search(r"数据搬移|物理约束|Roofline|HBM", text, re.I), "Overview missing Infra pillar thesis"
     assert re.search(r"参数|梯度|训练|RL|缩放", text, re.I), "Overview missing Training pillar thesis"
     assert re.search(r"上下文|Context|Harness|工具|闭环", text, re.I), "Overview missing Agent pillar thesis"
-    assert_clean_page(tel, "T1_028")
+    assert_clean_page(tel, "T1_035")
 
 
-def t1_029_overview_role_based_reading_paths(session: TestSession) -> None:
+def t1_036_overview_role_based_reading_paths(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "overview")
     text = page.locator("#chapter-content").inner_text()
-    assert re.search(r"Infra|基础设施|推理|系统", text, re.I), "Overview missing Infra role reading path"
-    assert re.search(r"训练|算法|Pre-?train|Post-?train|RL", text, re.I), "Overview missing Training role path"
-    assert re.search(r"Agent|应用|Harness", text, re.I), "Overview missing Agent role reading path"
+    assert re.search(r"Infra|基础设施|推理|系统|Serving", text, re.I), "Overview missing Infra/Serving role track"
+    assert re.search(r"预训练|架构|Pre-?train|Architecture|集群", text, re.I), "Overview missing Arch/Pre-Training role track"
+    assert re.search(r"后训练|Post-?train|RLVR|Agentic\s*RL|强化学习", text, re.I), "Overview missing Post-Training/RL role track"
+    assert re.search(r"Agent|智能体|Harness|应用", text, re.I), "Overview missing Agent Systems role track"
     internal_links = page.evaluate(
         """() => Array.from(document.querySelectorAll('#chapter-content a[href^="#"]'))
-            .map(a => a.getAttribute('href'))
-            .filter(h => /^#[abc][1-4]/.test(h || ''))"""
+            .map(a => a.getAttribute('href') || '')
+            .filter(h => /^#[abc][1-6](?:\\/|$)/.test(h))
+            .map(h => h.slice(1).split('/')[0])"""
     )
-    assert len(set(internal_links)) >= 4, (
-        f"Expected >= 4 internal chapter links in #overview role paths, got {internal_links}"
+    unique_ch = set(internal_links)
+    assert len(unique_ch) >= 6, (
+        f"Expected >= 6 distinct internal chapter links in #overview role paths, got {sorted(unique_ch)}"
     )
-    assert_clean_page(tel, "T1_029")
+    assert any(ch in unique_ch for ch in NEW_V2_CHAPTERS), (
+        f"Overview role paths should link into v2 chapters {NEW_V2_CHAPTERS}, saw {sorted(unique_ch)}"
+    )
+    assert_clean_page(tel, "T1_036")
 
 
-def t1_030_overview_key_numbers_table(session: TestSession) -> None:
+def t1_037_overview_key_numbers_table(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "overview")
     info = page.evaluate(
@@ -490,22 +615,54 @@ def t1_030_overview_key_numbers_table(session: TestSession) -> None:
             };
         }"""
     )
-    assert info["tableCount"] >= 1 and info["maxRows"] >= 5, (
-        f"Expected Key Numbers .data-table with >= 5 rows in #overview, got {info['tableCount']} tables, maxRows={info['maxRows']}"
+    assert info["tableCount"] >= 4 and info["maxRows"] >= 5, (
+        f"Expected >= 4 Key Numbers .data-table (maxRows >= 5) in v2 #overview, "
+        f"got {info['tableCount']} tables, maxRows={info['maxRows']}"
     )
     text = info["text"]
     for pat, lbl in [
         (r"H100", "H100"),
         (r"B200|GB200|GB300", "Blackwell"),
+        (r"Vera\s*Rubin|Rubin", "Vera Rubin"),
         (r"BF16|FP8|FP4", "precision"),
         (r"(?<![A-Za-z])GB(?![A-Za-z])", "GB"),
         (r"(?<![A-Za-z])GiB(?![A-Za-z])", "GiB"),
+        (r"Firecracker", "Firecracker"),
+        (r"XGrammar", "XGrammar"),
+        (r"pass\^?k|CaMeL", "pass^k/CaMeL"),
     ]:
-        assert re.search(pat, text), f"Key Numbers table/overview missing {lbl} ({pat})"
-    assert_clean_page(tel, "T1_030")
+        assert re.search(pat, text, re.I), f"Key Numbers matrix/overview missing {lbl} ({pat})"
+    assert_clean_page(tel, "T1_037")
 
 
-def t1_031_overview_bojie_li_methodology_reference(session: TestSession) -> None:
+def t1_038_overview_end_to_end_turn_anatomy(session: TestSession) -> None:
+    page, tel = session.get_readonly_page()
+    goto_llm(page, session.base_url, "overview")
+    info = page.evaluate(
+        """() => {
+            const root = document.querySelector('#chapter-content');
+            const timelines = root.querySelectorAll('.step-timeline');
+            const items = root.querySelectorAll('.step-timeline .step-item');
+            const svgs = Array.from(root.querySelectorAll('svg.tech-diagram')).map(s => ({
+                vb: s.getAttribute('viewBox') || '',
+                role: s.getAttribute('role') || '',
+                aria: (s.getAttribute('aria-label') || '').trim(),
+                prims: s.querySelectorAll('rect, circle, ellipse, path, polygon, line').length,
+            }));
+            return { timelines: timelines.length, items: items.length, svgs };
+        }"""
+    )
+    assert info["timelines"] >= 1 and info["items"] >= 4, (
+        f"#overview missing End-to-End 1-Turn .step-timeline with >= 4 .step-item: {info}"
+    )
+    assert info["svgs"], "#overview missing End-to-End 1-Turn Agent Anatomy svg.tech-diagram"
+    assert any(s["vb"] and s["role"] == "img" and s["aria"] and s["prims"] >= 3 for s in info["svgs"]), (
+        f"#overview SVG lacks valid viewBox/role/aria-label/primitives: {info['svgs']}"
+    )
+    assert_clean_page(tel, "T1_038")
+
+
+def t1_039_overview_bojie_li_methodology_reference(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "overview")
     text = page.locator("#chapter-content").inner_text()
@@ -515,10 +672,10 @@ def t1_031_overview_bojie_li_methodology_reference(session: TestSession) -> None
     assert re.search(r"数据搬移", text), "#overview missing 数据搬移 methodology anchor"
     assert re.search(r"约束|Roofline", text, re.I), "#overview missing 约束/Roofline methodology anchor"
     assert re.search(r"Agent\s*=\s*(LLM|Model)", text, re.I), "#overview missing Agent = LLM / Model formula"
-    assert_clean_page(tel, "T1_031")
+    assert_clean_page(tel, "T1_039")
 
 
-def t1_032_references_exact_sister_titles_and_github_urls(session: TestSession) -> None:
+def t1_040_references_exact_sister_titles_and_github_urls(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "references")
     text = page.locator("#chapter-content").inner_text()
@@ -537,10 +694,10 @@ def t1_032_references_exact_sister_titles_and_github_urls(session: TestSession) 
         assert {"noopener", "noreferrer"}.issubset(rel_tokens), (
             f"Bojie Li GitHub link {l['href']} missing rel='noopener noreferrer': got {l['rel']!r}"
         )
-    assert_clean_page(tel, "T1_032")
+    assert_clean_page(tel, "T1_040")
 
 
-def t1_033_references_bibtex_entries_both_books(session: TestSession) -> None:
+def t1_041_references_bibtex_entries_both_books(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "references")
     code_text = page.evaluate(
@@ -564,10 +721,10 @@ def t1_033_references_bibtex_entries_both_books(session: TestSession) -> None:
     )
     assert has_agent, "Missing valid BibTeX @book entry for ai-agent-book (Bojie Li, 2026)"
     assert has_infra, "Missing valid BibTeX @book entry for ai-infra-book (Bojie Li, 2026)"
-    assert_clean_page(tel, "T1_033")
+    assert_clean_page(tel, "T1_041")
 
 
-def t1_034_references_colophon_and_translated_books(session: TestSession) -> None:
+def t1_042_references_colophon_and_translated_books(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "references")
     text = page.locator("#chapter-content").inner_text()
@@ -577,10 +734,10 @@ def t1_034_references_colophon_and_translated_books(session: TestSession) -> Non
     assert re.search(r"图解大模型|Hands-On Large Language Models|9787115670830|图解\s*DeepSeek", text, re.I), (
         "#references missing disambiguation of Bojie Li's 2025 translated books"
     )
-    assert_clean_page(tel, "T1_034")
+    assert_clean_page(tel, "T1_042")
 
 
-def t1_035_references_primary_source_index(session: TestSession) -> None:
+def t1_043_references_primary_source_index(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, "references")
     data = page.evaluate(
@@ -593,103 +750,165 @@ def t1_035_references_primary_source_index(session: TestSession) -> None:
             };
         }"""
     )
-    assert len(data["uniqueHrefs"]) >= 8, (
-        f"Expected >= 8 distinct primary-source https:// links in #references, got {len(data['uniqueHrefs'])}"
+    assert len(data["uniqueHrefs"]) >= 20, (
+        f"Expected >= 20 distinct primary-source https:// links in v2 #references, got {len(data['uniqueHrefs'])}"
     )
     joined = data["text"] + " " + " ".join(data["uniqueHrefs"])
     assert re.search(r"arXiv:|arxiv\.org", joined, re.I), "#references missing arXiv citations"
     assert re.search(r"modelcontextprotocol|a2a-protocol|nvidia|anthropic|github\.com", joined, re.I), (
         "#references missing official primary-source specs/blogs"
     )
-    assert_clean_page(tel, "T1_035")
+    assert_clean_page(tel, "T1_043")
+
+
+def t1_044_references_citing_chapter_backlinks(session: TestSession) -> None:
+    page, tel = session.get_readonly_page()
+    goto_llm(page, session.base_url, "references")
+    backlinks = page.evaluate(
+        """() => Array.from(document.querySelectorAll('#chapter-content a[href^="#"]'))
+            .map(a => (a.getAttribute('href') || '').trim())
+            .filter(h => /^#[abc][1-6](?:\\/|$)/.test(h))
+            .map(h => h.slice(1).split('/')[0])"""
+    )
+    unique_ch = set(backlinks)
+    assert len(unique_ch) >= 12, (
+        f"#references missing citing-chapter backlinks across curriculum (expected >= 12 chapters, got {sorted(unique_ch)})"
+    )
+    has_a = any(c.startswith("a") for c in unique_ch)
+    has_b = any(c.startswith("b") for c in unique_ch)
+    has_c = any(c.startswith("c") for c in unique_ch)
+    assert has_a and has_b and has_c, (
+        f"#references backlinks must span Tracks A, B, and C: got {sorted(unique_ch)}"
+    )
+    assert_clean_page(tel, "T1_044")
 
 
 # ---------------------------------------------------------------------------
-# Area 1D: 12-Chapter 8-Part Anatomy, SVG Semantics & 2025-2026 Frontier Topics
+# Area 1D: 18 Core Chapters Anatomy, Depth Gate, SVG Semantics & Frontier Topics
 # ---------------------------------------------------------------------------
 
 CHAPTER_TOPIC_GROUPS: dict[str, list[list[str]]] = {
     "a1": [
-        [r"H100", r"H200"],
-        [r"B200", r"GB200|NVL72", r"GB300|Blackwell Ultra"],
+        [r"H100", r"H200", r"B200|GB200|GB300|Blackwell"],
+        [r"Vera\s*Rubin|Rubin", r"HBM4|19\.2\s*TB/s", r"NVLink\s*6|3\.0\s*TB/s|exp2"],
         [r"2:4|稀疏|Sparse", r"稠密|Dense"],
-        [r"Roofline|屋顶线", r"脊点|Ridge|算术强度|Arithmetic Intensity", r"HBM3e?"],
+        [r"Roofline|屋顶线", r"脊点|拐点|Ridge|算术强度|Arithmetic Intensity", r"Sweep\s*Rate|扫频|扫描速率|HBM3e?"],
         [r"数据搬移|Data Movement", r"MFU|MBU", r"GiB"],
-        [r"NVLink", r"InfiniBand|NDR|XDR", r"RoCEv2|RDMA|SHARP"],
     ],
     "a2": [
-        [r"SRAM|SMEM|共享内存", r"Online Softmax|在线\s*Softmax|Tiling|分块"],
-        [r"FlashAttention-?3|FA-?3", r"TMA|WGMMA|Warp\s*Special"],
-        [r"FlashAttention-?4|FA-?4", r"TMEM|Tensor Memory|exp2|2-?CTA|CuTe-?DSL|SM100"],
+        [r"SRAM|SMEM|共享内存", r"Swizzle|Bank\s*Conflict|存储体冲突|合并访存|Coalesc"],
+        [r"TMA|WGMMA|Warp\s*Special", r"tcgen05|TMEM|Tensor Memory|2-?CTA"],
+        [r"Online Softmax|在线\s*Softmax|Tiling|分块", r"FlashAttention-?3|FA-?3", r"FlashAttention-?4|FA-?4", r"exp2|Cody-?Waite|Sollya|条件重缩放|Split-?KV|FlashDecoding"],
         [r"FlashMLA", r"DeepGEMM"],
-        [r"Triton", r"CUTLASS|CuTe", r"TileLang"],
-        [r"torch\.compile|Inductor", r"CUDA Graph|Piecewise"],
+        [r"Triton", r"Helion", r"TileLang|CuTe-?DSL|CUTLASS", r"FlexAttention|torch\.compile|Inductor"],
+        [r"CUDA Graph|Piecewise", r"PDL|Programmatic Dependent Launch"],
     ],
     "a3": [
         [r"Prefill", r"Decode", r"TTFT", r"TPOT|ITL"],
-        [r"KV[\s-]*Cache", r"MHA", r"GQA", r"MLA", r"GDN|DeltaNet|Hybrid|混合"],
-        [r"PagedAttention", r"Continuous Batching|连续批处理"],
-        [r"Chunked Prefill|分块\s*Prefill|Sarathi", r"RadixAttention|Prefix Cach|前缀缓存"],
-        [r"vLLM\s*V1|vLLM", r"SGLang", r"TensorRT-LLM|TRT-LLM"],
+        [r"KV[\s-]*Cache", r"MHA", r"GQA", r"MLA", r"SWA|Sliding[\s-]*Window|KDA|Kimi Linear|GDN|DeltaNet|Hybrid|混合"],
+        [r"PagedAttention", r"Continuous Batching|连续批处理", r"Chunked Prefill|分块\s*Prefill|Sarathi", r"RadixAttention|Prefix Cach|前缀缓存"],
+        [r"vLLM\s*V1|EngineCore|RECOMPUTE", r"SGLang", r"TensorRT-LLM|TRT-LLM"],
+        [r"LMCache", r"Mooncake|HiCache", r"KVBM|NIXL|分层.*KV|Hierarchical.*KV|Offload"],
     ],
     "a4": [
-        [r"PD\s*分离|Disaggregat", r"DistServe", r"Mooncake", r"Dynamo|NIXL"],
-        [r"Speculative|投机解码|推测解码", r"EAGLE-?3|EAGLE", r"MTP|Multi-Token|DSpark"],
-        [r"SmoothQuant|GPTQ|AWQ", r"FP8", r"MXFP4|OCP", r"NVFP4"],
-        [r"Wide-?EP|专家并行", r"DeepEP", r"EPLB", r"DP-?Attention|DBO|Dual-Batch|Overlap"],
+        [r"PD\s*分离|Disaggregat", r"DistServe", r"Mooncake", r"Dynamo|NIXL", r"流水|Pipelined|Layer-?wise"],
+        [r"Wide-?EP|专家并行", r"DP-?Attention", r"DeepEP|UCCL-?EP", r"EPLB", r"DBO|TBO|Dual-?Batch|Two-?Batch|Overlap"],
+        [r"Speculative|投机解码|推测解码", r"EAGLE-?[23]|Tree Attention", r"MTP|Multi-Token", r"MagicDec|盈亏|Break-?even"],
+        [r"AWQ|GPTQ", r"Marlin", r"FP8", r"MXFP4", r"NVFP4", r"KV.*量化|KV.*Quant|Attention Sink|Sink"],
+    ],
+    "a5": [
+        [r"NVLink\s*[456]|NVLink", r"NVSwitch", r"NVL72|一致性域|Counted Writes"],
+        [r"InfiniBand|NDR|XDR|SHARP", r"Spectrum-?X", r"RoCEv2", r"DCQCN|ECN|PFC|ECMP"],
+        [r"UEC|Ultra Ethernet", r"UET|喷洒|Packet Spray|乱序|OOO|NSCC|RCCC"],
+        [r"NCCL", r"Ring", r"Tree|PAT", r"NVLS|CollNet", r"LL128|Simple", r"AlgBW", r"BusBW"],
+        [r"NVSHMEM|IBGDA", r"DeepEP", r"UCCL|UCCL-?EP", r"libibverbs|FIFO|256-?QP|多路径"],
+    ],
+    "a6": [
+        [r"Llama-?3|16K|16,384|419", r"MTBF|故障", r"Burn-?In|烤机|自愈|Remediat|Cordon|RMA|隔离|摘除|排障|恢复|Canary|金丝雀|Drain|Taint"],
+        [r"XID", r"XID\s*(?:48|79|94|95)|ECC", r"SDC|静默数据损坏|Silent Data Corruption"],
+        [r"Straggler|掉队", r"Link Flap|链路抖动|光模块|FEC"],
+        [r"nsys|Nsight Systems", r"ncu|Nsight Compute", r"Warp Stall|Scoreboard|SOL", r"Kineto|PyTorch Profiler", r"Flight Recorder"],
+        [r"Goodput", r"ETTR", r"MFU", r"Young-?Daly|Checkpoint|检查点"],
     ],
     "b1": [
-        [r"RMSNorm", r"SwiGLU", r"QK-?Norm"],
-        [r"RoPE", r"YaRN"],
-        [r"MLA", r"解耦|Decoupled|吸收|Absorb|潜变量|Latent"],
-        [r"NSA", r"MoBA|Mixture of Block", r"DSA|Lightning Indexer|DeepSeek-V3\.2"],
-        [r"Mamba-?2|Nemotron-?H", r"Gated DeltaNet|GDN", r"Qwen3-Next|3:1"],
-        [r"共享专家|Shared Expert|Fine-grained|细粒度", r"Aux-?Loss-?Free|无辅助损失|动态偏置|Dynamic Bias"],
+        [r"RMSNorm", r"SwiGLU", r"QK-?Norm", r"ResFormer|Value Residual|值残差", r"Soft-?Cap|软截断"],
+        [r"RoPE", r"YaRN", r"iRoPE|NoPE|Llama\s*4", r"Gemma\s*[34]|SWA|Sliding[\s-]*Window|p-?RoPE"],
+        [r"MLA", r"权重吸收|Weight Absorb|Absorb", r"解压|Decompress|4[×x]|4\s*倍"],
+        [r"NSA", r"MoBA", r"DSA|Lightning Indexer|DeepSeek-V3\.2"],
+        [r"Mamba-?2|Nemotron-?H", r"Gated DeltaNet|GDN", r"Kimi Linear|KDA", r"MiniMax-?01|Lightning Attention"],
+        [r"MegaBlocks|Grouped GEMM|Dropless", r"Aux-?Loss-?Free|无辅助损失|动态偏置", r"MTP|Multi-Token"],
     ],
     "b2": [
-        [r"Chinchilla", r"过训练|Over-?train|推理最优|Inference-Optimal"],
-        [r"FineWeb|DCLM|去重|Dedup", r"WSD|Warmup-Stable-Decay|退火|Anneal"],
-        [r"ZeRO", r"FSDP2", r"DTensor"],
-        [r"Sequence Parallel|SP", r"1F1B", r"ZB1P|Zero-?Bubble", r"DualPipe"],
-        [r"Ring Attention", r"Ulysses", r"USP|Unified Sequence", r"All-to-All|Expert Parallel|EP"],
+        [r"16\s*Ψ|16Ψ|12\s*Ψ|12Ψ|静态显存", r"Korthikanti|34/t|5as|激活重算|Activation Checkpointing", r"Selective|选择性重算", r"CPU Offload|卸载"],
+        [r"ZeRO", r"HSDP|FSDP2", r"DTensor"],
+        [r"Tensor Parallel|TP", r"Sequence Parallel|SP", r"ReduceScatter|Reduce-Scatter", r"AllGather|All-Gather"],
+        [r"1F1B", r"ZB1P", r"ZB2P|ZBV|Zero-?Bubble", r"DualPipe"],
+        [r"Ring Attention", r"Ulysses", r"USP|Unified Sequence", r"Expert Parallel|EP|All-to-All"],
     ],
     "b3": [
-        [r"E4M3", r"1\s*[×x]\s*128|128\s*[×x]\s*128|Blockwise|分块", r"FP32|WGMMA|累加|Accumulat"],
-        [r"MXFP8|NVFP4"],
-        [r"AdamW", r"Muon", r"Newton-Schulz|正交化", r"MuonClip|QK-Clip"],
-        [r"z-?loss|Loss Spike|尖峰", r"Checkpoint|异步|Straggler|容错|弹性"],
+        [r"E4M3", r"Delayed Scaling|延迟缩放", r"1\s*[×x]\s*128|128\s*[×x]\s*128|Tilewise|分块缩放", r"WGMMA|FP32.*累加|Accumulat"],
+        [r"MXFP8|NVFP4", r"Hadamard|RHT", r"Stochastic Rounding|随机舍入"],
+        [r"AdamW", r"SOAP|Shampoo|Adafactor|8-?bit Adam", r"Muon", r"Newton-?Schulz|正交化", r"MuonClip|QK-?Clip"],
+        [r"Loss Spike|尖峰|发散", r"z-?loss", r"β[₂2]|beta2|β_2|陈旧|ULP|BF16.*舍入"],
+        [r"ByteCheckpoint|DCP", r"Gemini", r"ByteRobust|TorchFT"],
     ],
     "b4": [
-        [r"SFT|Mid-?training", r"PPO", r"DPO", r"SimPO"],
-        [r"RLVR|可验证奖励", r"GRPO", r"DAPO", r"Dr\.?\s*GRPO", r"GSPO"],
+        [r"SFT", r"Sequence Packing|序列打包|块对角|Assistant-?Only|损失掩码", r"DPO", r"SimPO|ORPO"],
+        [r"PPO", r"GAE|Critic", r"Schulman|k1.*k2|k3|KL"],
+        [r"RLOO|REINFORCE\+\+", r"GRPO", r"Dr\.?\s*GRPO", r"DAPO", r"GSPO", r"CISPO"],
         [r"DeepSeek-?R1|R1-Zero", r"蒸馏|Distill"],
-        [r"veRL", r"OpenRLHF|HybridFlow", r"slime|APRIL", r"AReaL", r"TIS|异步|Async|Agentic RL"],
+        [r"Reward Hacking|奖励黑客|作弊", r"ORM|PRM|Lean\s*4|GenRM|沙箱|Verifier|验证器"],
+    ],
+    "b5": [
+        [r"Kaplan|Chinchilla", r"6ND|20N", r"过训练|Over-?train|推理.*TCO|Inference", r"MoE.*(?:缩放|扩展|Scaling)|Fine-?Grained MoE"],
+        [r"Precision Scaling|精度.*缩放|PTQ|量化悬崖", r"T²|T\^2|Train-to-Test", r"μP|muP|MetaP"],
+        [r"MinHash|LSH", r"FineWeb-?Edu|DCLM", r"DoReMi|RegMix|配比|合成|Synthetic"],
+        [r"Cosine", r"WSD|Warmup-?Stable-?Decay", r"Mid-?Training|退火|Anneal"],
+        [r"长上下文|Long-?Context|128K|1M", r"Document.*Pack|cu_seqlens|块对角|Block-?Diagonal|FlexAttention"],
+    ],
+    "b6": [
+        [r"Rollout", r"70|80|90%", r"长尾|Straggler|异构|尾延迟"],
+        [r"veRL|HybridFlow", r"OpenRLHF", r"AReaL", r"slime|APRIL", r"SkyRL"],
+        [r"Weight-?Sync|权重同步|NCCL|CUDA IPC", r"TIS|Truncated Importance Sampling|截断重要性采样", r"Bounded Staleness|有界陈旧|陈旧度"],
+        [r"Test-?Time|测试时计算|TTS", r"Snell", r"Best-?of-?N|BoN|Majority Voting|多数投票", r"Tree Search|PRM|MCTS", r"s1|Budget Forcing|预算强制", r"DeepConf"],
     ],
     "c1": [
-        [r"Agent\s*=\s*LLM|Model\s*\+\s*Harness|Harness", r"提议者|渐进式披露|只增不改|最小\s*diff|可回滚"],
-        [r"Tool|工具调用|JSON Schema", r"thinking|reasoning_content|思考"],
-        [r"FSM|PDA|约束解码|Constrained Decoding", r"Outlines|Compressed FSM", r"XGrammar"],
+        [r"Agent\s*=\s*LLM|Model\s*\+\s*Harness|Harness", r"提议者|渐进式披露|只增不改|最小\s*diff|可回滚", r"Scaffold Effect|脚手架效应|40[×x]"],
+        [r"Interleaved Thinking|交替思考|思考块", r"signature|redacted_thinking", r"thoughtSignature", r"reasoning_content|encrypted_content"],
+        [r"Outlines|Compressed FSM", r"XGrammar", r"LLGuidance|Earley", r"XGrammar-?2|TagDispatch"],
+        [r"Durable Execution|持久执行|Temporal|DBOS|Restate", r"LangGraph|Checkpointer|检查点", r"SagaLLM|Saga|幂等|Idempoten"],
         [r"ReAct", r"Prompt Chaining|Orchestrator|Evaluator-Optimizer|工作流|Workflow"],
     ],
     "c2": [
-        [r"Context Rot|上下文腐烂|注意力预算|Attention Budget", r"Chroma"],
-        [r"Manus", r"前缀稳定|Stable Prefix|Append-only|只增不改", r"Logit|掩码|Mask", r"todo\.md|复述|Recitation|错误|Error"],
-        [r"Compaction|压缩", r"Progressive Disclosure|渐进式披露|Skill"],
-        [r"Letta|MemGPT", r"Mem0", r"Zep|Graphiti", r"文件系统|Filesystem"],
-        [r"BM25", r"RRF|Reciprocal Rank Fusion", r"Rerank|重排|Agentic RAG"],
+        [r"Context Rot|上下文腐烂|注意力预算", r"Chroma"],
+        [r"Anthropic|cache_control", r"1\.25[×x]|2\.0?[×x]|TTL", r"OpenAI|1,?024|prompt_cache_key", r"RadixAttention|APC"],
+        [r"Manus", r"Tool-?Result Clearing|clear_tool_uses|Compaction|压缩", r"CliffCompaction|悬崖压缩"],
+        [r"SKILL\.md|agentskills\.io|Skills", r"渐进式披露|Progressive Disclosure", r"CSA|36\.82%|供应链|Hook"],
+        [r"Letta|MemGPT", r"Mem0|MemConflict", r"Zep|Graphiti", r"valid_at|invalid_at|created_at|双时态|Bi-?temporal", r"A-?MEM|Dreaming|主动巩固", r"BM25|RRF|Hybrid"],
     ],
     "c3": [
-        [r"MCP", r"JSON-RPC", r"Streamable HTTP", r"2025-11-25|2025-03-26", r"2026-07-28|MRTR|Stateless|无状态"],
-        [r"A2A", r"agent-card\.json|Agent Card", r"Task|Artifact"],
-        [r"Docker", r"gVisor", r"Firecracker|MicroVM|Kata"],
-        [r"SWE-agent", r"ACI|Agent-Computer Interface", r"OpenHands|EventStream", r"Claude Code|Codex|Computer Use|GUI"],
+        [r"MCP", r"JSON-RPC", r"Streamable HTTP", r"2025-11-25", r"2026-07-28", r"MRTR|InputRequiredResult|requestState|Stateless|无状态"],
+        [r"OAuth\s*2\.1|PKCE", r"RFC\s*9728|RFC\s*8707|Resource Indicator|Confused Deputy", r"Tool Poisoning|Rug\s*Pull|postmark-?mcp|投毒"],
+        [r"A2A", r"agent-card\.json|Agent Card", r"Task", r"Artifact", r"gRPC|SSE|Webhook"],
+        [r"Docker|seccomp|namespaces", r"gVisor|Sentry|Gofer", r"Firecracker|MicroVM|125\s*ms|50\s*ms", r"Kata", r"Wasm|WASI|V8 Isolate"],
     ],
     "c4": [
-        [r"Orchestrator|Handoff|编排", r"90\.2%|15×|15x|15\s*倍"],
-        [r"持续进化|Continual Evolution", r"知识", r"指令", r"程序", r"参数|权重|weights?"],
-        [r"SWE-bench Pro|Terminal-Bench|OSWorld", r"τ-?bench|tau-?bench|pass\^?k|pass\^?5", r"BFCL|METR|LLM-as-a-Judge"],
-        [r"OpenTelemetry|OTel|gen_ai\.", r"Development|不稳定|演化|适配层"],
-        [r"Lethal Trifecta|致命三要素", r"EchoLeak|CVE-2025-32711", r"CaMeL", r"Privileged|Quarantined|能力|Provenance|审批|Approval"],
+        [r"SWE-?agent|ACI", r"OpenHands|EventStream", r"Claude Code|queryLoop|isConcurrencySafe", r"Codex|Starlark"],
+        [r"LSP|Diagnostic", r"Search-?Replace|Unified Diff|LibCST|AST", r"git worktree|worktree"],
+        [r"ComponentBench|OSWorld|Aguvis", r"AX-?tree|无障碍树", r"Set-?of-?Mark|SoM", r"Pixel|像素"],
+        [r"WebRTC|VAD|1,?200\s*ms|208\s*ms", r"Full-?Duplex|全双工|Mimi|12\.5\s*Hz", r"Barge-?in|AEC|tau-?voice"],
+    ],
+    "c5": [
+        [r"Orchestrator|Handoff|编排", r"90\.2%|15[×x]|15\s*倍", r"Artifact|Cancellation Token|取消令牌"],
+        [r"SWE-?Gym", r"R2E-?Gym", r"SWE-?smith", r"SWE-?RL|Self-?Play|SSR"],
+        [r"AgentFly", r"Token Drift|分词漂移|Token ID", r"PPO|GRPO|SWE-?MILE|Multi-?Harness"],
+        [r"四类.*载体|4.*载体|持续进化|Continual Evolution", r"DSPy|GEPA", r"Live-?SWE-?agent", r"Sleep|睡眠巩固|Dreaming"],
+    ],
+    "c6": [
+        [r"SWE-?bench Pro", r"Terminal-?Bench", r"OSWorld", r"τ[²2]-?bench|tau2|τ-?bench|BFCL", r"METR", r"效度|Validity|污染|7\.2|8\.4%"],
+        [r"pass@k|pass@5", r"pass\^?k|pass\^?5", r"Cohen|κ|kappa", r"Rogan[–—\-\s]+Gladen", r"Insights Generator"],
+        [r"OpenTelemetry|OTel", r"gen_ai\.", r"invoke_agent|execute_tool", r"Development|不稳定|薄适配层|适配层"],
+        [r"Lethal Trifecta|致命三要素|Rule of Two|OWASP", r"EchoLeak|CVE-2025-32711", r"Supabase|GitHub MCP|Replit", r"CaMeL", r"P-?LLM|Q-?LLM|能力|Capability|HITL|93%"],
     ],
 }
 
@@ -700,7 +919,7 @@ def _assert_chapter_anatomy(session: TestSession, ch_id: str) -> None:
     a = page.evaluate(
         """() => {
             const root = document.querySelector('#chapter-content');
-            const txt = sel => Array.from(root.querySelectorAll(sel)).map(e => e.innerText.trim()).join(' ');
+            const txt = sel => Array.from(root.querySelectorAll(sel)).map(e => (e.textContent || '').trim()).join(' ');
             const svgs = Array.from(root.querySelectorAll('.diagram-scroll svg.tech-diagram')).map(s => ({
                 viewBox: s.getAttribute('viewBox') || '',
                 role: s.getAttribute('role') || '',
@@ -711,36 +930,57 @@ def _assert_chapter_anatomy(session: TestSession, ch_id: str) -> None:
                 tbodyTr: t.querySelectorAll('tbody tr').length,
                 allTr: t.querySelectorAll('tr').length,
             }));
-            const codeBlocks = Array.from(root.querySelectorAll('.code-block')).map(cb => {
-                const code = cb.querySelector('code') || cb;
-                return code.textContent.split('\\n').filter(l => l.trim()).length;
-            });
+            const mathOrFormula = Array.from(root.querySelectorAll('.formula-card, .math-block'))
+                .filter(m => !m.closest('.lab-mount') && !m.closest('.lab-card'))
+                .filter(m => (m.textContent || '').trim().length > 0).length;
+            const codeBlocks = Array.from(root.querySelectorAll('pre.code-block, .code-block'))
+                .filter(cb => !cb.closest('.lab-mount') && !cb.closest('.lab-card'))
+                .filter((el, _, arr) => !arr.some(other => other !== el && other.contains(el)))
+                .map(cb => {
+                    const code = cb.querySelector('code') || cb;
+                    return (code.textContent || '').split('\\n').filter(l => l.trim()).length;
+                });
             const details = Array.from(root.querySelectorAll('.thought-questions details')).map(d => {
                 const sum = d.querySelector('summary');
                 const sumTxt = sum ? sum.textContent.trim() : '';
                 const bodyTxt = d.textContent.replace(sumTxt, '').trim();
                 return { sumLen: sumTxt.length, bodyLen: bodyTxt.length };
             });
-            const refs = root.querySelectorAll('.ref-list li, .ref-list a');
+            const runbookRows = root.querySelectorAll('.runbook-box tbody tr').length
+                || Math.max(0, root.querySelectorAll('.runbook-box tr').length - 1);
+            const runbookListItems = root.querySelectorAll('.runbook-box li, .runbook-box dt').length;
+            const refLis = root.querySelectorAll('.ref-list li').length;
+            const refCount = refLis > 0 ? refLis : root.querySelectorAll('.ref-list a').length;
+            const masteryBtn = document.querySelector('.chapter-mastery-btn');
             return {
                 readingGuideLen: txt('.reading-guide').length,
+                tldrLen: txt('.chapter-tldr').length,
+                tldrItems: root.querySelectorAll('.chapter-tldr li').length,
                 problemOpenerLen: txt('.problem-opener').length,
                 svgs,
                 tables,
-                mathBlocks: Array.from(root.querySelectorAll('.math-block')).filter(m => m.innerText.trim().length > 0).length,
+                mathOrFormula,
                 codeBlocks,
+                runbookLen: txt('.runbook-box').length,
+                runbookItems: Math.max(runbookRows, runbookListItems),
                 pitfallLen: txt('.pitfall-box').length,
-                pitfallItems: root.querySelectorAll('.pitfall-box li, .pitfall-box strong, .pitfall-box dt').length,
+                pitfallItems: root.querySelectorAll('.pitfall-box li, .pitfall-box strong, .pitfall-box dt, .pitfall-item').length,
                 cheatsheetLen: txt('.cheatsheet-box, .cheatsheet-table').length,
                 summaryLen: txt('.chapter-summary').length,
                 details,
-                refCount: refs.length,
+                optionalDeepCount: root.querySelectorAll('details.optional-deep').length,
+                hasToggleDeepDives: !!document.getElementById('toggle-deep-dives'),
+                masteryPressed: masteryBtn ? masteryBtn.getAttribute('aria-pressed') : null,
+                refCount,
             };
         }"""
     )
     assert a["readingGuideLen"] >= 20, f"[{ch_id}] Missing/short .reading-guide ({a['readingGuideLen']})"
+    assert a["tldrLen"] >= 30 and a["tldrItems"] >= 3, (
+        f"[{ch_id}] Missing/thin .chapter-tldr (len={a['tldrLen']}, li={a['tldrItems']})"
+    )
     assert a["problemOpenerLen"] >= 40, f"[{ch_id}] Missing/short .problem-opener ({a['problemOpenerLen']})"
-    assert a["svgs"], f"[{ch_id}] Missing .diagram-scroll svg.tech-diagram"
+    assert len(a["svgs"]) >= 2, f"[{ch_id}] Expected >= 2 .diagram-scroll svg.tech-diagram, got {len(a['svgs'])}"
     for s in a["svgs"]:
         assert s["viewBox"] and s["role"] == "img" and s["ariaLabel"], (
             f"[{ch_id}] Diagram missing viewBox/role='img'/aria-label: {s}"
@@ -750,15 +990,14 @@ def _assert_chapter_anatomy(session: TestSession, ch_id: str) -> None:
         f"[{ch_id}] .data-table lacks header & rows: {a['tables']}"
     )
     if ch_id in QUANT_MATH_CHAPTERS:
-        assert a["mathBlocks"] >= 1, f"[{ch_id}] Quantitative chapter missing .math-block"
-    else:
-        assert a["mathBlocks"] >= 1 or len(a["tables"]) >= 2, (
-            f"[{ch_id}] Expected .math-block or >= 2 .data-table"
-        )
-    assert a["codeBlocks"] and max(a["codeBlocks"]) >= 4, (
-        f"[{ch_id}] Missing .code-block with >= 4 lines: {a['codeBlocks']}"
+        assert a["mathOrFormula"] >= 1, f"[{ch_id}] Missing .formula-card or .math-block"
+    assert len(a["codeBlocks"]) >= 2 and max(a["codeBlocks"]) >= 4, (
+        f"[{ch_id}] Expected >= 2 chapter .code-block elements, got {a['codeBlocks']}"
     )
-    assert a["pitfallLen"] >= 80 and a["pitfallItems"] >= 2, (
+    assert a["runbookLen"] >= 60 and a["runbookItems"] >= 2, (
+        f"[{ch_id}] Missing/thin .runbook-box (len={a['runbookLen']}, items={a['runbookItems']})"
+    )
+    assert a["pitfallLen"] >= 80 and a["pitfallItems"] >= 3, (
         f"[{ch_id}] Missing/thin .pitfall-box (len={a['pitfallLen']}, items={a['pitfallItems']})"
     )
     assert a["cheatsheetLen"] >= 40, f"[{ch_id}] Missing/short .cheatsheet-box/.cheatsheet-table"
@@ -766,8 +1005,88 @@ def _assert_chapter_anatomy(session: TestSession, ch_id: str) -> None:
     assert len(a["details"]) >= 2, f"[{ch_id}] Expected >= 2 .thought-questions details, got {len(a['details'])}"
     for d in a["details"]:
         assert d["sumLen"] >= 4 and d["bodyLen"] >= 15, f"[{ch_id}] Thin thought-question <details>: {d}"
-    assert a["refCount"] >= 2, f"[{ch_id}] Expected >= 2 .ref-list entries, got {a['refCount']}"
+    assert a["optionalDeepCount"] >= 1, f"[{ch_id}] Missing <details class='optional-deep'>"
+    assert a["hasToggleDeepDives"], f"[{ch_id}] Missing #toggle-deep-dives control"
+    assert a["masteryPressed"] in {"true", "false"}, (
+        f"[{ch_id}] Missing .chapter-mastery-btn with aria-pressed='true|false' (got {a['masteryPressed']!r})"
+    )
+    assert a["refCount"] >= 2, f"[{ch_id}] Missing .ref-list entries (got {a['refCount']})"
     assert_clean_page(tel, f"anatomy:{ch_id}")
+
+
+def _assert_chapter_depth(session: TestSession, ch_id: str) -> None:
+    page, tel = session.get_readonly_page()
+    goto_llm(page, session.base_url, ch_id)
+    d = page.evaluate(
+        """() => {
+            const root = document.querySelector('#chapter-content');
+            if (!root) return { cjkCount: 0, codeBlockLines: [], refCount: 0 };
+
+            // 1. Visible CJK prose count (excluding <svg>, <script>, <style>, labs, #mobile-toc, UI chrome, hidden padding)
+            const skipTags = new Set(['SVG', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+            const skipSel = [
+                '.lab-mount', '.lab-card', '#mobile-toc', '.sr-only',
+                '.diagram-zoom-btn', '.code-copy-btn', 'button.copy-btn',
+                '.chapter-mastery-btn', '#toggle-deep-dives',
+            ].join(', ');
+            const chunks = [];
+            function walk(node) {
+                if (!node) return;
+                if (node.nodeType === Node.TEXT_NODE) {
+                    chunks.push(node.nodeValue || '');
+                    return;
+                }
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+                const tag = node.tagName.toUpperCase();
+                if (skipTags.has(tag)) return;
+                if (node.matches && node.matches(skipSel)) return;
+                if (node.hidden || node.getAttribute('aria-hidden') === 'true') return;
+                const st = getComputedStyle(node);
+                const op = parseFloat(st.opacity);
+                const fs = parseFloat(st.fontSize);
+                if (
+                    st.display === 'none'
+                    || st.visibility === 'hidden'
+                    || (Number.isFinite(op) && op < 0.05)
+                    || (Number.isFinite(fs) && fs < 1)
+                ) return;
+                for (const child of node.childNodes) {
+                    walk(child);
+                }
+            }
+            walk(root);
+            const proseText = chunks.join(' ');
+            const cjkCount = (proseText.match(/[\\u4e00-\\u9fff\\u3400-\\u4dbf]/g) || []).length;
+
+            // 2. Chapter-authored code blocks (outside .lab-mount/.lab-card; includes .code-tabs panels)
+            const codeBlockLines = Array.from(root.querySelectorAll('pre.code-block, .code-block'))
+                .filter(el => !el.closest('.lab-mount') && !el.closest('.lab-card'))
+                .filter((el, _, arr) => !arr.some(other => other !== el && other.contains(el)))
+                .map(cb => {
+                    const code = cb.querySelector('code') || cb;
+                    return (code.textContent || '').split('\\n').filter(l => l.trim().length > 0).length;
+                });
+
+            // 3. Distinct references in .ref-list (avoids v1 '.ref-list li, .ref-list a' double-count bug)
+            const refLis = root.querySelectorAll('.ref-list li');
+            const refCount = refLis.length > 0 ? refLis.length : root.querySelectorAll('.ref-list a').length;
+
+            return { cjkCount, codeBlockLines, refCount };
+        }"""
+    )
+    assert d["cjkCount"] >= MIN_CORE_CHAPTER_CJK, (
+        f"[{ch_id}] Thin chapter: visible CJK count {d['cjkCount']} < {MIN_CORE_CHAPTER_CJK} floor"
+    )
+    blocks = d["codeBlockLines"]
+    assert len(blocks) >= 2, f"[{ch_id}] Expected >= 2 chapter code blocks, got {blocks}"
+    assert min(blocks) >= 1, f"[{ch_id}] Found empty code block (0 non-empty lines): {blocks}"
+    assert max(blocks) >= 25, f"[{ch_id}] Largest code block too short (< 25 non-empty lines): {blocks}"
+    assert sum(1 for n in blocks if n >= 20) >= 2, (
+        f"[{ch_id}] Expected >= 2 substantial code blocks (>= 20 non-empty lines), got {blocks}"
+    )
+    assert sum(blocks) >= 50, f"[{ch_id}] Total authored code lines {sum(blocks)} < 50: {blocks}"
+    assert d["refCount"] >= 8, f"[{ch_id}] Expected >= 8 distinct .ref-list references, got {d['refCount']}"
+    assert_clean_page(tel, f"depth:{ch_id}")
 
 
 def _assert_chapter_svg_semantics(session: TestSession, ch_id: str) -> None:
@@ -783,37 +1102,58 @@ def _assert_chapter_svg_semantics(session: TestSession, ch_id: str) -> None:
                 fontSize: parseFloat(getComputedStyle(t).fontSize) || 0,
             }));
             const hasDiagVar = svg.outerHTML.includes('var(--diag-');
+            const insideClosedDetails = !!svg.closest('details:not([open])');
             return {
                 vb,
+                role: svg.getAttribute('role') || '',
+                ariaLabel: (svg.getAttribute('aria-label') || '').trim(),
                 width: rect.width,
                 height: rect.height,
                 prims,
                 texts,
                 hasDiagVar,
+                insideClosedDetails,
             };
         })"""
     )
-    assert svgs, f"[{ch_id}] No .diagram-scroll svg.tech-diagram found"
+    assert len(svgs) >= 2, f"[{ch_id}] Expected >= 2 .diagram-scroll svg.tech-diagram, found {len(svgs)}"
+    visible_valid_count = 0
     for idx, s in enumerate(svgs):
         vb = s["vb"]
         assert len(vb) == 4 and all(math.isfinite(x) for x in vb), f"[{ch_id}] SVG #{idx} invalid viewBox: {vb}"
         assert vb[2] >= 500 and vb[3] >= 140, f"[{ch_id}] SVG #{idx} viewBox too small: {vb}"
+        assert s["role"] == "img" and s["ariaLabel"], f"[{ch_id}] SVG #{idx} missing role='img' / aria-label"
         assert s["prims"] >= 3, f"[{ch_id}] SVG #{idx} has only {s['prims']} primitives"
         non_empty_texts = [t for t in s["texts"] if t["text"]]
         assert len(non_empty_texts) >= 3, f"[{ch_id}] SVG #{idx} has only {len(non_empty_texts)} non-empty <text>"
         too_small = [t for t in non_empty_texts if t["fontSize"] < 10.9]
         assert not too_small, f"[{ch_id}] SVG #{idx} has <text> below 11px: {too_small[:5]}"
-        assert s["width"] >= 400 and s["height"] >= 100, (
-            f"[{ch_id}] SVG #{idx} desktop rect too small: {s['width']}x{s['height']}"
-        )
         assert s["hasDiagVar"], f"[{ch_id}] SVG #{idx} should use theme-aware var(--diag-*) tokens"
+        if not s["insideClosedDetails"]:
+            assert s["width"] >= 400 and s["height"] >= 100, (
+                f"[{ch_id}] SVG #{idx} desktop rect too small: {s['width']}x{s['height']}"
+            )
+            visible_valid_count += 1
+    assert visible_valid_count >= 2, (
+        f"[{ch_id}] Expected >= 2 visible desktop SVGs (>= 400x100), found {visible_valid_count}"
+    )
     assert_clean_page(tel, f"svg:{ch_id}")
 
 
 def _assert_chapter_topics(session: TestSession, ch_id: str) -> None:
     page, tel = session.get_readonly_page()
     goto_llm(page, session.base_url, ch_id)
-    text = page.locator("#chapter-content").inner_text()
+    # Collect full authored chapter text including collapsed <details> & hidden .code-tab-panel
+    # (excluding <svg>, <script>, <style>, mounted labs) to avoid .inner_text() collapsed-<details> blind spot.
+    text = page.evaluate(
+        """() => {
+            const root = document.querySelector('#chapter-content');
+            if (!root) return '';
+            const clone = root.cloneNode(true);
+            clone.querySelectorAll('svg, script, style, .lab-mount, .lab-card, #mobile-toc').forEach(el => el.remove());
+            return clone.textContent || '';
+        }"""
+    )
     missing: list[str] = []
     for grp_idx, group in enumerate(CHAPTER_TOPIC_GROUPS[ch_id], 1):
         for pat in group:
@@ -824,19 +1164,20 @@ def _assert_chapter_topics(session: TestSession, ch_id: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Area 1E: Pure Math Engine Golden Vectors & Live Browser Interactive Labs
+# Area 1E: Pure Math Engine Golden Vectors (v1 + v2) & Live Browser Labs
 # ---------------------------------------------------------------------------
 
-def t1_072_calc_engine_umd_exports(session: TestSession) -> None:
+def t1_117_calc_engine_umd_exports(session: TestSession) -> None:
     data = run_calc_node(session.root_dir, "inspect_exports")
-    for fn_name, t in data["fnTypes"].items():
+    for fn_name in REQUIRED_CALC_FUNCTIONS:
+        t = data["fnTypes"].get(fn_name)
         assert t == "function", f"CalcEngine.{fn_name} expected function, got {t}"
     assert data["gpuKeys"], "CalcEngine.GPU_PRESETS missing or empty"
     assert data["modelKeys"], "CalcEngine.MODEL_PRESETS missing or empty"
     assert data["reactScenarios"] is not None, "CalcEngine.REACT_SCENARIOS missing"
 
 
-def t1_073_calc_engine_gpu_and_model_presets(session: TestSession) -> None:
+def t1_118_calc_engine_gpu_and_model_presets(session: TestSession) -> None:
     data = run_calc_node(session.root_dir, "inspect_exports")
     missing_gpu = set(REQUIRED_GPU_PRESETS) - set(data["gpuKeys"])
     missing_model = set(REQUIRED_MODEL_PRESETS) - set(data["modelKeys"])
@@ -852,11 +1193,22 @@ def t1_073_calc_engine_gpu_and_model_presets(session: TestSession) -> None:
         assert len(nums) >= 2, f"Model preset {mk} missing positive numeric specs: {spec}"
 
 
-def t1_074_react_scenarios_contract(session: TestSession) -> None:
+def t1_119_react_scenarios_contract(session: TestSession) -> None:
     data = run_calc_node(session.root_dir, "inspect_exports")
     raw = data["reactScenarios"]
     scenarios = raw if isinstance(raw, list) else (list(raw.values()) if isinstance(raw, dict) else [])
-    assert len(scenarios) >= 1, "REACT_SCENARIOS must contain >= 1 scenario"
+    assert len(scenarios) >= len(REQUIRED_REACT_SCENARIO_IDS), (
+        f"REACT_SCENARIOS must contain >= {len(REQUIRED_REACT_SCENARIO_IDS)} scenarios, got {len(scenarios)}"
+    )
+    seen_ids = {
+        str(sc.get("id") or sc.get("key") or "").strip().lower()
+        for sc in scenarios
+        if isinstance(sc, dict)
+    }
+    if isinstance(raw, dict):
+        seen_ids |= {str(k).strip().lower() for k in raw.keys()}
+    missing_ids = set(REQUIRED_REACT_SCENARIO_IDS) - seen_ids
+    assert not missing_ids, f"REACT_SCENARIOS missing contracted scenario IDs: {sorted(missing_ids)} (saw {sorted(seen_ids)})"
 
     def _extract_steps(sc: dict[str, Any], variant: str | None = None) -> list[dict[str, Any]]:
         if variant:
@@ -891,7 +1243,6 @@ def t1_074_react_scenarios_contract(session: TestSession) -> None:
                             val = st["withGuardrail"][k]
                             break
                 assert val, f"Scenario #{idx} step #{s_idx} missing non-empty {key_opts}"
-        # Verify distinct withGuardrail vs naive ablation representation
         has_ablation = False
         if wg_steps and naive_steps and wg_steps != naive_steps:
             has_ablation = True
@@ -916,7 +1267,9 @@ def t1_074_react_scenarios_contract(session: TestSession) -> None:
         assert has_ablation, f"Scenario #{idx} lacks distinct withGuardrail vs naive ablation"
 
 
-def t1_075_calc1_ridge_h100_sxm_dense(session: TestSession) -> None:
+# --- Preserved v1 Golden Vector Tests (T1_120 - T1_139: 27 v1 Golden Vectors) ---
+
+def t1_120_calc1_ridge_h100_sxm_dense(session: TestSession) -> None:
     bf16 = calc1_ridge_value(session.root_dir, "h100_sxm", "bf16")
     fp8 = calc1_ridge_value(session.root_dir, "h100_sxm", "fp8")
     assert_rel_close(bf16, 295.373, label="H100 dense BF16 ridge")
@@ -924,7 +1277,7 @@ def t1_075_calc1_ridge_h100_sxm_dense(session: TestSession) -> None:
     assert bf16 < 350.0, f"H100 BF16 ridge {bf16} looks like 2:4 sparse bug!"
 
 
-def t1_076_calc1_ridge_h200_sxm_dense(session: TestSession) -> None:
+def t1_121_calc1_ridge_h200_sxm_dense(session: TestSession) -> None:
     bf16 = calc1_ridge_value(session.root_dir, "h200_sxm", "bf16")
     fp8 = calc1_ridge_value(session.root_dir, "h200_sxm", "fp8")
     assert_rel_close(bf16, 206.146, label="H200 dense BF16 ridge")
@@ -932,7 +1285,7 @@ def t1_076_calc1_ridge_h200_sxm_dense(session: TestSession) -> None:
     assert_rel_close(fp8 / bf16, 2.0, label="H200 FP8/BF16 ridge ratio")
 
 
-def t1_077_calc1_ridge_hgx_b200_dense(session: TestSession) -> None:
+def t1_122_calc1_ridge_hgx_b200_dense(session: TestSession) -> None:
     bf16 = calc1_ridge_value(session.root_dir, "hgx_b200", "bf16")
     fp8 = calc1_ridge_value(session.root_dir, "hgx_b200", "fp8")
     fp4 = calc1_ridge_value(session.root_dir, "hgx_b200", "fp4")
@@ -941,7 +1294,7 @@ def t1_077_calc1_ridge_hgx_b200_dense(session: TestSession) -> None:
     assert_rel_close(fp4, 1125.0, label="HGX B200 dense FP4 ridge")
 
 
-def t1_078_calc1_ridge_gb200_gpu_dense(session: TestSession) -> None:
+def t1_123_calc1_ridge_gb200_gpu_dense(session: TestSession) -> None:
     bf16 = calc1_ridge_value(session.root_dir, "gb200_gpu", "bf16")
     fp8 = calc1_ridge_value(session.root_dir, "gb200_gpu", "fp8")
     fp4 = calc1_ridge_value(session.root_dir, "gb200_gpu", "fp4")
@@ -950,7 +1303,7 @@ def t1_078_calc1_ridge_gb200_gpu_dense(session: TestSession) -> None:
     assert_rel_close(fp4, 1250.0, label="GB200 dense FP4 ridge")
 
 
-def t1_079_calc1_ridge_gb300_gpu_dense(session: TestSession) -> None:
+def t1_124_calc1_ridge_gb300_gpu_dense(session: TestSession) -> None:
     bf16 = calc1_ridge_value(session.root_dir, "gb300_gpu", "bf16")
     fp8 = calc1_ridge_value(session.root_dir, "gb300_gpu", "fp8")
     fp4 = calc1_ridge_value(session.root_dir, "gb300_gpu", "fp4")
@@ -992,11 +1345,7 @@ def _find_keyed_comparison_kv(result: dict[str, Any], aliases: list[str]) -> tup
     return None
 
 
-def _extract_deepseek_counterfactual_kv(
-    root_dir: Path,
-    mode: str,
-    n_kv: int,
-) -> float:
+def _extract_deepseek_counterfactual_kv(root_dir: Path, mode: str, n_kv: int) -> float:
     """Resolve counterfactual DeepSeek-V3 MHA/GQA KV bytes/tok strictly by semantic path."""
     mode_low = mode.lower()
     mode_aliases = [mode_low]
@@ -1044,7 +1393,6 @@ def _extract_deepseek_counterfactual_kv(
         "nKvHeads": n_kv, "n_kv": n_kv, "kvHeads": n_kv,
         "headDim": 128, "d_h": 128,
     }
-    # Check via override call on deepseek_v3 first
     d_override = calc_call(
         root_dir,
         "calcRooflineAndMemory",
@@ -1067,7 +1415,6 @@ def _extract_deepseek_counterfactual_kv(
         return normalize_bytes_from_path(p, float(v))
     p, v = require_extracted(d_override, "kvBytesPerToken")
     val = normalize_bytes_from_path(p, float(v))
-    # Retry with lowercase attentionMode / alias on deepseek_v3 before falling back to model='custom'
     if abs(val - 70272.0) < 500.0:
         for low_mode in mode_aliases:
             d_low = calc_call(
@@ -1091,7 +1438,6 @@ def _extract_deepseek_counterfactual_kv(
             val_l = normalize_bytes_from_path(p_l, float(v_l))
             if abs(val_l - 70272.0) >= 500.0:
                 return val_l
-    # If deepseek_v3 preset still ignored attentionMode override and stayed at MLA (~70272), call with model='custom'
     if abs(val - 70272.0) < 500.0:
         d_custom = calc_call(
             root_dir,
@@ -1116,17 +1462,13 @@ def _extract_deepseek_counterfactual_kv(
     return val
 
 
-def t1_080_calc1_kv_deepseek_v3_all_modes(session: TestSession) -> None:
+def t1_125_calc1_kv_deepseek_v3_all_modes(session: TestSession) -> None:
     mla_data = calc_call(
         session.root_dir,
         "calcRooflineAndMemory",
         calc1_params(
-            gpu="h100_sxm",
-            model="deepseek_v3",
-            precision="bf16",
-            kv_precision="bf16",
-            seq_len=131072,
-            attention_mode="MLA",
+            gpu="h100_sxm", model="deepseek_v3", precision="bf16",
+            kv_precision="bf16", seq_len=131072, attention_mode="MLA",
         ),
         extract=[DESC_KV_BYTES_PER_TOK],
     )
@@ -1145,13 +1487,8 @@ def t1_080_calc1_kv_deepseek_v3_all_modes(session: TestSession) -> None:
         session.root_dir,
         "calcRooflineAndMemory",
         calc1_params(
-            gpu="h100_sxm",
-            model="deepseek_v3",
-            precision="fp8",
-            kv_precision="fp8",
-            seq_len=131072,
-            attention_mode="MLA",
-            flash_mla_fp8=True,
+            gpu="h100_sxm", model="deepseek_v3", precision="fp8",
+            kv_precision="fp8", seq_len=131072, attention_mode="MLA", flash_mla_fp8=True,
         ),
         extract=[DESC_KV_BYTES_PER_TOK, DESC_KV_TOTAL],
     )
@@ -1163,18 +1500,13 @@ def t1_080_calc1_kv_deepseek_v3_all_modes(session: TestSession) -> None:
     assert_rel_close(tot_bytes / 1e9, 5.245, label="DeepSeek-V3 FlashMLA FP8 128K total GB (decimal)")
 
 
-def t1_081_calc1_kv_llama3_70b_bf16(session: TestSession) -> None:
+def t1_126_calc1_kv_llama3_70b_bf16(session: TestSession) -> None:
     data = calc_call(
         session.root_dir,
         "calcRooflineAndMemory",
         calc1_params(
-            gpu="h100_sxm",
-            model="llama3_70b",
-            precision="bf16",
-            kv_precision="bf16",
-            num_gpus=4,
-            batch_size=1,
-            seq_len=131072,
+            gpu="h100_sxm", model="llama3_70b", precision="bf16",
+            kv_precision="bf16", num_gpus=4, batch_size=1, seq_len=131072,
         ),
         extract=[DESC_KV_BYTES_PER_TOK, DESC_KV_TOTAL],
     )
@@ -1186,7 +1518,7 @@ def t1_081_calc1_kv_llama3_70b_bf16(session: TestSession) -> None:
     assert_rel_close(kv_tot_bytes / (1024 ** 3), 40.0, label="Llama-3 70B 128K KV GiB")
 
 
-def t1_082_calc2_pp_bubble_golden(session: TestSession) -> None:
+def t1_127_calc2_pp_bubble_golden(session: TestSession) -> None:
     expected = [
         ("1F1B", 21.0, 17.9487),
         ("ZB1P", 7.0, 6.7961),
@@ -1213,7 +1545,7 @@ def t1_082_calc2_pp_bubble_golden(session: TestSession) -> None:
     )
 
 
-def t1_083_calc2_zero_fsdp2_memory_sharding(session: TestSession) -> None:
+def t1_128_calc2_zero_fsdp2_memory_sharding(session: TestSession) -> None:
     mems: dict[int, float] = {}
     for z in (0, 1, 2, 3):
         d = calc_call(
@@ -1228,13 +1560,12 @@ def t1_083_calc2_zero_fsdp2_memory_sharding(session: TestSession) -> None:
         p, v = require_extracted(d, "staticMemPerGpu")
         mems[z] = normalize_bytes_from_path(p, float(v))
     assert mems[0] > mems[1] > mems[2] > mems[3] > 0, f"ZeRO memory not strictly decreasing: {mems}"
-    # Exact AdamW 16*Psi sharding ratios across DP=8: 16 : (4 + 12/8=5.5) : (2 + 14/8=3.75) : (16/8=2.0)
     assert_rel_close(mems[1] / mems[0], 5.5 / 16.0, label="ZeRO-1 / ZeRO-0 ratio")
     assert_rel_close(mems[2] / mems[0], 3.75 / 16.0, label="ZeRO-2 / ZeRO-0 ratio")
     assert_rel_close(mems[3] / mems[0], 2.0 / 16.0, label="ZeRO-3 / ZeRO-0 ratio")
 
 
-def t1_084_calc2_collective_comm_volumes(session: TestSession) -> None:
+def t1_129_calc2_collective_comm_volumes(session: TestSession) -> None:
     comm_descs = [
         {
             "name": f"{ax}Comm",
@@ -1277,7 +1608,7 @@ def t1_084_calc2_collective_comm_volumes(session: TestSession) -> None:
     assert_rel_close(b3 / b1, 1.5, rel_tol=0.05, label="ZeRO-3 / ZeRO-1 DP comm ratio (~3Ψ / 2Ψ)")
 
 
-def t1_085_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
+def t1_130_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
     desc_tkv = {
         "name": "kvTransferMs",
         "exactPaths": [
@@ -1350,7 +1681,6 @@ def t1_085_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
     )
     p_tkv, v_tkv = require_extracted(d, "kvTransferMs")
     tkv_ms = float(v_tkv) * 1000.0 if "sec" in p_tkv.lower() else float(v_tkv)
-    # Llama-3 70B BF16: 327,680 B/tok * 8192 = 2,684,354,560 B
     kv_bytes_expected = 8192 * 327680.0
     if "kvTransferBytes" in d["extracted"]:
         p_kb, v_kb = require_extracted(d, "kvTransferBytes")
@@ -1361,7 +1691,6 @@ def t1_085_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
             label="Calc 3 KV transfer volume (bytes)",
         )
 
-    # Probe 2x bandwidth scaling (exact inverse proportionality, independent of fixed RDMA efficiency)
     d_bw100 = calc_call(
         session.root_dir,
         "calcPDDisaggregation",
@@ -1372,8 +1701,6 @@ def t1_085_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
     tkv_100_ms = float(v_bw100) * 1000.0 if "sec" in p_bw100.lower() else float(v_bw100)
     assert_rel_close(tkv_ms / tkv_100_ms, 2.0, rel_tol=0.005, label="Calc 3 T_kv(50 GB/s) / T_kv(100 GB/s)")
 
-    # Verify exact T_kv physics: if engine reports or dynamically honors netEff, enforce ±0.5% directly;
-    # otherwise enforce physically valid fixed RDMA utilization [0.75, 1.00].
     if "reportedNetEff" in d["extracted"]:
         _, eff_val = require_extracted(d, "reportedNetEff")
         eff_f = float(eff_val)
@@ -1396,8 +1723,7 @@ def t1_085_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
         else:
             implied_eff = kv_bytes_expected / (50.0e9 * (tkv_ms / 1000.0))
             assert 0.75 <= implied_eff <= 1.001, (
-                f"Calc 3 fixed-efficiency T_kv={tkv_ms}ms implies non-physical RDMA efficiency {implied_eff:.4f} "
-                f"(expected in [0.75, 1.00] for 2.684 GB @ 50 GB/s)"
+                f"Calc 3 fixed-efficiency T_kv={tkv_ms}ms implies non-physical RDMA efficiency {implied_eff:.4f}"
             )
 
     _, ratio = require_extracted(d, "optimalPDRatio")
@@ -1406,7 +1732,7 @@ def t1_085_calc3_pd_kv_transfer_and_ratio(session: TestSession) -> None:
     assert len(tl) >= 2, f"Expected non-empty dual-lane timeline events, got {len(tl)}"
 
 
-def t1_086_calc3_disagg_eliminates_itl_stall(session: TestSession) -> None:
+def t1_131_calc3_disagg_eliminates_itl_stall(session: TestSession) -> None:
     descs = [
         {
             "name": "staticItl",
@@ -1460,7 +1786,7 @@ def t1_086_calc3_disagg_eliminates_itl_stall(session: TestSession) -> None:
     assert float(c_itl) < float(s_itl), f"Chunked ITL ({c_itl}) not < Static ITL ({s_itl})"
 
 
-def t1_087_calc4_mla_weight_absorption(session: TestSession) -> None:
+def t1_132_calc4_mla_weight_absorption(session: TestSession) -> None:
     descs = []
     for mode in ("mha", "gqa", "mla"):
         by_id_paths = (
@@ -1519,7 +1845,7 @@ def t1_087_calc4_mla_weight_absorption(session: TestSession) -> None:
     assert_rel_close(mha_b / mla_b, 56.889, label="Calc 4 MHA / MLA weight-absorption bytes ratio")
 
 
-def t1_088_calc4_rope_yarn_spectrum(session: TestSession) -> None:
+def t1_133_calc4_rope_yarn_spectrum(session: TestSession) -> None:
     descs = [
         {
             "name": "wavelengths",
@@ -1563,7 +1889,7 @@ def t1_088_calc4_rope_yarn_spectrum(session: TestSession) -> None:
     assert_rel_close(float(a_scale), 0.1 * math.log(8.0) + 1.0, label="YaRN attention scale (s=8)")
 
 
-def t1_089_calc4_aux_loss_free_moe_convergence(session: TestSession) -> None:
+def t1_134_calc4_aux_loss_free_moe_convergence(session: TestSession) -> None:
     def _ratio_desc(mode: str) -> dict[str, Any]:
         return {
             "name": "finalRatio",
@@ -1585,7 +1911,6 @@ def t1_089_calc4_aux_loss_free_moe_convergence(session: TestSession) -> None:
             "expectedType": "number",
         }
 
-    # Use num_tokens=2048 (E=16, k=2 -> avg=256) and bias_rate=None (simulator default) so uniform sampling noise stays << 1.25
     d_none = calc_call(
         session.root_dir,
         "calcAttentionRoPEMoE",
@@ -1606,7 +1931,7 @@ def t1_089_calc4_aux_loss_free_moe_convergence(session: TestSession) -> None:
     assert float(r_alf) <= 1.25, f"Aux-Loss-Free failed to converge toward 1.0: got {r_alf}"
 
 
-def t1_090_calc5_grpo_10x_length_bias_golden(session: TestSession) -> None:
+def t1_135_calc5_grpo_10x_length_bias_golden(session: TestSession) -> None:
     d = calc_call(
         session.root_dir,
         "calcReasoningRL",
@@ -1626,7 +1951,7 @@ def t1_090_calc5_grpo_10x_length_bias_golden(session: TestSession) -> None:
     assert_rel_close(abs(weights[1] / weights[3]), 10.0, label="GRPO o2/o4 10x length bias")
 
 
-def t1_091_calc5_drgrpo_and_dapo_golden(session: TestSession) -> None:
+def t1_136_calc5_drgrpo_and_dapo_golden(session: TestSession) -> None:
     d = calc_call(
         session.root_dir,
         "calcReasoningRL",
@@ -1641,7 +1966,6 @@ def t1_091_calc5_drgrpo_and_dapo_golden(session: TestSession) -> None:
     exp_dr_adv = [0.75, -0.25, -0.25, -0.25]
     for i, (a, ea) in enumerate(zip(dr_adv, exp_dr_adv)):
         assert_rel_close(float(a), ea, label=f"Dr.GRPO adv[{i}]")
-    # Enforce exact SAME 1/G scaling factor k as GRPO!
     k = determine_rl_group_scale(float(grpo_w[1]), group_size=4)
     exp_dr_w = [ea / 1000.0 for ea in exp_dr_adv]
     for i, (w, ew) in enumerate(zip(dr_w, exp_dr_w)):
@@ -1650,7 +1974,7 @@ def t1_091_calc5_drgrpo_and_dapo_golden(session: TestSession) -> None:
     assert dapo_skip is False, f"Mixed group [1,0,0,0] must NOT trigger DAPO skip (got {dapo_skip})"
 
 
-def t1_092_calc5_gspo_sequence_ratio_golden(session: TestSession) -> None:
+def t1_137_calc5_gspo_sequence_ratio_golden(session: TestSession) -> None:
     d = calc_call(
         session.root_dir,
         "calcReasoningRL",
@@ -1669,7 +1993,7 @@ def t1_092_calc5_gspo_sequence_ratio_golden(session: TestSession) -> None:
     assert_rel_close(float(s_i), exact_gspo, label="GSPO sequence-level geometric mean s_i")
 
 
-def t1_093_calc6_agent_stable_prefix_golden(session: TestSession) -> None:
+def t1_138_calc6_agent_stable_prefix_golden(session: TestSession) -> None:
     d = calc_call(
         session.root_dir,
         "calcAgentContextEconomics",
@@ -1699,7 +2023,7 @@ def t1_093_calc6_agent_stable_prefix_golden(session: TestSession) -> None:
     assert_rel_close(float(cost), 0.24945, label="Calc 6 stable input cost ($)")
 
 
-def t1_094_calc6_agent_mutated_prefix_golden(session: TestSession) -> None:
+def t1_139_calc6_agent_mutated_prefix_golden(session: TestSession) -> None:
     d_stable = calc_call(
         session.root_dir,
         "calcAgentContextEconomics",
@@ -1733,77 +2057,768 @@ def t1_094_calc6_agent_mutated_prefix_golden(session: TestSession) -> None:
         assert_rel_close(float(mult), 5.8328, label="Calc 6 reported costMultiplier")
 
 
+# --- NEW v2 Golden Vector Tests (T1_140 - T1_158: 19 Tests across Calcs 1-9) ---
+
+def t1_140_calc1_v2_ridge_vera_rubin_gpu_dense(session: TestSession) -> None:
+    bf16 = calc1_ridge_value(session.root_dir, "vera_rubin_gpu", "bf16")
+    fp8 = calc1_ridge_value(session.root_dir, "vera_rubin_gpu", "fp8")
+    fp4 = calc1_ridge_value(session.root_dir, "vera_rubin_gpu", "fp4")
+    assert_rel_close(bf16, 4000.0 / 19.2, label="Vera Rubin dense BF16 ridge (208.33)")
+    assert_rel_close(fp8, 17500.0 / 19.2, label="Vera Rubin dense FP8 ridge (911.46)")
+    assert_rel_close(fp4, 35000.0 / 19.2, label="Vera Rubin dense FP4 ridge (1822.92)")
+    assert bf16 < 300.0, f"Vera Rubin BF16 ridge {bf16} looks like 2:4 sparse bug (416.67)!"
+    assert fp4 < 2200.0, f"Vera Rubin FP4 ridge {fp4} looks like 2:4 sparse 50P bug (2604.17)!"
+
+
+def t1_141_calc1_v2_kv_llama3_70b_fp8_nvfp4_and_presets(session: TestSession) -> None:
+    d_fp8 = calc_call(
+        session.root_dir,
+        "calcRooflineAndMemory",
+        calc1_params(
+            gpu="h100_sxm", model="llama3_70b", precision="fp8", kv_precision="fp8",
+            seq_len=131072, include_kv_bytes=False,
+        ),
+        extract=[DESC_KV_BYTES_PER_TOK],
+    )
+    p8, v8 = require_extracted(d_fp8, "kvBytesPerToken")
+    assert_rel_close(normalize_bytes_from_path(p8, float(v8)), 163840.0, label="Llama-3 70B FP8 KV B/tok")
+
+    d_nvfp4 = calc_call(
+        session.root_dir,
+        "calcRooflineAndMemory",
+        calc1_params(
+            gpu="h100_sxm", model="llama3_70b", precision="fp8", kv_precision="nvfp4",
+            seq_len=131072, include_kv_bytes=False,
+        ),
+        extract=[DESC_KV_BYTES_PER_TOK, DESC_KV_TOTAL],
+    )
+    p4, v4 = require_extracted(d_nvfp4, "kvBytesPerToken")
+    assert_rel_close(normalize_bytes_from_path(p4, float(v4)), 92160.0, label="Llama-3 70B NVFP4 KV B/tok (0.5625 B)")
+    pt, vt = require_extracted(d_nvfp4, "kvTotalBytes")
+    assert_rel_close(
+        normalize_bytes_from_path(pt, float(vt)) / 1e9,
+        92160.0 * 131072.0 / 1e9,
+        label="Llama-3 70B NVFP4 128K KV total GB (12.08 GB)",
+    )
+
+    for mk in ("kimi_linear_48b", "gemma3_27b"):
+        dm = calc_call(
+            session.root_dir,
+            "calcRooflineAndMemory",
+            calc1_params(gpu="h200_sxm", model=mk, precision="bf16", kv_precision="bf16", seq_len=131072),
+            extract=[DESC_KV_BYTES_PER_TOK],
+        )
+        pm, vm = require_extracted(dm, "kvBytesPerToken")
+        kv_m = normalize_bytes_from_path(pm, float(vm))
+        assert kv_m > 0, f"{mk} KV/tok must be positive, got {kv_m}"
+        if mk == "kimi_linear_48b":
+            assert kv_m < 524288.0, f"kimi_linear_48b 3:1 KDA+MLA KV/tok ({kv_m}) must be < MHA (524,288)"
+
+
+def t1_142_calc2_v2_korthikanti_activation_and_mfu(session: TestSession) -> None:
+    expected_gb = {
+        "none": 237.5654,
+        "selective_attn": 22.8170,
+        "selective_attn_swiglu": 13.4218,
+        "full": 1.3422,
+    }
+    expected_recompute_pct = {
+        "selective_attn": 4.7619,
+        "full": 33.3333,
+    }
+    for mode, exp_gb in expected_gb.items():
+        d = calc_call(
+            session.root_dir,
+            "calcParallelism5D",
+            calc2_params(
+                model="llama3_70b", world_size=64, tp=8, pp=8, cp=1, dp=1,
+                microbatches=32, micro_batch=1, seq_len=8192, pp_schedule="1F1B",
+                activation_checkpointing=mode, use_sp=True,
+            ),
+            extract=[
+                DESC_CALC2_ACT_STAGE_PEAK,
+                DESC_CALC2_ACT_ATTN_SHARE,
+                DESC_CALC2_RECOMPUTE_OVERHEAD_PCT,
+                DESC_CALC2_MFU_BREAKDOWN,
+                DESC_CALC2_USEFUL_FLOPS,
+                DESC_CALC2_RECOMPUTE_FLOPS,
+                DESC_CALC2_MFU_PCT,
+            ],
+        )
+        p_act, v_act = require_extracted(d, "actStagePeak")
+        act_gb = normalize_bytes_from_path(p_act, float(v_act)) / 1e9
+        assert_rel_close(act_gb, exp_gb, label=f"Calc 2 Korthikanti stage peak GB ({mode})")
+
+        if mode == "none" and "actAttnShare" in d["extracted"]:
+            p_sh, v_sh = require_extracted(d, "actAttnShare")
+            assert_rel_close(normalize_pct_from_path(p_sh, float(v_sh)), 90.3955, rel_tol=0.01, label="Calc 2 attention activation share %")
+
+        if mode in expected_recompute_pct:
+            if "recomputeOverheadPct" in d["extracted"]:
+                p_r, v_r = require_extracted(d, "recomputeOverheadPct")
+                rec_pct = normalize_pct_from_path(p_r, float(v_r))
+            else:
+                _, uf = require_extracted(d, "usefulTrainFlops")
+                _, rf = require_extracted(d, "recomputeFlops")
+                rec_pct = (float(rf) / float(uf)) * 100.0
+            assert_rel_close(rec_pct, expected_recompute_pct[mode], rel_tol=0.01, label=f"Calc 2 recompute FLOP overhead % ({mode})")
+
+        _, mfu_obj = require_extracted(d, "mfuBreakdown")
+        assert isinstance(mfu_obj, dict) and len(mfu_obj) >= 1, f"Calc 2 mfuBreakdown missing for {mode}"
+        if "mfuPct" in d["extracted"]:
+            p_m, v_m = require_extracted(d, "mfuPct")
+            mfu_v = normalize_pct_from_path(p_m, float(v_m))
+            assert 0.0 < mfu_v <= 100.0, f"Calc 2 MFU % out of (0, 100]: {mfu_v}"
+
+
+def t1_143_calc2_v2_zb2p_zero_bubble_and_2x_peak(session: TestSession) -> None:
+    d_1f1b = calc_call(
+        session.root_dir,
+        "calcParallelism5D",
+        calc2_params(pp=8, tp=8, world_size=64, microbatches=32, pp_schedule="1F1B"),
+        extract=[DESC_BUBBLE_PCT, DESC_CALC2_PP_ACT_MULT],
+    )
+    d_zb2p = calc_call(
+        session.root_dir,
+        "calcParallelism5D",
+        calc2_params(pp=8, tp=8, world_size=64, microbatches=32, pp_schedule="zb2p"),
+        extract=[DESC_BUBBLE_TIME, DESC_BUBBLE_PCT, DESC_CALC2_PP_ACT_MULT],
+    )
+    _, bt2 = require_extracted(d_zb2p, "bubbleTime")
+    _, bp2 = require_extracted(d_zb2p, "bubblePct")
+    p_am2, am2 = require_extracted(d_zb2p, "ppActMult")
+    _, am1 = require_extracted(d_1f1b, "ppActMult")
+    assert abs(float(bt2)) <= 1e-6, f"ZB2P expected bubbleTime=0.0, got {bt2}"
+    assert abs(float(bp2)) <= 1e-6, f"ZB2P expected bubblePct=0.0, got {bp2}"
+
+    d_zbv = calc_call(
+        session.root_dir,
+        "calcParallelism5D",
+        calc2_params(pp=8, tp=8, world_size=64, microbatches=32, pp_schedule="zbv"),
+        extract=[DESC_BUBBLE_PCT, DESC_CALC2_PP_ACT_MULT],
+    )
+    _, bpv = require_extracted(d_zbv, "bubblePct")
+    _, amv = require_extracted(d_zbv, "ppActMult")
+    assert abs(float(bpv)) <= 1e-6, f"ZBV expected bubblePct=0.0, got {bpv}"
+
+    p_low = p_am2.lower()
+    is_relative_mult = (
+        ("multiplier" in p_low or "mult" in p_low)
+        and not any(k in p_low for k in ("microbatch", "stage", "inflight", "in_flight", "count"))
+        and float(am1) <= 2.0
+    )
+    if is_relative_mult:
+        assert_rel_close(float(am1), 1.0, label="1F1B relative activation multiplier (1x PP)")
+        assert_rel_close(float(am2), 2.0, label="ZB2P relative activation multiplier (2x PP)")
+        assert_rel_close(float(amv), 1.0, label="ZBV relative activation multiplier (1x PP)")
+    else:
+        assert_rel_close(float(am2), 16.0, label="ZB2P activation peak (2x PP = 16)")
+        assert_rel_close(float(amv), 8.0, label="ZBV activation peak (1x PP = 8)")
+    assert_rel_close(float(am2), 2.0 * float(am1), label="ZB2P activation must equal 2x 1F1B")
+    assert_rel_close(float(amv), float(am1), label="ZBV activation must equal 1x 1F1B")
+
+
+def t1_144_calc3_v2_layer_pipelined_and_prefix_offload(session: TestSession) -> None:
+    d_blk = calc_call(
+        session.root_dir,
+        "calcPDDisaggregation",
+        calc3_params(
+            model="llama3_70b", prompt_len=8192, output_len=512, link_bw_gbs=50.0, net_eff=0.85,
+            kv_transfer_mode="blocking", prefix_offload_tier="none", prefix_hit_rate=0.0,
+        ),
+        extract=[DESC_CALC3_EXPOSED_KV_MS, DESC_CALC3_TTFT_MS],
+    )
+    d_pipe = calc_call(
+        session.root_dir,
+        "calcPDDisaggregation",
+        calc3_params(
+            model="llama3_70b", prompt_len=8192, output_len=512, link_bw_gbs=50.0, net_eff=0.85,
+            kv_transfer_mode="layer_pipelined", prefix_offload_tier="none", prefix_hit_rate=0.0,
+        ),
+        extract=[DESC_CALC3_EXPOSED_KV_MS, DESC_CALC3_TTFT_MS],
+    )
+    _, exp_blk = require_extracted(d_blk, "exposedKvMs")
+    _, exp_pipe = require_extracted(d_pipe, "exposedKvMs")
+    _, ttft_blk = require_extracted(d_blk, "disaggTtftMs")
+    _, ttft_pipe = require_extracted(d_pipe, "disaggTtftMs")
+    assert float(exp_pipe) < float(exp_blk), (
+        f"layer_pipelined exposed KV ({exp_pipe}ms) must be < blocking ({exp_blk}ms)"
+    )
+    assert float(ttft_pipe) < float(ttft_blk), (
+        f"layer_pipelined TTFT ({ttft_pipe}ms) must be < blocking ({ttft_blk}ms)"
+    )
+
+    for tier in ("host_dram_pcie5", "rdma_mooncake"):
+        d_off = calc_call(
+            session.root_dir,
+            "calcPDDisaggregation",
+            calc3_params(
+                model="llama3_70b", prompt_len=8192, output_len=512, link_bw_gbs=50.0, net_eff=0.85,
+                kv_transfer_mode="blocking", prefix_offload_tier=tier, prefix_hit_rate=0.80,
+            ),
+            extract=[DESC_CALC3_TTFT_MS],
+        )
+        _, ttft_off = require_extracted(d_off, "disaggTtftMs")
+        assert float(ttft_off) < float(ttft_blk), (
+            f"prefixOffloadTier={tier} @ 80% hit TTFT ({ttft_off}ms) must be < none ({ttft_blk}ms)"
+        )
+
+
+def t1_145_calc4_v2_mla_prefill_4x_and_moe_capacity_drop(session: TestSession) -> None:
+    d_cf1 = calc_call(
+        session.root_dir,
+        "calcAttentionRoPEMoE",
+        calc4_params(model="deepseek_v3", seq_len=8192, capacity_factor=1.0, zipf_skew=1.2),
+        extract=[
+            DESC_CALC4_MLA_PREFILL_DECOMPRESSED,
+            DESC_CALC4_MLA_PREFILL_ABSORBED,
+            DESC_CALC4_MLA_PREFILL_RATIO,
+            DESC_CALC4_MOE_DROPPED_PCT,
+        ],
+    )
+    if "mlaPrefillDecompressed" in d_cf1["extracted"] and "mlaPrefillAbsorbed" in d_cf1["extracted"]:
+        _, f_dec = require_extracted(d_cf1, "mlaPrefillDecompressed")
+        _, f_abs = require_extracted(d_cf1, "mlaPrefillAbsorbed")
+        assert_rel_close(float(f_abs) / float(f_dec), 4.0, label="Calc 4 MLA prefill absorbed/decompressed FLOP ratio (4.00x)")
+    else:
+        _, ratio = require_extracted(d_cf1, "mlaPrefillRatio")
+        assert_rel_close(float(ratio), 4.0, label="Calc 4 MLA prefill FLOP ratio (4.00x)")
+
+    d_cf2 = calc_call(
+        session.root_dir,
+        "calcAttentionRoPEMoE",
+        calc4_params(model="deepseek_v3", seq_len=8192, capacity_factor=2.0, zipf_skew=1.2),
+        extract=[DESC_CALC4_MOE_DROPPED_PCT],
+    )
+    p1, drop1 = require_extracted(d_cf1, "moeDroppedPct")
+    p2, drop2 = require_extracted(d_cf2, "moeDroppedPct")
+    d1_pct = normalize_pct_from_path(p1, float(drop1))
+    d2_pct = normalize_pct_from_path(p2, float(drop2))
+    assert d1_pct > 0.0 and d1_pct > d2_pct, (
+        f"MoE Token-Choice dropped token % must be >0 at CF=1.0 ({d1_pct}%) and > CF=2.0 ({d2_pct}%)"
+    )
+
+
+def t1_146_calc5_v2_rloo_and_cispo_golden(session: TestSession) -> None:
+    d = calc_call(
+        session.root_dir,
+        "calcReasoningRL",
+        calc5_params(
+            rewards=[1, 0, 0, 0],
+            lengths=[200, 100, 500, 1000],
+            dapo_eps_high=0.28,
+            gspo_outlier_tokens=5,
+            gspo_outlier_ratio=1.80,
+            cispo_ratio=1.80,
+            outlier_rollout_index=0,
+        ),
+        extract=[DESC_RLOO_ADV, DESC_CISPO_GRAD_MULT, DESC_GRPO_CLIPPED_GRAD_MULT],
+    )
+    _, rloo_adv = require_extracted(d, "rlooAdvantages")
+    assert len(rloo_adv) == 4
+    exp_rloo = [1.0, -1.0 / 3.0, -1.0 / 3.0, -1.0 / 3.0]
+    for i, (a, ea) in enumerate(zip(rloo_adv, exp_rloo)):
+        assert_rel_close(float(a), ea, label=f"Calc 5 RLOO adv[{i}]")
+
+    _, cispo_gm = require_extracted(d, "cispoGradMult")
+    assert_rel_close(float(cispo_gm), 1.28 * math.sqrt(3.0), label="Calc 5 CISPO effective grad mult (+2.2170)")
+    if "grpoClippedGradMult" in d["extracted"]:
+        _, grpo_gm = require_extracted(d, "grpoClippedGradMult")
+        assert abs(float(grpo_gm)) <= 1e-6, f"GRPO/DAPO clipped grad mult at rho=1.80 must be 0.0, got {grpo_gm}"
+
+
+def t1_147_calc5_v2_schulman_kl_and_tis_golden(session: TestSession) -> None:
+    d_pos = calc_call(
+        session.root_dir,
+        "calcReasoningRL",
+        calc5_params(log_pi_ref_over_pi_theta=0.50, rollout_logp_drift=0.50, tis_cap=2.0),
+        extract=[DESC_KL_K1, DESC_KL_K2, DESC_KL_K3, DESC_TIS_WEIGHT],
+    )
+    assert_rel_close(float(require_extracted(d_pos, "klK1")[1]), -0.50, label="Schulman k1 (+0.50)")
+    assert_rel_close(float(require_extracted(d_pos, "klK2")[1]), 0.125, label="Schulman k2 (+0.50)")
+    assert_rel_close(float(require_extracted(d_pos, "klK3")[1]), math.exp(0.50) - 1.0 - 0.50, label="Schulman k3 (+0.50)")
+    assert_rel_close(float(require_extracted(d_pos, "tisWeight")[1]), math.exp(0.50), label="TIS w_tis (drift=0.50, cap=2.0)")
+
+    d_neg = calc_call(
+        session.root_dir,
+        "calcReasoningRL",
+        calc5_params(log_pi_ref_over_pi_theta=-0.50, rollout_logp_drift=1.50, tis_cap=2.0),
+        extract=[DESC_KL_K1, DESC_KL_K2, DESC_KL_K3, DESC_TIS_WEIGHT],
+    )
+    assert_rel_close(float(require_extracted(d_neg, "klK1")[1]), 0.50, label="Schulman k1 (-0.50)")
+    assert_rel_close(float(require_extracted(d_neg, "klK2")[1]), 0.125, label="Schulman k2 (-0.50)")
+    assert_rel_close(float(require_extracted(d_neg, "klK3")[1]), math.exp(-0.50) - 1.0 + 0.50, label="Schulman k3 (-0.50)")
+    assert_rel_close(float(require_extracted(d_neg, "tisWeight")[1]), 2.0, label="TIS w_tis capped at tisCap=2.0")
+
+
+def t1_148_calc6_v2_anthropic_5m_1h_write_surcharge_golden(session: TestSession) -> None:
+    base_kw = dict(
+        system_tokens=4000, tool_tokens=6000, turns=20, step_tokens=1500,
+        price_in=3.0, price_cache=0.3, price_out=0.0, output_tokens_per_turn=0,
+        prefix_stable=True, mutate_every=0,
+    )
+    d_5m = calc_call(
+        session.root_dir,
+        "calcAgentContextEconomics",
+        calc6_params(**base_kw, cache_model="anthropic_5m"),
+        extract=[DESC_CALC6_ACTIVE_COST, DESC_CALC6_COST_MULT, DESC_CALC6_BREAKEVEN_READS],
+    )
+    c_5m = float(require_extracted(d_5m, "activeCost")[1])
+    assert_rel_close(c_5m, 0.278325, label="Calc 6 anthropic_5m cost ($0.2783)")
+    assert_rel_close(1.4550 / c_5m, 5.2277, label="Calc 6 anthropic_5m savings multiplier (5.23x)")
+    if "breakEvenReads" in d_5m["extracted"]:
+        assert_rel_close(float(require_extracted(d_5m, "breakEvenReads")[1]), 1.0, label="anthropic_5m 1-read break-even")
+
+    d_1h = calc_call(
+        session.root_dir,
+        "calcAgentContextEconomics",
+        calc6_params(**base_kw, cache_model="anthropic_1h"),
+        extract=[DESC_CALC6_ACTIVE_COST, DESC_CALC6_COST_MULT, DESC_CALC6_BREAKEVEN_READS],
+    )
+    c_1h = float(require_extracted(d_1h, "activeCost")[1])
+    assert_rel_close(c_1h, 0.364950, label="Calc 6 anthropic_1h cost ($0.3650)")
+    assert_rel_close(1.4550 / c_1h, 3.9868, label="Calc 6 anthropic_1h savings multiplier (3.99x)")
+    if "breakEvenReads" in d_1h["extracted"]:
+        assert_rel_close(float(require_extracted(d_1h, "breakEvenReads")[1]), 2.0, label="anthropic_1h 2-read break-even")
+
+
+def t1_149_calc6_v2_openai_auto_and_compaction_modes(session: TestSession) -> None:
+    d_under = calc_call(
+        session.root_dir,
+        "calcAgentContextEconomics",
+        calc6_params(
+            system_tokens=300, tool_tokens=300, turns=2, step_tokens=100,
+            prefix_stable=True, cache_model="openai_auto",
+        ),
+        extract=[DESC_CALC6_ACTIVE_CACHED, DESC_CALC6_ACTIVE_HIT_RATE],
+    )
+    assert abs(float(require_extracted(d_under, "activeCachedTokens")[1])) <= 1e-6, (
+        "openai_auto below 1024-token threshold must cache 0 tokens"
+    )
+    assert abs(float(require_extracted(d_under, "activeHitRate")[1])) <= 1e-6
+
+    d_quant = calc_call(
+        session.root_dir,
+        "calcAgentContextEconomics",
+        calc6_params(
+            system_tokens=1000, tool_tokens=100, turns=2, step_tokens=100,
+            prefix_stable=True, cache_model="openai_auto",
+        ),
+        extract=[DESC_CALC6_ACTIVE_CACHED],
+    )
+    assert_rel_close(
+        float(require_extracted(d_quant, "activeCachedTokens")[1]),
+        1024.0,
+        label="openai_auto 128-token quantization on 1100-token prefix (floor(1100/128)*128=1024)",
+    )
+
+    comp_base = dict(
+        system_tokens=4000, tool_tokens=6000, turns=60, step_tokens=2000,
+        context_window=64000, prefix_stable=True,
+    )
+    d_none = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(**comp_base, compaction_enabled=False, compaction_mode="none"),
+        extract=[DESC_CALC6_ACTIVE_COST],
+    )
+    d_cliff = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(**comp_base, compaction_enabled=True, compaction_mode="cliff"),
+        extract=[DESC_CALC6_ACTIVE_HIT_RATE, DESC_CALC6_ACTIVE_COST],
+    )
+    d_slide = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(**comp_base, compaction_enabled=True, compaction_mode="sliding"),
+        extract=[DESC_CALC6_ACTIVE_HIT_RATE, DESC_CALC6_ACTIVE_COST],
+    )
+    d_clear = calc_call(
+        session.root_dir, "calcAgentContextEconomics",
+        calc6_params(**comp_base, compaction_enabled=True, compaction_mode="tool_clearing"),
+        extract=[DESC_CALC6_ACTIVE_COST],
+    )
+    p_hc, hc = require_extracted(d_cliff, "activeHitRate")
+    p_hs, hs = require_extracted(d_slide, "activeHitRate")
+    hit_cliff = normalize_pct_from_path(p_hc, float(hc))
+    hit_slide = normalize_pct_from_path(p_hs, float(hs))
+    cost_cliff = float(require_extracted(d_cliff, "activeCost")[1])
+    cost_slide = float(require_extracted(d_slide, "activeCost")[1])
+    cost_clear = float(require_extracted(d_clear, "activeCost")[1])
+    cost_none = float(require_extracted(d_none, "activeCost")[1])
+    assert hit_cliff > hit_slide, f"CliffCompaction hit rate ({hit_cliff}%) must exceed sliding ({hit_slide}%)"
+    assert cost_cliff < cost_slide, f"CliffCompaction cost ({cost_cliff}) must be < sliding ({cost_slide})"
+    assert 0 < cost_clear < cost_none, f"tool_clearing cost ({cost_clear}) must be finite and < none ({cost_none})"
+
+
+def t1_150_calc7_specdec_vector_7a_dense_short_context(session: TestSession) -> None:
+    expected_by_b = [
+        (1, 2.6300),
+        (64, 2.1328),
+        (128, 1.2044),
+        (256, 0.7010),
+        (384, 0.5912),
+    ]
+    for idx, (b, exp_sp) in enumerate(expected_by_b):
+        d = calc_call(
+            session.root_dir,
+            "calcSpeculativeDecoding",
+            calc7_params(
+                gpu="h100_sxm", model="llama3_70b", weight_precision="fp8", kv_precision="fp8",
+                num_gpus=2, batch_size=b, seq_len=512, gamma=4, alpha=0.75, draft_cost_ratio=0.04,
+            ),
+            extract=[DESC_SPEC_EXPECTED_TOKENS, DESC_SPEC_SPEEDUP, DESC_SPEC_BREAK_EVEN_BATCH],
+        )
+        if idx == 0:
+            _, etau = require_extracted(d, "specExpectedTokens")
+            assert_rel_close(float(etau), 3.05078, label="Calc 7A E[tau]")
+            _, b_be = require_extracted(d, "specBreakEvenBatch")
+            assert isinstance(b_be, (int, float)) and abs(float(b_be) - 162.0) <= 1.0, (
+                f"Calc 7A B_break_even expected 162 (±1), got {b_be!r}"
+            )
+        _, sp = require_extracted(d, "specSpeedup")
+        assert_rel_close(float(sp), exp_sp, label=f"Calc 7A dense short-context speedup (B={b})")
+
+
+def t1_151_calc7_specdec_vector_7b_magicdec_long_context(session: TestSession) -> None:
+    d = calc_call(
+        session.root_dir,
+        "calcSpeculativeDecoding",
+        calc7_params(
+            gpu="h100_sxm", model="llama3_70b", weight_precision="fp8", kv_precision="fp8",
+            num_gpus=2, batch_size=256, seq_len=32768, gamma=4, alpha=0.75, draft_cost_ratio=0.04,
+        ),
+        extract=[DESC_SPEC_SPEEDUP, DESC_SPEC_BREAK_EVEN_BATCH],
+    )
+    _, sp = require_extracted(d, "specSpeedup")
+    _, b_be = require_extracted(d, "specBreakEvenBatch")
+    assert_rel_close(float(sp), 2.6300, label="Calc 7B MagicDec long-context speedup (S=32768, B=256)")
+    assert b_be is None, f"Calc 7B MagicDec expected B_break_even === null, got {b_be!r}"
+
+
+def t1_152_calc7_specdec_vector_7c_deepseek_v3_mtp(session: TestSession) -> None:
+    for idx, (b, exp_sp) in enumerate([(1, 1.1835), (64, 1.6015), (192, 1.7925)]):
+        d = calc_call(
+            session.root_dir,
+            "calcSpeculativeDecoding",
+            calc7_params(
+                gpu="h200_sxm", model="deepseek_v3", weight_precision="fp8", kv_precision="fp8",
+                num_gpus=8, batch_size=b, seq_len=4096, gamma=1, alpha=0.85, draft_cost_ratio=0.03,
+            ),
+            extract=[DESC_SPEC_EXPECTED_TOKENS, DESC_SPEC_SPEEDUP],
+        )
+        if idx == 0:
+            _, etau = require_extracted(d, "specExpectedTokens")
+            assert_rel_close(float(etau), 1.8500, label="Calc 7C DeepSeek-V3 MTP E[tau]")
+        _, sp = require_extracted(d, "specSpeedup")
+        assert_rel_close(float(sp), exp_sp, label=f"Calc 7C DeepSeek-V3 MTP speedup (B={b})")
+
+
+def t1_153_calc7_specdec_vector_7d_deepseek_v3_eagle3_moe(session: TestSession) -> None:
+    sp_map: dict[int, float] = {}
+    for b, exp_sp in [(1, 0.9550), (64, 2.3396), (256, 2.6294), (384, 2.3488)]:
+        d = calc_call(
+            session.root_dir,
+            "calcSpeculativeDecoding",
+            calc7_params(
+                gpu="h200_sxm", model="deepseek_v3", weight_precision="fp8", kv_precision="fp8",
+                num_gpus=8, batch_size=b, seq_len=4096, gamma=4, alpha=0.75, draft_cost_ratio=0.04,
+            ),
+            extract=[DESC_SPEC_SPEEDUP],
+        )
+        _, sp = require_extracted(d, "specSpeedup")
+        sp_map[b] = float(sp)
+        assert_rel_close(sp_map[b], exp_sp, label=f"Calc 7D DeepSeek-V3 EAGLE-3 speedup (B={b})")
+    assert sp_map[1] < 1.0 < sp_map[64] < sp_map[256] and sp_map[384] < sp_map[256], (
+        f"Calc 7D MoE non-monotonic curve violated: {sp_map}"
+    )
+
+
+def t1_154_calc8_comm_vectors_8a_nvlink4_and_8d_nvl72(session: TestSession) -> None:
+    descs = [
+        DESC_COMM_RING_US, DESC_COMM_RING_BUSBW, DESC_COMM_TREE_US,
+        DESC_COMM_SHARP_US, DESC_COMM_SHARP_BUSBW, DESC_COMM_CROSSOVER_MB,
+    ]
+    d8a = calc_call(
+        session.root_dir,
+        "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=8, message_mb=64.0, interconnect="nvlink4_8gpu"),
+        extract=descs,
+    )
+    assert_rel_close(normalize_us_from_path(*require_extracted(d8a, "commRingUs")), 269.89, label="Calc 8A Ring us")
+    assert_rel_close(float(require_extracted(d8a, "commRingBusBw")[1]), 414.99, label="Calc 8A Ring BusBW GB/s")
+    assert_rel_close(normalize_us_from_path(*require_extracted(d8a, "commTreeUs")), 343.64, label="Calc 8A Tree us")
+    assert_rel_close(normalize_us_from_path(*require_extracted(d8a, "commSharpUs")), 162.02, label="Calc 8A NVLS/SHARP us")
+    assert_rel_close(float(require_extracted(d8a, "commSharpBusBw")[1]), 691.25, label="Calc 8A NVLS/SHARP BusBW GB/s")
+    assert_rel_close(normalize_mb_from_path(*require_extracted(d8a, "commCrossoverMB")), 8.96, label="Calc 8A M* MB")
+
+    d8d = calc_call(
+        session.root_dir,
+        "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=72, message_mb=64.0, interconnect="nvlink5_nvl72"),
+        extract=descs,
+    )
+    assert_rel_close(normalize_us_from_path(*require_extracted(d8d, "commRingUs")), 310.65, label="Calc 8D Ring us")
+    assert_rel_close(normalize_us_from_path(*require_extracted(d8d, "commTreeUs")), 184.12, label="Calc 8D Tree us")
+    assert_rel_close(normalize_us_from_path(*require_extracted(d8d, "commSharpUs")), 83.0, label="Calc 8D NVLS/SHARP us")
+    assert_rel_close(float(require_extracted(d8d, "commSharpBusBw")[1]), 1520.5, label="Calc 8D NVLS/SHARP BusBW GB/s")
+    assert_rel_close(normalize_mb_from_path(*require_extracted(d8d, "commCrossoverMB")), 363.10, label="Calc 8D M* MB")
+
+
+def t1_155_calc8_comm_vectors_8b_8c_ib_ndr_crossover(session: TestSession) -> None:
+    descs = [
+        DESC_COMM_RING_US, DESC_COMM_RING_BUSBW, DESC_COMM_TREE_US,
+        DESC_COMM_SHARP_US, DESC_COMM_CROSSOVER_MB,
+    ]
+    d8b = calc_call(
+        session.root_dir,
+        "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=64, message_mb=1.0, interconnect="ib_ndr_400g"),
+        extract=descs,
+    )
+    r_8b = normalize_us_from_path(*require_extracted(d8b, "commRingUs"))
+    t_8b = normalize_us_from_path(*require_extracted(d8b, "commTreeUs"))
+    s_8b = normalize_us_from_path(*require_extracted(d8b, "commSharpUs"))
+    m_8b = normalize_mb_from_path(*require_extracted(d8b, "commCrossoverMB"))
+    assert_rel_close(r_8b, 669.37, label="Calc 8B Ring us")
+    assert_rel_close(t_8b, 107.06, label="Calc 8B Tree us")
+    assert_rel_close(r_8b / t_8b, 6.25, label="Calc 8B Ring/Tree speedup (6.25x)")
+    # Authoritative PROJECT.md §5.4 line 217 pins SHARP = 26.2 us (26.22 us)
+    assert_rel_close(s_8b, 26.22, label="Calc 8B SHARP us (PROJECT.md §5.4 authoritative 26.22 us)")
+    assert_rel_close(m_8b, 74.18, label="Calc 8B M* crossover MB")
+
+    d8c = calc_call(
+        session.root_dir,
+        "calcCollectiveComm",
+        calc8_params(collective="allreduce", ranks=64, message_mb=256.0, interconnect="ib_ndr_400g"),
+        extract=descs,
+    )
+    r_8c = normalize_us_from_path(*require_extracted(d8c, "commRingUs"))
+    t_8c = normalize_us_from_path(*require_extracted(d8c, "commTreeUs"))
+    s_8c = normalize_us_from_path(*require_extracted(d8c, "commSharpUs"))
+    bw_8c = float(require_extracted(d8c, "commRingBusBw")[1])
+    assert_rel_close(r_8c, 10710.0, label="Calc 8C Ring us")
+    assert_rel_close(bw_8c, 47.06, label="Calc 8C Ring BusBW GB/s")
+    assert_rel_close(t_8c, 12107.1, label="Calc 8C Tree us")
+    assert_rel_close(s_8c, 5692.9, label="Calc 8C SHARP us")
+    assert t_8b < r_8b and r_8c < t_8c, (
+        f"Regime crossover flip failed: 1MB Tree({t_8b})<Ring({r_8b}), 256MB Ring({r_8c})<Tree({t_8c})"
+    )
+
+
+def _find_keyed_alltoall_us(result: dict[str, Any], aliases: list[str]) -> float | None:
+    """Resolve keyed All-to-All transport entries strictly by key ID (zero expected value)."""
+    norm = lambda s: re.sub(r"[^a-z0-9]", "", str(s).lower())
+    wanted = {norm(a) for a in aliases}
+    for container_key in ("transports", "backends", "alltoall", "allToAll"):
+        arr = result.get(container_key)
+        if isinstance(arr, dict) and isinstance(arr.get("transports"), list):
+            arr = arr["transports"]
+        if not isinstance(arr, list):
+            continue
+        for item in arr:
+            if not isinstance(item, dict):
+                continue
+            ids = {norm(item.get(k, "")) for k in ("id", "key", "backend", "name") if item.get(k) is not None}
+            if ids & wanted:
+                for fk in ("latencyUs", "timeUs", "us", "latencyMs"):
+                    v = item.get(fk)
+                    if isinstance(v, (int, float)) and math.isfinite(v):
+                        return normalize_us_from_path(fk, float(v))
+    return None
+
+
+def t1_156_calc8_comm_vector_8e_alltoall_transports(session: TestSession) -> None:
+    d = calc_call(
+        session.root_dir,
+        "calcCollectiveComm",
+        calc8_params(collective="alltoall", ranks=64, message_mb=3.84, interconnect="ib_ndr_400g"),
+        extract=[
+            DESC_COMM_A2A_DEEPEP_US,
+            DESC_COMM_A2A_UCCL_US,
+            DESC_COMM_A2A_NCCL_US,
+            DESC_COMM_A2A_ROCE_US,
+        ],
+    )
+    res = d["result"]
+
+    def _get(name: str, aliases: list[str]) -> float:
+        if name in d["extracted"]:
+            return normalize_us_from_path(*require_extracted(d, name))
+        found = _find_keyed_alltoall_us(res, aliases)
+        assert found is not None, f"Could not extract All-to-All transport {name!r} (aliases={aliases})"
+        return found
+
+    t_deepep = _get("commA2aDeepepUs", ["deepep_ibgda", "deepep"])
+    t_uccl = _get("commA2aUcclUs", ["uccl_ep", "uccl"])
+    t_nccl = _get("commA2aNcclUs", ["nccl_a2a", "nccl"])
+    t_roce = _get("commA2aRoceUs", ["rocev2_ecmp", "roce"])
+    assert_rel_close(t_deepep, 87.50, label="Calc 8E DeepEP IBGDA us")
+    assert_rel_close(t_uccl, 92.15, label="Calc 8E UCCL-EP us")
+    assert_rel_close(t_nccl, 125.38, label="Calc 8E NCCL A2A us")
+    assert_rel_close(t_roce, 174.33, label="Calc 8E RoCEv2 ECMP us")
+    assert t_deepep < t_uccl < t_nccl < t_roce, (
+        f"All-to-All latency ordering broken: DeepEP={t_deepep}, UCCL={t_uccl}, NCCL={t_nccl}, RoCE={t_roce}"
+    )
+
+
+def t1_157_calc9_agent_reliability_vectors_9a_9b(session: TestSession) -> None:
+    descs = [DESC_AGENT_P_TASK, DESC_AGENT_PASS_AT_K, DESC_AGENT_PASS_POW_K, DESC_AGENT_P_STEP_REQ]
+    d_uncon = calc_call(
+        session.root_dir,
+        "calcAgentReliabilityAndEval",
+        calc9_params(step_semantic_acc=0.98, step_syntax_err=0.008, constrained_decoding=False, steps_per_task=15, trials_k=5, target_sla=0.90),
+        extract=descs,
+    )
+    pt_u = normalize_pct_from_path(*require_extracted(d_uncon, "agentPTask"))
+    pa_u = normalize_pct_from_path(*require_extracted(d_uncon, "agentPassAtK"))
+    pp_u = normalize_pct_from_path(*require_extracted(d_uncon, "agentPassPowK"))
+    assert_rel_close(pt_u, 65.4736, label="Calc 9A unconstrained p_task %")
+    assert_rel_close(pa_u, 99.51, label="Calc 9A unconstrained pass@5 %")
+    assert_rel_close(pp_u, 12.03, label="Calc 9A unconstrained pass^5 %")
+
+    d_con = calc_call(
+        session.root_dir,
+        "calcAgentReliabilityAndEval",
+        calc9_params(step_semantic_acc=0.98, step_syntax_err=0.008, constrained_decoding=True, steps_per_task=15, trials_k=5, target_sla=0.90),
+        extract=descs,
+    )
+    pt_c = normalize_pct_from_path(*require_extracted(d_con, "agentPTask"))
+    pa_c = normalize_pct_from_path(*require_extracted(d_con, "agentPassAtK"))
+    pp_c = normalize_pct_from_path(*require_extracted(d_con, "agentPassPowK"))
+    pr_c = normalize_pct_from_path(*require_extracted(d_con, "agentPStepReq"))
+    assert_rel_close(pt_c, 73.8569, label="Calc 9A constrained p_task %")
+    assert_rel_close(pa_c, 99.88, label="Calc 9A constrained pass@5 %")
+    assert_rel_close(pp_c, 21.98, label="Calc 9A constrained pass^5 %")
+    assert_rel_close(pp_c / pp_u, 1.827, rel_tol=0.01, label="Calc 9A XGrammar pass^5 lift (1.83x)")
+    assert_rel_close(pr_c, 99.86, label="Calc 9A p_step_req_90 %")
+
+    d_9b = calc_call(
+        session.root_dir,
+        "calcAgentReliabilityAndEval",
+        calc9_params(step_semantic_acc=0.80, step_syntax_err=0.0, constrained_decoding=True, steps_per_task=1, trials_k=5, target_sla=0.90),
+        extract=descs,
+    )
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d_9b, "agentPassAtK")), 99.968, label="Calc 9B tau-bench pass@5 %")
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d_9b, "agentPassPowK")), 32.768, label="Calc 9B tau-bench pass^5 %")
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d_9b, "agentPStepReq")), 97.915, label="Calc 9B tau-bench p_req %")
+
+
+def t1_158_calc9_judge_calibration_vector_9c_and_guard(session: TestSession) -> None:
+    descs = [
+        DESC_JUDGE_PO, DESC_JUDGE_PE, DESC_JUDGE_KAPPA,
+        DESC_JUDGE_SENS, DESC_JUDGE_SPEC, DESC_JUDGE_THETA_CORR,
+    ]
+    d = calc_call(
+        session.root_dir,
+        "calcAgentReliabilityAndEval",
+        calc9_params(tp=72, fp=18, fn=8, tn=102, unlabeled_judge_pass_rate=0.55),
+        extract=descs,
+    )
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d, "judgePo")), 87.00, label="Calc 9C p_o %")
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d, "judgePe")), 51.00, label="Calc 9C p_e %")
+    assert_rel_close(float(require_extracted(d, "judgeKappa")[1]), 0.7347, label="Calc 9C Cohen's kappa")
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d, "judgeSens")), 90.00, label="Calc 9C sensitivity %")
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d, "judgeSpec")), 85.00, label="Calc 9C specificity %")
+    assert_rel_close(normalize_pct_from_path(*require_extracted(d, "judgeThetaCorr")), 53.3333, label="Calc 9C Rogan-Gladen theta_corr %")
+
+    # Singularity finite guard: Sens + Spec == 1.0 -> zero NaN/Infinity + warning emitted
+    d_sing = calc_call(
+        session.root_dir,
+        "calcAgentReliabilityAndEval",
+        calc9_params(tp=25, fp=25, fn=25, tn=25, unlabeled_judge_pass_rate=0.55),
+        extract=[DESC_JUDGE_THETA_CORR],
+    )
+    assert d_sing.get("badNum") is None, f"Calc 9C singularity produced non-finite value: {d_sing.get('badNum')}"
+    assert len(d_sing.get("warnings", [])) >= 1, "Calc 9C Sens+Spec==1.0 must emit calibration warning"
+
+
+# --- Live Browser Lab Mounts: 11 Chapter Slots + 10-Tab #labs Hub + Live DOM ---
+
 def _assert_chapter_lab_mount_and_mutation(
     session: TestSession,
     route: str,
     mount_selector: str,
     lab_id: str,
+    *,
+    min_mounts_on_page: int = 1,
 ) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, route)
+        if min_mounts_on_page > 1:
+            cnt = page.locator("#chapter-content .lab-mount").count()
+            assert cnt >= min_mounts_on_page, (
+                f"[{route}] Expected >= {min_mounts_on_page} embedded .lab-mount slots, got {cnt}"
+            )
         mount = assert_lab_mounted(page, mount_selector, lab_id)
         mutate_lab_and_assert_reactive(mount, lab_id)
         assert_clean_page(tel, f"lab:{route}:{lab_id}")
 
 
-def t1_095_lab_mount_a1_calc1_roofline(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(
-        session, "a1", '.lab-mount[data-lab="calc-1"][data-mode="roofline"], .lab-mount[data-lab="calc-1"]', "calc-1"
-    )
+def t1_159_lab_mount_a1_calc1_roofline(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "a1", lab_mount_selector("calc-1", "roofline"), "calc-1")
 
 
-def t1_096_lab_mount_a3_calc1_kv(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(
-        session, "a3", '.lab-mount[data-lab="calc-1"][data-mode="kv"], .lab-mount[data-lab="calc-1"]', "calc-1"
-    )
+def t1_160_lab_mount_a3_calc1_kv(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "a3", lab_mount_selector("calc-1", "kv"), "calc-1")
 
 
-def t1_097_lab_mount_a4_calc3_pd(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(session, "a4", '.lab-mount[data-lab="calc-3"]', "calc-3")
+def t1_161_lab_mount_a4_calc3_pd(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "a4", lab_mount_selector("calc-3"), "calc-3", min_mounts_on_page=2)
 
 
-def t1_098_lab_mount_b1_calc4_arch(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(session, "b1", '.lab-mount[data-lab="calc-4"]', "calc-4")
+def t1_162_lab_mount_a4_calc7_specdec(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "a4", lab_mount_selector("calc-7"), "calc-7", min_mounts_on_page=2)
 
 
-def t1_099_lab_mount_b2_calc2_parallel(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(session, "b2", '.lab-mount[data-lab="calc-2"]', "calc-2")
+def t1_163_lab_mount_a5_calc8_comm(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "a5", lab_mount_selector("calc-8"), "calc-8")
 
 
-def t1_100_lab_mount_b4_calc5_rl(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(session, "b4", '.lab-mount[data-lab="calc-5"]', "calc-5")
+def t1_164_lab_mount_b1_calc4_arch(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "b1", lab_mount_selector("calc-4"), "calc-4")
 
 
-def t1_101_lab_mount_c1_react_stepper(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(session, "c1", '.lab-mount[data-lab="react-stepper"]', "react-stepper")
+def t1_165_lab_mount_b2_calc2_parallel(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "b2", lab_mount_selector("calc-2"), "calc-2")
 
 
-def t1_102_lab_mount_c2_calc6_context(session: TestSession) -> None:
-    _assert_chapter_lab_mount_and_mutation(session, "c2", '.lab-mount[data-lab="calc-6"]', "calc-6")
+def t1_166_lab_mount_b4_calc5_rl(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "b4", lab_mount_selector("calc-5"), "calc-5")
 
 
-def t1_103_labs_hub_renders_all_7_tabs(session: TestSession) -> None:
+def t1_167_lab_mount_c1_react_stepper(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "c1", lab_mount_selector("react-stepper"), "react-stepper")
+
+
+def t1_168_lab_mount_c2_calc6_context(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "c2", lab_mount_selector("calc-6"), "calc-6")
+
+
+def t1_169_lab_mount_c6_calc9_eval(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "c6", lab_mount_selector("calc-9"), "calc-9")
+
+
+def t1_170_labs_hub_renders_all_10_tabs(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "labs")
-        tabs = page.locator('#chapter-content .lab-tabs button, #chapter-content .lab-tabs [role="tab"]')
+        tabs = get_hub_lab_tabs(page)
         count = tabs.count()
-        assert count >= 7, f"Expected >= 7 lab hub tabs in #labs, got {count}"
+        assert count >= len(REQUIRED_LAB_IDS), f"Expected >= {len(REQUIRED_LAB_IDS)} lab hub tabs in #labs, got {count}"
         labels = [tabs.nth(i).inner_text().strip() for i in range(count)]
-        assert len(set(labels)) >= 7, f"Lab tabs not distinct: {labels}"
+        assert len(set(labels)) >= len(REQUIRED_LAB_IDS), f"Lab tabs not distinct: {labels}"
         assert page.locator("#chapter-content .lab-card:visible").count() == 1, (
             "#labs did not mount a single visible initial lab card"
         )
-        assert_clean_page(tel, "T1_103")
+        assert_clean_page(tel, "T1_170")
 
 
-def t1_104_labs_hub_tab_switching_calcs_1_to_4(session: TestSession) -> None:
+def t1_171_labs_hub_tab_switching_first_5(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "labs")
-        tabs = page.locator('#chapter-content .lab-tabs button, #chapter-content .lab-tabs [role="tab"]')
-        assert tabs.count() >= 7
+        tabs = get_hub_lab_tabs(page)
+        assert tabs.count() >= len(REQUIRED_LAB_IDS)
         seen_texts: list[str] = []
         seen_ids: set[str] = set()
-        for idx in range(4):
+        for idx in range(5):
             tab = tabs.nth(idx)
             tab.click()
             mount, _ = get_visible_lab_mount(page)
@@ -1814,42 +2829,52 @@ def t1_104_labs_hub_tab_switching_calcs_1_to_4(session: TestSession) -> None:
             )
             seen_ids.add(lid)
             seen_texts.append(capture_lab_snapshot(mount)["full_text"])
-        assert len(set(seen_texts)) == 4, "Switching tabs 1-4 did not render 4 distinct lab widgets"
-        assert len(seen_ids) == 4, f"Expected 4 distinct lab IDs across tabs 1-4, got {seen_ids}"
-        assert_clean_page(tel, "T1_104")
+        assert len(set(seen_texts)) == 5, "Switching tabs 1-5 did not render 5 distinct lab widgets"
+        assert len(seen_ids) == 5, f"Expected 5 distinct lab IDs across tabs 1-5, got {seen_ids}"
+        assert_clean_page(tel, "T1_171")
 
 
-def t1_105_labs_hub_tab_switching_calcs_5_6_react(session: TestSession) -> None:
+def t1_172_labs_hub_tab_switching_all_10_and_v2_mutations(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "labs")
-        tabs = page.locator('#chapter-content .lab-tabs button, #chapter-content .lab-tabs [role="tab"]')
-        assert tabs.count() >= 7
-        seen_texts: list[str] = []
+        tabs = get_hub_lab_tabs(page)
+        cnt = tabs.count()
+        assert cnt >= len(REQUIRED_LAB_IDS), f"Expected >= 10 tabs in #labs, got {cnt}"
+        seen_texts_tail: list[str] = []
         seen_all_ids: set[str] = set()
-        for idx in range(7):
+        mutated_v2: set[str] = set()
+        for idx in range(cnt):
             tab = tabs.nth(idx)
             tab.click()
             mount, _ = get_visible_lab_mount(page)
             lid = detect_active_hub_lab_id(page, tab, mount)
             seen_all_ids.add(lid)
-            if idx >= 4:
-                assert_lab_mounted(page, HUB_LAB_MOUNT_SELECTOR, lid)
+            if idx >= 5:
+                mount = assert_lab_mounted(page, HUB_LAB_MOUNT_SELECTOR, lid)
                 assert page.locator("#chapter-content .lab-card:visible").count() == 1, (
                     f"Expected single visible .lab-card on hub tab {idx} ({lid})"
                 )
-                seen_texts.append(capture_lab_snapshot(mount)["full_text"])
-        assert len(set(seen_texts)) == 3, "Switching tabs 5-7 did not render 3 distinct lab widgets"
+                seen_texts_tail.append(capture_lab_snapshot(mount)["full_text"])
+            if lid in {"calc-7", "calc-8", "calc-9"}:
+                mount = assert_lab_mounted(page, HUB_LAB_MOUNT_SELECTOR, lid)
+                mutate_lab_and_assert_reactive(mount, lid)
+                mutated_v2.add(lid)
+        assert len(set(seen_texts_tail)) >= 5, (
+            f"Switching tabs 6-10 did not render >= 5 distinct lab widgets ({len(set(seen_texts_tail))})"
+        )
         assert set(REQUIRED_LAB_IDS).issubset(seen_all_ids), (
             f"#labs hub missing required lab(s): expected {REQUIRED_LAB_IDS}, saw {sorted(seen_all_ids)}"
         )
-        assert_clean_page(tel, "T1_105")
+        assert mutated_v2 == {"calc-7", "calc-8", "calc-9"}, (
+            f"#labs hub did not mutate all 3 v2 calculators: mutated={sorted(mutated_v2)}"
+        )
+        assert_clean_page(tel, "T1_172")
 
 
-def t1_106_labs_live_dom_golden_agreement(session: TestSession) -> None:
+def t1_173_labs_live_dom_golden_agreement_v1(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
-        # Verify calc-1 live DOM reflects H100 dense BF16 ridge ~295.4 (NOT sparse 590.7!)
         goto_llm(page, session.base_url, "a1")
-        mount1 = assert_lab_mounted(page, '.lab-mount[data-lab="calc-1"]', "calc-1")
+        mount1 = assert_lab_mounted(page, lab_mount_selector("calc-1"), "calc-1")
         try:
             select_option_matching(mount1, r"h100")
         except AssertionError:
@@ -1865,9 +2890,8 @@ def t1_106_labs_live_dom_golden_agreement(session: TestSession) -> None:
             f"numbers={snap1['metrics_numbers']}, text={snap1['metrics_text'][:220]}"
         )
 
-        # Verify calc-6 live DOM reflects golden hit rate (~92.1%) or cost (~0.25 / 5.83x) and mutates reactively
         goto_llm(page, session.base_url, "c2")
-        mount6 = assert_lab_mounted(page, '.lab-mount[data-lab="calc-6"]', "calc-6")
+        mount6 = assert_lab_mounted(page, lab_mount_selector("calc-6"), "calc-6")
         snap6_before, snap6_after = mutate_lab_and_assert_reactive(mount6, "calc-6")
         has_high_hit = any(85.0 <= n <= 96.0 for n in snap6_before["metrics_numbers"]) or any(
             5.5 <= n <= 6.2 for n in snap6_before["metrics_numbers"]
@@ -1877,14 +2901,39 @@ def t1_106_labs_live_dom_golden_agreement(session: TestSession) -> None:
             f"numbers={snap6_before['metrics_numbers']}, text={snap6_before['metrics_text'][:220]}"
         )
         assert snap6_before["metrics_numbers"] != snap6_after["metrics_numbers"]
-        assert_clean_page(tel, "T1_106")
+        assert_clean_page(tel, "T1_173")
+
+
+def t1_174_labs_live_dom_v2_calcs_7_8_9_reactive(session: TestSession) -> None:
+    checks = [
+        ("a4", "calc-7", r"speedup|加速|break|盈亏|accepted|接受|batch|magicdec|eagle|投机"),
+        ("a5", "calc-8", r"ring|tree|sharp|nvls|busbw|带宽|延迟|μs|us|ms|allreduce|alltoall|deepep"),
+        ("c6", "calc-9", r"pass|kappa|κ|rogan|gladen|xgrammar|约束|校准|可靠性|judge"),
+    ]
+    with session.isolated_page() as (page, tel):
+        for route, lid, domain_pat in checks:
+            goto_llm(page, session.base_url, route)
+            mount = assert_lab_mounted(page, lab_mount_selector(lid), lid)
+            before, after = mutate_lab_and_assert_reactive(mount, lid)
+            assert before["metrics_numbers"] and after["metrics_numbers"], (
+                f"[{lid}] Missing finite numeric KPIs in .lab-metrics"
+            )
+            assert re.search(domain_pat, before["full_text"], re.I), (
+                f"[{lid}] Live DOM text lacks domain-specific labels matching /{domain_pat}/i"
+            )
+            if lid == "calc-9":
+                if click_button_matching(mount, r"judge|kappa|calibrat|校准|rogan", required=False):
+                    s_judge = capture_lab_snapshot(mount)
+                    assert not s_judge["invalid_tokens"], f"[calc-9] Invalid tokens on Judge tab: {s_judge['invalid_tokens']}"
+                    assert s_judge["metrics_numbers"], "[calc-9] Missing numeric KPIs on Judge Calibration tab"
+        assert_clean_page(tel, "T1_174")
 
 
 # ---------------------------------------------------------------------------
-# Area 1F: CI Workflow, Static Syntax & Repo Safety Checks
+# Area 1F: CI 15-JS Gate, 12-Script Order, Stdlib Unittest & v2 CSS Hygiene
 # ---------------------------------------------------------------------------
 
-def t1_107_node_check_existing_repo_js(session: TestSession) -> None:
+def t1_175_node_check_existing_repo_js(session: TestSession) -> None:
     candidates = [
         session.root_dir / "app.js",
         session.root_dir / "sw.js",
@@ -1899,12 +2948,12 @@ def t1_107_node_check_existing_repo_js(session: TestSession) -> None:
     assert checked >= 1, f"None of the root JS files exist under {session.root_dir}"
 
 
-def t1_108_node_check_all_llm_js_files(session: TestSession) -> None:
+def t1_176_node_check_all_12_llm_js_files(session: TestSession) -> None:
     js_dir = session.root_dir / "llm" / "js"
     assert js_dir.is_dir(), f"Missing directory {js_dir}"
     for fname in REQUIRED_LLM_JS_FILES:
         fpath = js_dir / fname
-        assert fpath.is_file(), f"Missing required JS module: {fpath}"
+        assert fpath.is_file(), f"Missing required v2 JS module: {fpath}"
     all_js = sorted(js_dir.glob("*.js"))
     assert len(all_js) >= len(REQUIRED_LLM_JS_FILES)
     for fpath in all_js:
@@ -1912,23 +2961,40 @@ def t1_108_node_check_all_llm_js_files(session: TestSession) -> None:
         assert rc == 0 and not err, f"node --check failed on {fpath}: rc={rc}, stderr={err}"
 
 
-def t1_109_ci_workflow_gates_llm_js(session: TestSession) -> None:
+def t1_177_llm_index_html_12_defer_scripts_order(session: TestSession) -> None:
+    html_path = session.root_dir / "llm" / "index.html"
+    assert html_path.is_file(), f"Missing {html_path}"
+    raw = html_path.read_text(encoding="utf-8")
+    no_comments = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+    assert not re.search(r"<h1\b", no_comments, re.I), "llm/index.html must contain ZERO static <h1>"
+    script_tags = re.findall(r"<script\b([^>]+)>", no_comments, re.I)
+    actual_js: list[str] = []
+    for attrs in script_tags:
+        src_m = re.search(r'\bsrc=["\']([^"\']+)["\']', attrs, re.I)
+        if not src_m:
+            continue
+        src = src_m.group(1)
+        assert re.search(r"\bdefer\b", attrs, re.I), f"Script {src!r} in llm/index.html missing defer attribute"
+        m = re.match(r"^\./js/([^/]+\.js)$", src)
+        assert m, f"Unexpected script src {src!r} in llm/index.html (expected ./js/<name>.js)"
+        actual_js.append(m.group(1))
+    assert actual_js == REQUIRED_LLM_JS_FILES, (
+        f"llm/index.html <script defer> order mismatch:\n  actual:   {actual_js}\n  expected: {REQUIRED_LLM_JS_FILES}"
+    )
+
+
+def t1_178_ci_workflow_gates_all_15_js_files(session: TestSession) -> None:
     ci_path = session.root_dir / ".github" / "workflows" / "ci.yml"
     assert ci_path.is_file(), f"Missing CI workflow {ci_path}"
     text = ci_path.read_text(encoding="utf-8")
-    assert "unittest" in text, "ci.yml missing python unittest step"
-    assert "node --check" in text, "ci.yml missing node --check step"
-    has_glob = bool(re.search(r"llm/js/\*\.js", text))
-    has_all_explicit = all(
-        re.search(rf"node\s+--check\s+.*llm/js/{re.escape(f)}", text)
-        for f in REQUIRED_LLM_JS_FILES
+    active_text = strip_hash_comments(text)
+    assert re.search(r"\bpython3?\s+-m\s+unittest\b", active_text), (
+        "ci.yml missing active (non-comment) python -m unittest step"
     )
-    assert has_glob or has_all_explicit, (
-        "ci.yml does not gate llm/js/*.js with node --check (neither glob/loop nor all 8 explicit files found)"
-    )
+    assert_ci_gates_all_js(text, REQUIRED_LLM_JS_FILES)
 
 
-def t1_110_stdlib_unittest_zero_playwright_imports(session: TestSession) -> None:
+def t1_179_stdlib_unittest_zero_playwright_imports(session: TestSession) -> None:
     test_path = session.root_dir / "tests" / "test_llm_guide.py"
     assert test_path.is_file(), f"Missing stdlib unit test file {test_path}"
     src = test_path.read_text(encoding="utf-8")
@@ -1950,7 +3016,7 @@ def t1_110_stdlib_unittest_zero_playwright_imports(session: TestSession) -> None
     assert has_testcase, "tests/test_llm_guide.py defines no unittest.TestCase subclass"
 
 
-def t1_111_stdlib_unittest_passes_standalone(session: TestSession) -> None:
+def t1_180_stdlib_unittest_passes_standalone(session: TestSession) -> None:
     proc = run_cmd(
         [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_llm_guide.py", "-t", "."],
         cwd=session.root_dir,
@@ -1965,7 +3031,7 @@ def t1_111_stdlib_unittest_passes_standalone(session: TestSession) -> None:
     assert re.search(r"\bOK\b", combined), f"Expected OK summary in unittest output:\n{combined}"
 
 
-def t1_112_zero_external_cdn_patterns_in_llm_sources(session: TestSession) -> None:
+def t1_181_zero_external_cdn_patterns_in_llm_sources(session: TestSession) -> None:
     llm_dir = session.root_dir / "llm"
     files = [llm_dir / "index.html", llm_dir / "styles.css", *sorted((llm_dir / "js").glob("*.js"))]
     cdn_patterns = [
@@ -1985,28 +3051,56 @@ def t1_112_zero_external_cdn_patterns_in_llm_sources(session: TestSession) -> No
     assert not hits, f"External CDN loading patterns detected in llm/ sources: {hits}"
 
 
-def t1_113_css_contract_tokens_and_components_defined(session: TestSession) -> None:
+def t1_182_css_contract_tokens_v2_components_and_hygiene(session: TestSession) -> None:
     css_path = session.root_dir / "llm" / "styles.css"
     assert css_path.is_file(), f"Missing {css_path}"
-    css = css_path.read_text(encoding="utf-8")
+    raw_css = css_path.read_text(encoding="utf-8")
+    css = re.sub(r"/\*.*?\*/", "", raw_css, flags=re.S)
+
     required_tokens = [
         "--diag-bg", "--diag-ink", "--diag-line", "--diag-blue",
         "--diag-green", "--diag-amber", "--diag-coral", "--diag-slate",
     ]
     missing_tokens = [t for t in required_tokens if t not in css]
     assert not missing_tokens, f"llm/styles.css missing contracted diagram tokens: {missing_tokens}"
-    required_classes = [
+
+    required_v1_classes = [
         ".diagram-scroll", ".tech-diagram", ".reading-guide", ".problem-opener",
         ".pitfall-box", ".chapter-summary", ".thought-questions", ".lab-mount", ".lab-tabs",
     ]
-    missing_cls = [c for c in required_classes if c not in css]
-    assert not missing_cls, f"llm/styles.css missing contracted component classes: {missing_cls}"
+    missing_v1 = [c for c in required_v1_classes if c not in css]
+    assert not missing_v1, f"llm/styles.css missing v1 component classes: {missing_v1}"
     assert (".cheatsheet-box" in css) or (".cheatsheet-table" in css), (
         "llm/styles.css missing .cheatsheet-box / .cheatsheet-table"
     )
 
+    required_v2_classes = [
+        ".chapter-tldr", ".formula-card", ".formula-legend", ".compare-grid",
+        ".step-timeline", ".code-tabs", ".runbook-box", ".deep-derivation",
+        ".deep-runbook", ".deep-spec", ".cross-link", ".mobile-toc",
+        ".chapter-mastery-btn", ".toc-progress", ".search-filter-chip",
+    ]
+    missing_v2 = [c for c in required_v2_classes if c not in css]
+    assert not missing_v2, f"llm/styles.css missing v2 component classes: {missing_v2}"
+    assert ("#diagram-lightbox" in css) or (".diagram-lightbox" in css), (
+        "llm/styles.css missing #diagram-lightbox / .diagram-lightbox rule"
+    )
 
-def t1_114_external_links_safe_noopener_and_no_js_href(session: TestSession) -> None:
+    forbidden_hexes = ["#4f46e5", "#8b93ff", "#7c3aed", "#a855f7", "#c084fc", "#ddcde8"]
+    bad_hex = [h for h in forbidden_hexes if h in css.lower()]
+    assert not bad_hex, f"llm/styles.css contains forbidden purple hex(es): {bad_hex}"
+    assert not re.search(r"(?:^|[},])\s*svg\s*\{", css, re.M), (
+        "llm/styles.css must NOT contain a bare `svg { ... }` selector"
+    )
+    assert not re.search(r"\bbody\.(?:nav|search|lightbox)-open\b", css), (
+        "llm/styles.css must NOT apply scroll locks to body.{nav,search,lightbox}-open (use html.*)"
+    )
+    assert not re.search(r"html\.(?:nav|search|lightbox)-open\s*(?:>\s*)?body\b", css), (
+        "llm/styles.css must NOT apply scroll locks to html.{nav,search,lightbox}-open body (lock strictly on html.*)"
+    )
+
+
+def t1_183_external_links_safe_noopener_and_no_js_href(session: TestSession) -> None:
     page, tel = session.get_readonly_page()
     bad_links: list[str] = []
     for route in CANONICAL_ROUTES:
@@ -2032,30 +3126,31 @@ def t1_114_external_links_safe_noopener_and_no_js_href(session: TestSession) -> 
         )
         bad_links.extend(issues)
     assert not bad_links, f"Unsafe anchor attributes detected: {bad_links[:10]}"
-    assert_clean_page(tel, "T1_114")
+    assert_clean_page(tel, "T1_183")
 
 
 # ---------------------------------------------------------------------------
-# Tier 1 Registry (Exact 114 Tests: T1_001 - T1_114)
+# Tier 1 Registry (Exact 183 Tests: T1_001 - T1_183)
 # ---------------------------------------------------------------------------
 
 def get_tier1_tests() -> list[TestCase]:
     tests: list[TestCase] = [
-        # Area 1A (10)
+        # Area 1A (11: T1_001 - T1_011)
         make_test(1, "T1_001_root_nav_link_present", "Root / displays #nav-llm-guide .app-link pointing to llm/", t1_001_root_nav_link_present),
         make_test(1, "T1_002_root_to_llm_navigation", "Clicking #nav-llm-guide on / navigates cleanly to /llm/", t1_002_root_to_llm_navigation),
         make_test(1, "T1_003_llm_back_to_home_roundtrip", "Clicking #back-to-home on /llm/ returns cleanly to /", t1_003_llm_back_to_home_roundtrip),
         make_test(1, "T1_004_relative_favicon_and_assets_http200", "Relative favicon ../assets/icon.svg and all local assets return HTTP 200", t1_004_relative_favicon_and_assets_http200),
         make_test(1, "T1_005_zero_cdn_and_network_errors_initial", "Initial loads of / and /llm/ have zero external CDNs and zero errors", t1_005_zero_cdn_and_network_errors_initial),
-        make_test(1, "T1_006_window_llmguide_namespace_contract", "window.LLMGuide exposes all §5.3 contract properties & functions", t1_006_window_llmguide_namespace_contract),
-        make_test(1, "T1_007_shell_dom_controls_contract", "All 22 contracted §5.2 shell DOM IDs exist in /llm/", t1_007_shell_dom_controls_contract),
-        make_test(1, "T1_008_sidebar_contains_all_15_routes", "Left sidebar #chapter-nav contains all 15 canonical route links", t1_008_sidebar_contains_all_15_routes),
-        make_test(1, "T1_009_anti_fouc_head_script_present", "llm/index.html <head> includes anti-FOUC inline theme script", t1_009_anti_fouc_head_script_present, needs_browser=False),
-        make_test(1, "T1_010_static_html_and_code_escaping_integrity", "Zero raw <h1>/<script> in chapter HTML and properly escaped code blocks", t1_010_static_html_and_code_escaping_integrity),
+        make_test(1, "T1_006_window_llmguide_namespace_contract", "window.LLMGuide exposes all v2 §5.3 contract properties (21 routes, 18 chapters, 10 labs)", t1_006_window_llmguide_namespace_contract),
+        make_test(1, "T1_007_shell_dom_controls_contract", "All 22 preserved §5.2 shell DOM IDs exist in /llm/", t1_007_shell_dom_controls_contract),
+        make_test(1, "T1_008_v2_shell_lightbox_and_search_filters_contract", "All 5 v2 shell IDs (#diagram-lightbox + #search-track-filters 7 chips) exist", t1_008_v2_shell_lightbox_and_search_filters_contract),
+        make_test(1, "T1_009_sidebar_contains_all_21_routes", "Left sidebar #chapter-nav contains all 21 canonical route links", t1_009_sidebar_contains_all_21_routes),
+        make_test(1, "T1_010_anti_fouc_head_script_present", "llm/index.html <head> includes anti-FOUC inline theme script", t1_010_anti_fouc_head_script_present, needs_browser=False),
+        make_test(1, "T1_011_static_html_and_code_escaping_integrity", "Zero raw <h1>/<script> in chapter HTML and properly escaped code blocks across 18 chapters", t1_011_static_html_and_code_escaping_integrity),
     ]
 
-    # Area 1B (15 route tests: T1_011 - T1_025 + T1_026 + T1_027 = 17)
-    for idx, route in enumerate(CANONICAL_ROUTES, start=11):
+    # Area 1B (21 route tests: T1_012 - T1_032 + T1_033 + T1_034 = 23)
+    for idx, route in enumerate(CANONICAL_ROUTES, start=12):
         tid = f"T1_{idx:03d}_route_{route}"
         tests.append(
             make_test(
@@ -2066,81 +3161,115 @@ def get_tier1_tests() -> list[TestCase]:
             )
         )
     tests.extend([
-        make_test(1, "T1_026_deep_link_sub_anchor_routing", "Deep-link sub-anchor routing #<id>/<slug> works on a1, b4, c2", t1_026_deep_link_sub_anchor_routing),
-        make_test(1, "T1_027_code_block_syntax_highlight_and_copy_ui", "Code blocks on a2, b1, c1 have copy buttons and syntax highlighting", t1_027_code_block_syntax_highlight_and_copy_ui),
-        # Area 1C (8: T1_028 - T1_035)
-        make_test(1, "T1_028_overview_unifying_stack_thesis", "#overview articulates unifying Infra->Training->Agent stack thesis", t1_028_overview_unifying_stack_thesis),
-        make_test(1, "T1_029_overview_role_based_reading_paths", "#overview presents >= 3 role-based reading paths with chapter links", t1_029_overview_role_based_reading_paths),
-        make_test(1, "T1_030_overview_key_numbers_table", "#overview displays Key Numbers engineering table with GB/GiB discipline", t1_030_overview_key_numbers_table),
-        make_test(1, "T1_031_overview_bojie_li_methodology_reference", "#overview references Bojie Li's two books and core methodology", t1_031_overview_bojie_li_methodology_reference),
-        make_test(1, "T1_032_references_exact_sister_titles_and_github_urls", "#references cites exact Bojie Li titles and verified GitHub URLs", t1_032_references_exact_sister_titles_and_github_urls),
-        make_test(1, "T1_033_references_bibtex_entries_both_books", "#references includes valid @book BibTeX citations for both books", t1_033_references_bibtex_entries_both_books),
-        make_test(1, "T1_034_references_colophon_and_translated_books", "#references includes Apache-2.0 colophon & 2025 translated books disambiguation", t1_034_references_colophon_and_translated_books),
-        make_test(1, "T1_035_references_primary_source_index", "#references lists >= 8 distinct primary-source papers & official specs", t1_035_references_primary_source_index),
+        make_test(1, "T1_033_deep_link_sub_anchor_routing", "Deep-link sub-anchor routing #<id>/<slug> works on a1, a5, b4, b6, c2, c6 (+ <details> auto-open)", t1_033_deep_link_sub_anchor_routing),
+        make_test(1, "T1_034_code_block_syntax_highlight_and_copy_ui", "Code blocks on a2, a5, b1, b6, c1, c3 have copy buttons and syntax highlighting", t1_034_code_block_syntax_highlight_and_copy_ui),
+        # Area 1C (10: T1_035 - T1_044)
+        make_test(1, "T1_035_overview_unifying_stack_thesis", "#overview articulates unifying Infra->Training->Agent stack thesis", t1_035_overview_unifying_stack_thesis),
+        make_test(1, "T1_036_overview_role_based_reading_paths", "#overview presents 4 role tracks with >= 6 distinct chapter links incl. v2 chapters", t1_036_overview_role_based_reading_paths),
+        make_test(1, "T1_037_overview_key_numbers_table", "#overview displays 4-table 2026 Key Numbers matrix (Vera Rubin, Firecracker, XGrammar, GB/GiB)", t1_037_overview_key_numbers_table),
+        make_test(1, "T1_038_overview_end_to_end_turn_anatomy", "#overview displays End-to-End 1-Turn Agent Anatomy SVG & .step-timeline", t1_038_overview_end_to_end_turn_anatomy),
+        make_test(1, "T1_039_overview_bojie_li_methodology_reference", "#overview references Bojie Li's two books and core methodology", t1_039_overview_bojie_li_methodology_reference),
+        make_test(1, "T1_040_references_exact_sister_titles_and_github_urls", "#references cites exact Bojie Li titles and verified GitHub URLs", t1_040_references_exact_sister_titles_and_github_urls),
+        make_test(1, "T1_041_references_bibtex_entries_both_books", "#references includes valid @book BibTeX citations for both books", t1_041_references_bibtex_entries_both_books),
+        make_test(1, "T1_042_references_colophon_and_translated_books", "#references includes Apache-2.0 colophon & 2025 translated books disambiguation", t1_042_references_colophon_and_translated_books),
+        make_test(1, "T1_043_references_primary_source_index", "#references lists >= 20 distinct primary-source papers & official specs", t1_043_references_primary_source_index),
+        make_test(1, "T1_044_references_citing_chapter_backlinks", "#references provides citing-chapter backlinks spanning Tracks A, B & C", t1_044_references_citing_chapter_backlinks),
     ])
 
-    # Area 1D (36 tests: T1_036 - T1_071 = 3 x 12 chapters)
-    num = 36
+    # Area 1D (72 tests: T1_045 - T1_116 = 4 x 18 core chapters)
+    num = 45
     for ch in CORE_CHAPTERS:
         tests.append(
-            make_test(1, f"T1_{num:03d}_{ch}_anatomy", f"Chapter {ch} conforms to 8-part pedagogical anatomy", lambda s, c=ch: _assert_chapter_anatomy(s, c))
+            make_test(1, f"T1_{num:03d}_{ch}_anatomy", f"Chapter {ch} conforms to v2 pedagogical anatomy (.chapter-tldr, .runbook-box, .formula-card, >=2 SVGs)", lambda s, c=ch: _assert_chapter_anatomy(s, c))
         )
         num += 1
         tests.append(
-            make_test(1, f"T1_{num:03d}_{ch}_svg_semantics", f"Chapter {ch} inline SVG diagrams satisfy semantic & legibility checks", lambda s, c=ch: _assert_chapter_svg_semantics(s, c))
+            make_test(1, f"T1_{num:03d}_{ch}_depth", f"Chapter {ch} meets v2 non-thinness depth floor (>=9,000 visible CJK, >=2 substantial code blocks, >=8 refs)", lambda s, c=ch: _assert_chapter_depth(s, c))
         )
         num += 1
         tests.append(
-            make_test(1, f"T1_{num:03d}_{ch}_topics", f"Chapter {ch} covers all contracted 2025-2026 frontier topics", lambda s, c=ch: _assert_chapter_topics(s, c))
+            make_test(1, f"T1_{num:03d}_{ch}_svg_semantics", f"Chapter {ch} inline SVG diagrams (>=2) satisfy semantic, >=11px & var(--diag-*) checks", lambda s, c=ch: _assert_chapter_svg_semantics(s, c))
+        )
+        num += 1
+        tests.append(
+            make_test(1, f"T1_{num:03d}_{ch}_topics", f"Chapter {ch} covers all contracted v2 2025-2026 frontier topics", lambda s, c=ch: _assert_chapter_topics(s, c))
         )
         num += 1
 
-    # Area 1E (35 tests: T1_072 - T1_106)
+    # Area 1E (58 tests: T1_117 - T1_174)
     tests.extend([
-        make_test(1, "T1_072_calc_engine_umd_exports", "calc-engine.js exports all 6 calculator functions & preset objects in Node", t1_072_calc_engine_umd_exports, needs_browser=False),
-        make_test(1, "T1_073_calc_engine_gpu_and_model_presets", "GPU_PRESETS and MODEL_PRESETS expose all contracted keys & positive specs", t1_073_calc_engine_gpu_and_model_presets, needs_browser=False),
-        make_test(1, "T1_074_react_scenarios_contract", "REACT_SCENARIOS exposes structured steps & withGuardrail/naive ablation", t1_074_react_scenarios_contract, needs_browser=False),
-        make_test(1, "T1_075_calc1_ridge_h100_sxm_dense", "Calc 1 golden dense ridge points for h100_sxm BF16/FP8", t1_075_calc1_ridge_h100_sxm_dense, needs_browser=False),
-        make_test(1, "T1_076_calc1_ridge_h200_sxm_dense", "Calc 1 golden dense ridge points for h200_sxm BF16/FP8", t1_076_calc1_ridge_h200_sxm_dense, needs_browser=False),
-        make_test(1, "T1_077_calc1_ridge_hgx_b200_dense", "Calc 1 golden dense ridge points for hgx_b200 BF16/FP8/FP4", t1_077_calc1_ridge_hgx_b200_dense, needs_browser=False),
-        make_test(1, "T1_078_calc1_ridge_gb200_gpu_dense", "Calc 1 golden dense ridge points for gb200_gpu BF16/FP8/FP4", t1_078_calc1_ridge_gb200_gpu_dense, needs_browser=False),
-        make_test(1, "T1_079_calc1_ridge_gb300_gpu_dense", "Calc 1 golden dense ridge points for gb300_gpu BF16/FP8/FP4", t1_079_calc1_ridge_gb300_gpu_dense, needs_browser=False),
-        make_test(1, "T1_080_calc1_kv_deepseek_v3_all_modes", "Calc 1 golden DeepSeek-V3 MHA/GQA/MLA/FlashMLA FP8 KV vectors", t1_080_calc1_kv_deepseek_v3_all_modes, needs_browser=False),
-        make_test(1, "T1_081_calc1_kv_llama3_70b_bf16", "Calc 1 golden Llama-3 70B BF16 KV/tok (320 KiB) & 128K (40 GiB)", t1_081_calc1_kv_llama3_70b_bf16, needs_browser=False),
-        make_test(1, "T1_082_calc2_pp_bubble_golden", "Calc 2 golden PP bubble fractions (1F1B 17.9%, ZB1P 6.8%, DualPipe 5.9%)", t1_082_calc2_pp_bubble_golden, needs_browser=False),
-        make_test(1, "T1_083_calc2_zero_fsdp2_memory_sharding", "Calc 2 ZeRO-0/1/2/3 static memory sharding ratios (16:5.5:3.75:2.0)", t1_083_calc2_zero_fsdp2_memory_sharding, needs_browser=False),
-        make_test(1, "T1_084_calc2_collective_comm_volumes", "Calc 2 TP/DP/CP/EP communication volumes & ZeRO-3 1.5x DP overhead", t1_084_calc2_collective_comm_volumes, needs_browser=False),
-        make_test(1, "T1_085_calc3_pd_kv_transfer_and_ratio", "Calc 3 RDMA T_kv transfer time, optimal P:D ratio & timeline events", t1_085_calc3_pd_kv_transfer_and_ratio, needs_browser=False),
-        make_test(1, "T1_086_calc3_disagg_eliminates_itl_stall", "Calc 3 disaggregated & chunked prefill eliminate static ITL stall", t1_086_calc3_disagg_eliminates_itl_stall, needs_browser=False),
-        make_test(1, "T1_087_calc4_mla_weight_absorption", "Calc 4 MLA weight absorption matches ~56.89x KV bytes reduction", t1_087_calc4_mla_weight_absorption, needs_browser=False),
-        make_test(1, "T1_088_calc4_rope_yarn_spectrum", "Calc 4 RoPE wavelengths monotonic, YaRN ramp & attention scale", t1_088_calc4_rope_yarn_spectrum, needs_browser=False),
-        make_test(1, "T1_089_calc4_aux_loss_free_moe_convergence", "Calc 4 Aux-Loss-Free dynamic bias converges MoE load toward 1.0", t1_089_calc4_aux_loss_free_moe_convergence, needs_browser=False),
-        make_test(1, "T1_090_calc5_grpo_10x_length_bias_golden", "Calc 5 GRPO advantages & exact 10.0x length bias golden vector", t1_090_calc5_grpo_10x_length_bias_golden, needs_browser=False),
-        make_test(1, "T1_091_calc5_drgrpo_and_dapo_golden", "Calc 5 Dr.GRPO uniform penalty & DAPO non-skip golden vector", t1_091_calc5_drgrpo_and_dapo_golden, needs_browser=False),
-        make_test(1, "T1_092_calc5_gspo_sequence_ratio_golden", "Calc 5 GSPO sequence-level geometric mean s_i = 1.02290 golden vector", t1_092_calc5_gspo_sequence_ratio_golden, needs_browser=False),
-        make_test(1, "T1_093_calc6_agent_stable_prefix_golden", "Calc 6 golden stable-prefix tokens, 92.1% hit rate & $0.2495 cost", t1_093_calc6_agent_stable_prefix_golden, needs_browser=False),
-        make_test(1, "T1_094_calc6_agent_mutated_prefix_golden", "Calc 6 golden mutated-prefix $1.4550 cost & 5.83x cost multiplier", t1_094_calc6_agent_mutated_prefix_golden, needs_browser=False),
-        make_test(1, "T1_095_lab_mount_a1_calc1_roofline", "Live browser mounts & mutates calc-1 (roofline) inside #a1", t1_095_lab_mount_a1_calc1_roofline),
-        make_test(1, "T1_096_lab_mount_a3_calc1_kv", "Live browser mounts & mutates calc-1 (kv) inside #a3", t1_096_lab_mount_a3_calc1_kv),
-        make_test(1, "T1_097_lab_mount_a4_calc3_pd", "Live browser mounts & mutates calc-3 inside #a4", t1_097_lab_mount_a4_calc3_pd),
-        make_test(1, "T1_098_lab_mount_b1_calc4_arch", "Live browser mounts & mutates calc-4 inside #b1", t1_098_lab_mount_b1_calc4_arch),
-        make_test(1, "T1_099_lab_mount_b2_calc2_parallel", "Live browser mounts & mutates calc-2 inside #b2", t1_099_lab_mount_b2_calc2_parallel),
-        make_test(1, "T1_100_lab_mount_b4_calc5_rl", "Live browser mounts & mutates calc-5 inside #b4", t1_100_lab_mount_b4_calc5_rl),
-        make_test(1, "T1_101_lab_mount_c1_react_stepper", "Live browser mounts & steps react-stepper inside #c1", t1_101_lab_mount_c1_react_stepper),
-        make_test(1, "T1_102_lab_mount_c2_calc6_context", "Live browser mounts & mutates calc-6 inside #c2", t1_102_lab_mount_c2_calc6_context),
-        make_test(1, "T1_103_labs_hub_renders_all_7_tabs", "#labs hub renders >= 7 distinct tabs and initial lab card", t1_103_labs_hub_renders_all_7_tabs),
-        make_test(1, "T1_104_labs_hub_tab_switching_calcs_1_to_4", "#labs hub tab switching renders distinct widgets for Calcs 1-4", t1_104_labs_hub_tab_switching_calcs_1_to_4),
-        make_test(1, "T1_105_labs_hub_tab_switching_calcs_5_6_react", "#labs hub tab switching renders distinct widgets for Calcs 5, 6 & ReAct", t1_105_labs_hub_tab_switching_calcs_5_6_react),
-        make_test(1, "T1_106_labs_live_dom_golden_agreement", "Live browser DOM for calc-1 & calc-6 agrees with dense/KV golden numbers", t1_106_labs_live_dom_golden_agreement),
-        # Area 1F (8 tests: T1_107 - T1_114)
-        make_test(1, "T1_107_node_check_existing_repo_js", "node --check passes on existing repo JS files (app.js, sw.js, trending.js)", t1_107_node_check_existing_repo_js, needs_browser=False),
-        make_test(1, "T1_108_node_check_all_llm_js_files", "All 8 contracted llm/js/*.js files exist and pass node --check", t1_108_node_check_all_llm_js_files, needs_browser=False),
-        make_test(1, "T1_109_ci_workflow_gates_llm_js", ".github/workflows/ci.yml gates llm/js/*.js with node --check alongside unittest", t1_109_ci_workflow_gates_llm_js, needs_browser=False),
-        make_test(1, "T1_110_stdlib_unittest_zero_playwright_imports", "tests/test_llm_guide.py AST-verified zero third-party/Playwright imports", t1_110_stdlib_unittest_zero_playwright_imports, needs_browser=False),
-        make_test(1, "T1_111_stdlib_unittest_passes_standalone", "python3 -m unittest discover -s tests -p test_llm_guide.py -t . passes", t1_111_stdlib_unittest_passes_standalone, needs_browser=False),
-        make_test(1, "T1_112_zero_external_cdn_patterns_in_llm_sources", "Zero external CDN script/link/@import patterns in llm/ static sources", t1_112_zero_external_cdn_patterns_in_llm_sources, needs_browser=False),
-        make_test(1, "T1_113_css_contract_tokens_and_components_defined", "llm/styles.css defines all contracted --diag-* tokens & component classes", t1_113_css_contract_tokens_and_components_defined, needs_browser=False),
-        make_test(1, "T1_114_external_links_safe_noopener_and_no_js_href", "External target=_blank links have rel='noopener noreferrer' and zero javascript: hrefs", t1_114_external_links_safe_noopener_and_no_js_href),
+        make_test(1, "T1_117_calc_engine_umd_exports", "calc-engine.js exports all 9 calculator functions & preset objects in Node", t1_117_calc_engine_umd_exports, needs_browser=False),
+        make_test(1, "T1_118_calc_engine_gpu_and_model_presets", "GPU_PRESETS (6) and MODEL_PRESETS (6) expose all contracted v2 keys & positive specs", t1_118_calc_engine_gpu_and_model_presets, needs_browser=False),
+        make_test(1, "T1_119_react_scenarios_contract", "REACT_SCENARIOS exposes all 4 contracted scenarios with >=3 steps & withGuardrail/naive ablation", t1_119_react_scenarios_contract, needs_browser=False),
+        # Preserved v1 golden vectors (20 tests: T1_120 - T1_139)
+        make_test(1, "T1_120_calc1_ridge_h100_sxm_dense", "Calc 1 golden dense ridge points for h100_sxm BF16/FP8", t1_120_calc1_ridge_h100_sxm_dense, needs_browser=False),
+        make_test(1, "T1_121_calc1_ridge_h200_sxm_dense", "Calc 1 golden dense ridge points for h200_sxm BF16/FP8", t1_121_calc1_ridge_h200_sxm_dense, needs_browser=False),
+        make_test(1, "T1_122_calc1_ridge_hgx_b200_dense", "Calc 1 golden dense ridge points for hgx_b200 BF16/FP8/FP4", t1_122_calc1_ridge_hgx_b200_dense, needs_browser=False),
+        make_test(1, "T1_123_calc1_ridge_gb200_gpu_dense", "Calc 1 golden dense ridge points for gb200_gpu BF16/FP8/FP4", t1_123_calc1_ridge_gb200_gpu_dense, needs_browser=False),
+        make_test(1, "T1_124_calc1_ridge_gb300_gpu_dense", "Calc 1 golden dense ridge points for gb300_gpu BF16/FP8/FP4", t1_124_calc1_ridge_gb300_gpu_dense, needs_browser=False),
+        make_test(1, "T1_125_calc1_kv_deepseek_v3_all_modes", "Calc 1 golden DeepSeek-V3 MHA/GQA/MLA/FlashMLA FP8 KV vectors", t1_125_calc1_kv_deepseek_v3_all_modes, needs_browser=False),
+        make_test(1, "T1_126_calc1_kv_llama3_70b_bf16", "Calc 1 golden Llama-3 70B BF16 KV/tok (320 KiB) & 128K (40 GiB)", t1_126_calc1_kv_llama3_70b_bf16, needs_browser=False),
+        make_test(1, "T1_127_calc2_pp_bubble_golden", "Calc 2 golden PP bubble fractions (1F1B 17.9%, ZB1P 6.8%, DualPipe 5.9%)", t1_127_calc2_pp_bubble_golden, needs_browser=False),
+        make_test(1, "T1_128_calc2_zero_fsdp2_memory_sharding", "Calc 2 ZeRO-0/1/2/3 static memory sharding ratios (16:5.5:3.75:2.0)", t1_128_calc2_zero_fsdp2_memory_sharding, needs_browser=False),
+        make_test(1, "T1_129_calc2_collective_comm_volumes", "Calc 2 TP/DP/CP/EP communication volumes & ZeRO-3 1.5x DP overhead", t1_129_calc2_collective_comm_volumes, needs_browser=False),
+        make_test(1, "T1_130_calc3_pd_kv_transfer_and_ratio", "Calc 3 RDMA T_kv transfer time, optimal P:D ratio & timeline events", t1_130_calc3_pd_kv_transfer_and_ratio, needs_browser=False),
+        make_test(1, "T1_131_calc3_disagg_eliminates_itl_stall", "Calc 3 disaggregated & chunked prefill eliminate static ITL stall", t1_131_calc3_disagg_eliminates_itl_stall, needs_browser=False),
+        make_test(1, "T1_132_calc4_mla_weight_absorption", "Calc 4 MLA weight absorption matches ~56.89x KV bytes reduction", t1_132_calc4_mla_weight_absorption, needs_browser=False),
+        make_test(1, "T1_133_calc4_rope_yarn_spectrum", "Calc 4 RoPE wavelengths monotonic, YaRN ramp & attention scale", t1_133_calc4_rope_yarn_spectrum, needs_browser=False),
+        make_test(1, "T1_134_calc4_aux_loss_free_moe_convergence", "Calc 4 Aux-Loss-Free dynamic bias converges MoE load toward 1.0", t1_134_calc4_aux_loss_free_moe_convergence, needs_browser=False),
+        make_test(1, "T1_135_calc5_grpo_10x_length_bias_golden", "Calc 5 GRPO advantages & exact 10.0x length bias golden vector", t1_135_calc5_grpo_10x_length_bias_golden, needs_browser=False),
+        make_test(1, "T1_136_calc5_drgrpo_and_dapo_golden", "Calc 5 Dr.GRPO uniform penalty & DAPO non-skip golden vector", t1_136_calc5_drgrpo_and_dapo_golden, needs_browser=False),
+        make_test(1, "T1_137_calc5_gspo_sequence_ratio_golden", "Calc 5 GSPO sequence-level geometric mean s_i = 1.02290 golden vector", t1_137_calc5_gspo_sequence_ratio_golden, needs_browser=False),
+        make_test(1, "T1_138_calc6_agent_stable_prefix_golden", "Calc 6 golden stable-prefix tokens, 92.1% hit rate & $0.2495 cost", t1_138_calc6_agent_stable_prefix_golden, needs_browser=False),
+        make_test(1, "T1_139_calc6_agent_mutated_prefix_golden", "Calc 6 golden mutated-prefix $1.4550 cost & 5.83x cost multiplier", t1_139_calc6_agent_mutated_prefix_golden, needs_browser=False),
+        # NEW v2 golden vectors (19 tests: T1_140 - T1_158)
+        make_test(1, "T1_140_calc1_v2_ridge_vera_rubin_gpu_dense", "Calc 1 v2 golden dense ridge points for vera_rubin_gpu BF16/FP8/FP4 (208.3/911.5/1822.9)", t1_140_calc1_v2_ridge_vera_rubin_gpu_dense, needs_browser=False),
+        make_test(1, "T1_141_calc1_v2_kv_llama3_70b_fp8_nvfp4_and_presets", "Calc 1 v2 Llama-3 70B FP8 (163,840 B) & NVFP4 (92,160 B / 12.08 GB) + Kimi/Gemma presets", t1_141_calc1_v2_kv_llama3_70b_fp8_nvfp4_and_presets, needs_browser=False),
+        make_test(1, "T1_142_calc2_v2_korthikanti_activation_and_mfu", "Calc 2 v2 Korthikanti activation modes (237.57/22.82/13.42/1.34 GB), recompute FLOPs & mfuBreakdown", t1_142_calc2_v2_korthikanti_activation_and_mfu, needs_browser=False),
+        make_test(1, "T1_143_calc2_v2_zb2p_zero_bubble_and_2x_peak", "Calc 2 v2 ZB2P (0.0% bubble, 16x peak) & ZBV (0.0% bubble, 8x peak)", t1_143_calc2_v2_zb2p_zero_bubble_and_2x_peak, needs_browser=False),
+        make_test(1, "T1_144_calc3_v2_layer_pipelined_and_prefix_offload", "Calc 3 v2 layer_pipelined KV overlap & host_dram/rdma_mooncake prefix offload TTFT reduction", t1_144_calc3_v2_layer_pipelined_and_prefix_offload, needs_browser=False),
+        make_test(1, "T1_145_calc4_v2_mla_prefill_4x_and_moe_capacity_drop", "Calc 4 v2 MLA Prefill 4.00x FLOP trap & MoE Token-Choice capacity drop", t1_145_calc4_v2_mla_prefill_4x_and_moe_capacity_drop, needs_browser=False),
+        make_test(1, "T1_146_calc5_v2_rloo_and_cispo_golden", "Calc 5 v2 RLOO [+1.0, -0.3333...] & CISPO +2.2170 vs GRPO/DAPO 0.0 golden", t1_146_calc5_v2_rloo_and_cispo_golden, needs_browser=False),
+        make_test(1, "T1_147_calc5_v2_schulman_kl_and_tis_golden", "Calc 5 v2 Schulman k1/k2/k3 KL estimators (+/-0.50) & TIS cap truncation", t1_147_calc5_v2_schulman_kl_and_tis_golden, needs_browser=False),
+        make_test(1, "T1_148_calc6_v2_anthropic_5m_1h_write_surcharge_golden", "Calc 6 v2 Anthropic 5m ($0.2783, 1-read) & 1h ($0.3650, 2-read) write surcharges", t1_148_calc6_v2_anthropic_5m_1h_write_surcharge_golden, needs_browser=False),
+        make_test(1, "T1_149_calc6_v2_openai_auto_and_compaction_modes", "Calc 6 v2 OpenAI 1024/128 quantization & CliffCompaction vs sliding/tool_clearing", t1_149_calc6_v2_openai_auto_and_compaction_modes, needs_browser=False),
+        make_test(1, "T1_150_calc7_specdec_vector_7a_dense_short_context", "Calc 7 Vector 7A Dense short-context E[tau]=3.0508, B_be=162 & B=1..384 curve", t1_150_calc7_specdec_vector_7a_dense_short_context, needs_browser=False),
+        make_test(1, "T1_151_calc7_specdec_vector_7b_magicdec_long_context", "Calc 7 Vector 7B MagicDec long-context S=32768 B=256->2.630x & B_be=null", t1_151_calc7_specdec_vector_7b_magicdec_long_context, needs_browser=False),
+        make_test(1, "T1_152_calc7_specdec_vector_7c_deepseek_v3_mtp", "Calc 7 Vector 7C DeepSeek-V3 MTP E[tau]=1.8500 & B=1/64/192 speedups", t1_152_calc7_specdec_vector_7c_deepseek_v3_mtp, needs_browser=False),
+        make_test(1, "T1_153_calc7_specdec_vector_7d_deepseek_v3_eagle3_moe", "Calc 7 Vector 7D DeepSeek-V3 EAGLE-3 MoE non-monotonic B=1 (0.955x) -> B=256 (2.629x)", t1_153_calc7_specdec_vector_7d_deepseek_v3_eagle3_moe, needs_browser=False),
+        make_test(1, "T1_154_calc8_comm_vectors_8a_nvlink4_and_8d_nvl72", "Calc 8 Vectors 8A (NVLink 4) & 8D (NVL72) Ring/Tree/SHARP latency, BusBW & M*", t1_154_calc8_comm_vectors_8a_nvlink4_and_8d_nvl72, needs_browser=False),
+        make_test(1, "T1_155_calc8_comm_vectors_8b_8c_ib_ndr_crossover", "Calc 8 Vectors 8B (1MB, SHARP 26.22us, M*=74.18MB) & 8C (256MB) IB NDR crossover flip", t1_155_calc8_comm_vectors_8b_8c_ib_ndr_crossover, needs_browser=False),
+        make_test(1, "T1_156_calc8_comm_vector_8e_alltoall_transports", "Calc 8 Vector 8E All-to-All DeepEP (87.5us) < UCCL-EP (92.2us) < NCCL (125.4us) < RoCEv2 (174.3us)", t1_156_calc8_comm_vector_8e_alltoall_transports, needs_browser=False),
+        make_test(1, "T1_157_calc9_agent_reliability_vectors_9a_9b", "Calc 9 Vectors 9A (XGrammar 1.83x pass^5 lift) & 9B (tau-bench 99.97% vs 32.77%)", t1_157_calc9_agent_reliability_vectors_9a_9b, needs_browser=False),
+        make_test(1, "T1_158_calc9_judge_calibration_vector_9c_and_guard", "Calc 9 Vector 9C Cohen's kappa=0.7347, Rogan-Gladen=53.33% & Sens+Spec<=1.0 guard", t1_158_calc9_judge_calibration_vector_9c_and_guard, needs_browser=False),
+        # 11 Embedded Chapter Lab Slots (T1_159 - T1_169)
+        make_test(1, "T1_159_lab_mount_a1_calc1_roofline", "Live browser mounts & mutates calc-1 (roofline) inside #a1", t1_159_lab_mount_a1_calc1_roofline),
+        make_test(1, "T1_160_lab_mount_a3_calc1_kv", "Live browser mounts & mutates calc-1 (kv) inside #a3", t1_160_lab_mount_a3_calc1_kv),
+        make_test(1, "T1_161_lab_mount_a4_calc3_pd", "Live browser mounts & mutates calc-3 inside #a4 (dual-lab chapter)", t1_161_lab_mount_a4_calc3_pd),
+        make_test(1, "T1_162_lab_mount_a4_calc7_specdec", "Live browser mounts & mutates calc-7 (Speculative Decoding) inside #a4", t1_162_lab_mount_a4_calc7_specdec),
+        make_test(1, "T1_163_lab_mount_a5_calc8_comm", "Live browser mounts & mutates calc-8 (Collective Comm) inside #a5", t1_163_lab_mount_a5_calc8_comm),
+        make_test(1, "T1_164_lab_mount_b1_calc4_arch", "Live browser mounts & mutates calc-4 inside #b1", t1_164_lab_mount_b1_calc4_arch),
+        make_test(1, "T1_165_lab_mount_b2_calc2_parallel", "Live browser mounts & mutates calc-2 inside #b2", t1_165_lab_mount_b2_calc2_parallel),
+        make_test(1, "T1_166_lab_mount_b4_calc5_rl", "Live browser mounts & mutates calc-5 inside #b4", t1_166_lab_mount_b4_calc5_rl),
+        make_test(1, "T1_167_lab_mount_c1_react_stepper", "Live browser mounts & steps react-stepper inside #c1", t1_167_lab_mount_c1_react_stepper),
+        make_test(1, "T1_168_lab_mount_c2_calc6_context", "Live browser mounts & mutates calc-6 inside #c2", t1_168_lab_mount_c2_calc6_context),
+        make_test(1, "T1_169_lab_mount_c6_calc9_eval", "Live browser mounts & mutates calc-9 (Agent Reliability & Judge Calibration) inside #c6", t1_169_lab_mount_c6_calc9_eval),
+        # 10-Tab #labs Hub & Live DOM Agreement (T1_170 - T1_174)
+        make_test(1, "T1_170_labs_hub_renders_all_10_tabs", "#labs hub renders >= 10 distinct tabs and initial lab card", t1_170_labs_hub_renders_all_10_tabs),
+        make_test(1, "T1_171_labs_hub_tab_switching_first_5", "#labs hub tab switching renders 5 distinct widgets for tabs 1-5", t1_171_labs_hub_tab_switching_first_5),
+        make_test(1, "T1_172_labs_hub_tab_switching_all_10_and_v2_mutations", "#labs hub covers all 10 REQUIRED_LAB_IDS and mutates calc-7/8/9 cleanly", t1_172_labs_hub_tab_switching_all_10_and_v2_mutations),
+        make_test(1, "T1_173_labs_live_dom_golden_agreement_v1", "Live browser DOM for calc-1 & calc-6 agrees with dense/KV golden numbers", t1_173_labs_live_dom_golden_agreement_v1),
+        make_test(1, "T1_174_labs_live_dom_v2_calcs_7_8_9_reactive", "Live browser DOM for calc-7 (#a4), calc-8 (#a5) & calc-9 (#c6) renders KPIs, SVG & mutates reactively", t1_174_labs_live_dom_v2_calcs_7_8_9_reactive),
+        # Area 1F (9 tests: T1_175 - T1_183)
+        make_test(1, "T1_175_node_check_existing_repo_js", "node --check passes on existing repo JS files (app.js, sw.js, trending.js)", t1_175_node_check_existing_repo_js, needs_browser=False),
+        make_test(1, "T1_176_node_check_all_12_llm_js_files", "All 12 contracted llm/js/*.js files exist and pass node --check", t1_176_node_check_all_12_llm_js_files, needs_browser=False),
+        make_test(1, "T1_177_llm_index_html_12_defer_scripts_order", "llm/index.html has zero static <h1> and exact 12 <script defer> tags in §5.3 order", t1_177_llm_index_html_12_defer_scripts_order, needs_browser=False),
+        make_test(1, "T1_178_ci_workflow_gates_all_15_js_files", ".github/workflows/ci.yml gates unittest + all 15 JS files (incl. 12 llm/js/*.js) with node --check", t1_178_ci_workflow_gates_all_15_js_files, needs_browser=False),
+        make_test(1, "T1_179_stdlib_unittest_zero_playwright_imports", "tests/test_llm_guide.py AST-verified zero third-party/Playwright imports", t1_179_stdlib_unittest_zero_playwright_imports, needs_browser=False),
+        make_test(1, "T1_180_stdlib_unittest_passes_standalone", "python3 -m unittest discover -s tests -p test_llm_guide.py -t . passes", t1_180_stdlib_unittest_passes_standalone, needs_browser=False),
+        make_test(1, "T1_181_zero_external_cdn_patterns_in_llm_sources", "Zero external CDN script/link/@import patterns in llm/ static sources", t1_181_zero_external_cdn_patterns_in_llm_sources, needs_browser=False),
+        make_test(1, "T1_182_css_contract_tokens_v2_components_and_hygiene", "llm/styles.css defines all v1+v2 tokens/classes with zero purple hexes, bare svg{} or body scroll locks", t1_182_css_contract_tokens_v2_components_and_hygiene, needs_browser=False),
+        make_test(1, "T1_183_external_links_safe_noopener_and_no_js_href", "External target=_blank links across all 21 routes have rel='noopener noreferrer' and zero javascript: hrefs", t1_183_external_links_safe_noopener_and_no_js_href),
     ])
-    assert len(tests) == 114, f"Expected exactly 114 Tier 1 tests, got {len(tests)}"
+    assert len(tests) == 183, f"Expected exactly 183 Tier 1 tests, got {len(tests)}"
     return tests
