@@ -1,6 +1,10 @@
 package io.github.mtxrym.aicoding
 
+import io.github.mtxrym.aicoding.data.Digest
+import io.github.mtxrym.aicoding.data.FeedItem
 import io.github.mtxrym.aicoding.data.FeedRepository
+import io.github.mtxrym.aicoding.data.SavedFeedPaper
+import io.github.mtxrym.aicoding.data.ScoreParts
 import io.github.mtxrym.aicoding.data.TrendingBookmark
 import io.github.mtxrym.aicoding.data.TrendingFavoritesExport
 import io.github.mtxrym.aicoding.data.TrendingItem
@@ -268,5 +272,114 @@ class TrendingLogicTest {
     fun mergeFavoritesRejectsWrongExportType() {
         val bad = TrendingFavoritesExport(type = "other-app", favorites = listOf("zhihu"))
         mergeTrendingFavoritesImport(emptyList(), emptyList(), bad)
+    }
+
+    @Test
+    fun savedFeedPaperBackwardCompatibleAndRoundTripsWithFeedItem() {
+        val legacyJson = """
+            {
+              "id": "https://arxiv.org/abs/2609.1",
+              "title": "Legacy Saved",
+              "summaryZh": "旧版摘要",
+              "category": "papers",
+              "link": "https://arxiv.org/abs/2609.1",
+              "score": 71.5,
+              "savedAt": "2026-09-24T04:33:52.000Z"
+            }
+        """.trimIndent()
+        val legacy = json.decodeFromString<SavedFeedPaper>(legacyJson)
+        assertEquals("https://arxiv.org/abs/2609.1", legacy.id)
+        assertEquals("https://arxiv.org/abs/2609.1", legacy.safeLink)
+        assertTrue(legacy.authors.isEmpty())
+        assertTrue(legacy.tags.isEmpty())
+        assertTrue(legacy.signals.isEmpty())
+        assertNull(legacy.scores)
+        assertNull(legacy.digest)
+
+        val original = FeedItem(
+            title = "CodeMidas",
+            externalUrl = "https://arxiv.org/abs/2612.29253",
+            sourceId = "hf_daily_papers",
+            sourceIds = listOf("hf_daily_papers", "arxiv_cs_se"),
+            category = "papers",
+            publishedAt = "2026-12-18T00:00:00Z",
+            firstSeenAt = "2026-12-19T00:00:00Z",
+            score = 88.2,
+            scores = ScoreParts(relevance = 95.0, popularity = 80.0, freshness = 90.0, impact = 75.0),
+            summary = "English abstract",
+            authors = listOf("Alice", "Bob"),
+            authorCount = 2,
+            upvotes = 42,
+            likes = 7,
+            githubUrl = "https://github.com/owner/repo",
+            githubStars = 123,
+            hfUrl = "https://huggingface.co/papers/2612.29253",
+            topics = listOf("编程智能体", "评测基准"),
+            summaryZh = "中文总结",
+            reasonZh = "推荐理由",
+            relevanceSource = "llm",
+            signals = listOf("open_source_code", "sota"),
+            arxivId = "2612.29253",
+            digest = Digest(
+                problem = "核心问题",
+                method = listOf("方法一"),
+                results = listOf("结果一"),
+                takeaways = listOf("启示一"),
+                limitations = "局限",
+                basis = "fulltext",
+            ),
+        )
+        val saved = original.toSavedPaper("2026-12-19T05:00:00.000Z")
+        val encoded = json.encodeToString(SavedFeedPaper.serializer(), saved)
+        val decoded = json.decodeFromString<SavedFeedPaper>(encoded)
+        val roundTripped = decoded.toFeedItem()
+
+        assertEquals(original.id, roundTripped.id)
+        assertEquals(original.title, roundTripped.title)
+        assertEquals(original.summaryZh, roundTripped.summaryZh)
+        assertEquals(original.summary, roundTripped.summary)
+        assertEquals(original.effectiveCategory, roundTripped.effectiveCategory)
+        assertEquals(original.link, roundTripped.link)
+        assertEquals(original.effectiveScore, roundTripped.effectiveScore, 0.001)
+        assertEquals(original.scores, roundTripped.scores)
+        assertEquals(original.authors, roundTripped.authors)
+        assertEquals(original.authorCount, roundTripped.authorCount)
+        assertEquals(original.tags, roundTripped.tags)
+        assertEquals(original.signals, roundTripped.signals)
+        assertEquals(original.effectiveSources, roundTripped.effectiveSources)
+        assertEquals(original.arxivId, roundTripped.arxivId)
+        assertEquals(original.arxivAbsUrl, roundTripped.arxivAbsUrl)
+        assertEquals(original.arxivPdfUrl, roundTripped.arxivPdfUrl)
+        assertEquals(original.arxivHtmlUrl, roundTripped.arxivHtmlUrl)
+        assertEquals(original.githubUrl, roundTripped.githubUrl)
+        assertEquals(original.githubStars, roundTripped.githubStars)
+        assertEquals(original.hfUrl, roundTripped.hfUrl)
+        assertEquals(original.upvotes, roundTripped.upvotes)
+        assertEquals(original.likes, roundTripped.likes)
+        assertEquals(original.reasonZh, roundTripped.reasonZh)
+        assertEquals(original.relevanceSource, roundTripped.relevanceSource)
+        assertEquals(original.publishedAt, roundTripped.publishedAt)
+        assertEquals(original.firstSeenAt, roundTripped.firstSeenAt)
+        assertEquals(original.digest, roundTripped.digest)
+
+        // 危险 URL / arXiv ID 在 safeLink 与 toFeedItem 中被过滤，且无链接条目保留原始 id
+        val unsafe = SavedFeedPaper(
+            id = "paper-slug",
+            title = "Unsafe",
+            link = "javascript:alert(1)",
+            githubUrl = "file:///etc/passwd",
+            hfUrl = "ftp://example.com/a",
+            arxivId = "2612.1?x=1",
+        )
+        assertNull(unsafe.safeLink)
+        val safeItem = unsafe.toFeedItem()
+        assertEquals("paper-slug", safeItem.id)
+        assertEquals(FeedRepository.SITE_URL, safeItem.link)
+        assertEquals("", safeItem.githubUrl)
+        assertEquals("", safeItem.hfUrl)
+        assertNull(safeItem.arxivAbsUrl)
+
+        val linkless = FeedItem(title = "Linkless", urlTitle = "slug-42").toSavedPaper("2026-12-19T00:00:00.000Z")
+        assertEquals("slug-42", linkless.toFeedItem().id)
     }
 }

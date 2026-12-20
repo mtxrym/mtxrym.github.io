@@ -1,8 +1,12 @@
 package io.github.mtxrym.aicoding
 
+import io.github.mtxrym.aicoding.data.Digest
+import io.github.mtxrym.aicoding.data.FeedFavoritesExport
 import io.github.mtxrym.aicoding.data.FeedItem
 import io.github.mtxrym.aicoding.data.FeedRepository
 import io.github.mtxrym.aicoding.data.FeedStatus
+import io.github.mtxrym.aicoding.data.SavedFeedPaper
+import io.github.mtxrym.aicoding.data.ScoreParts
 import io.github.mtxrym.aicoding.data.parseInstant
 import io.github.mtxrym.aicoding.domain.FeedFilter
 import io.github.mtxrym.aicoding.domain.Health
@@ -12,13 +16,17 @@ import io.github.mtxrym.aicoding.domain.categoryCounts
 import io.github.mtxrym.aicoding.domain.compactNumber
 import io.github.mtxrym.aicoding.domain.dedupe
 import io.github.mtxrym.aicoding.domain.health
+import io.github.mtxrym.aicoding.domain.mergeFeedFavoritesImport
+import io.github.mtxrym.aicoding.domain.parseFeedFavoritesExport
 import io.github.mtxrym.aicoding.domain.relativeDay
+import io.github.mtxrym.aicoding.domain.signalLabel
 import io.github.mtxrym.aicoding.domain.sourceLabels
 import io.github.mtxrym.aicoding.ui.components.findHighlightRanges
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -250,9 +258,284 @@ class FeedLogicTest {
         val items = parse(java.io.File(root, "blog.json").readText())
         assertTrue(items.isNotEmpty())
         assertTrue(items.all { it.title.isNotBlank() && it.effectiveScore > 0 })
+        items.flatMap { it.signals }.distinct().forEach { sig ->
+            assertFalse("Unmapped real signal: $sig", signalLabel(sig).contains('_'))
+        }
         val status = json.decodeFromString<FeedStatus>(java.io.File(root, "data/status.json").readText())
         assertNotNull(status.generatedInstant)
         assertTrue(status.sources.isNotEmpty())
         assertNotNull(parseInstant(status.generatedAt))
+    }
+
+    @Test
+    fun arxivUrlsValidateAndRejectUnsafeIds() {
+        val modern = FeedItem(title = "P", arxivId = "  2612.29253v2  ")
+        assertEquals("https://arxiv.org/abs/2612.29253v2", modern.arxivAbsUrl)
+        assertEquals("https://arxiv.org/pdf/2612.29253v2", modern.arxivPdfUrl)
+        assertEquals("https://arxiv.org/html/2612.29253v2", modern.arxivHtmlUrl)
+
+        val legacy = FeedItem(title = "Old", arxivId = "cs.SE/0501001v1")
+        assertEquals("https://arxiv.org/abs/cs.SE/0501001v1", legacy.arxivAbsUrl)
+        assertEquals("https://arxiv.org/pdf/cs.SE/0501001v1", legacy.arxivPdfUrl)
+        assertEquals("https://arxiv.org/html/cs.SE/0501001v1", legacy.arxivHtmlUrl)
+
+        for (bad in listOf(
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "https://evil.example/2612.1",
+            "2612.29253?redirect=evil",
+            "2612.29253#frag",
+            "../secret",
+            "cs/../secret",
+            "cs//0501001",
+            "cs/",
+            "2612 29253",
+        )) {
+            val item = FeedItem(title = "Bad", arxivId = bad)
+            assertNull("Expected null abs URL for '$bad'", item.arxivAbsUrl)
+            assertNull("Expected null pdf URL for '$bad'", item.arxivPdfUrl)
+            assertNull("Expected null html URL for '$bad'", item.arxivHtmlUrl)
+        }
+    }
+
+    @Test
+    fun signalLabelMapsRealSignalsAndFallsBack() {
+        assertEquals("开源代码", signalLabel("open_source_code"))
+        assertEquals("新基准", signalLabel("new_benchmark"))
+        assertEquals("SOTA", signalLabel("sota"))
+        assertEquals("SOTA", signalLabel("SOTA"))
+        assertEquals("可复现", signalLabel("reproducible"))
+        assertEquals("custom signal", signalLabel("  custom_signal  "))
+    }
+
+    @Test
+    fun feedFavoritesExportParseRejectAndMerge() {
+        val decodedEmpty = json.decodeFromString<FeedFavoritesExport>("{}")
+        assertEquals("", decodedEmpty.type)
+        assertThrows(IllegalArgumentException::class.java) {
+            mergeFeedFavoritesImport(emptySet(), emptyMap(), decodedEmpty)
+        }
+
+        for (bad in listOf(
+            "{}",
+            """{"type": null}""",
+            """{"type": 123}""",
+            "[]",
+            """{"type": "mtxrym-trending-favorites", "favorites": ["zhihu"]}""",
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                parseFeedFavoritesExport(bad, json)
+            }
+        }
+
+        val existingPaper = SavedFeedPaper(
+            id = "https://arxiv.org/abs/1",
+            title = "Existing Minimal",
+            category = "papers",
+            link = "https://arxiv.org/abs/1",
+            score = 80.0,
+            savedAt = "2026-12-01T00:00:00.000Z",
+        )
+        val noisyExport = """
+            {
+              "type": "mtxrym-feed-favorites",
+              "version": 1,
+              "exported_at": "2026-12-19T00:00:00.000Z",
+              "favorites": ["  https://arxiv.org/abs/1  ", "", null, 42, "https://arxiv.org/abs/2", "https://arxiv.org/abs/2"],
+              "papers": [
+                null,
+                "bad",
+                {"id": "  ", "title": "Blank ID"},
+                {"id": "https://arxiv.org/abs/1", "title": "Existing Minimal", "summaryZh": "中文总结",
+                 "authors": ["Alice", null, 7], "tags": ["编程智能体"], "signals": ["sota"],
+                 "link": "https://arxiv.org/abs/1", "arxivId": "1",
+                 "scores": {"relevance": 90.0, "popularity": 70.0, "freshness": 60.0, "impact": 50.0},
+                 "digest": {"problem": "问题", "method": ["方法"], "results": [], "takeaways": [], "limitations": "", "basis": "fulltext"},
+                 "savedAt": "2026-12-18T00:00:00.000Z"},
+                {"id": "https://arxiv.org/abs/3", "title": "  New Paper  ",
+                 "link": "javascript:alert(1)", "githubUrl": "javascript:bad()",
+                 "hfUrl": "  https://huggingface.co/papers/3  ", "arxivId": "../escape",
+                 "score": "not-a-number", "digest": "bad-digest"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = parseFeedFavoritesExport(noisyExport, json)
+        val merged = mergeFeedFavoritesImport(
+            existingFavorites = setOf(existingPaper.id),
+            existingPapers = mapOf(existingPaper.id to existingPaper),
+            imported = parsed,
+        )
+
+        // abs/1 已存在；abs/2 来自 favorites；abs/3 来自 papers
+        assertEquals(2, merged.addedCount)
+        assertEquals(
+            setOf("https://arxiv.org/abs/1", "https://arxiv.org/abs/2", "https://arxiv.org/abs/3"),
+            merged.mergedFavorites,
+        )
+        // 已存在的精简快照被更完整的导入快照补齐，并保留原有 savedAt
+        val upgraded = merged.mergedPapers["https://arxiv.org/abs/1"]!!
+        assertEquals("2026-12-01T00:00:00.000Z", upgraded.savedAt)
+        assertEquals("中文总结", upgraded.summaryZh)
+        assertEquals(listOf("Alice"), upgraded.authors)
+        assertTrue(upgraded.digest?.isValid == true)
+        assertEquals(ScoreParts(90.0, 70.0, 60.0, 50.0), upgraded.scores)
+
+        // 危险 URL 与 arXiv ID 被清理
+        val sanitizedNew = merged.mergedPapers["https://arxiv.org/abs/3"]!!
+        assertEquals("New Paper", sanitizedNew.title)
+        assertEquals("", sanitizedNew.link)
+        assertEquals("", sanitizedNew.githubUrl)
+        assertEquals("https://huggingface.co/papers/3", sanitizedNew.hfUrl)
+        assertEquals("", sanitizedNew.arxivId)
+        assertNull(sanitizedNew.digest)
+
+        // 直接构造包含危险 URL 的 FeedFavoritesExport，merge 也会再次清理
+        val direct = FeedFavoritesExport(
+            type = FeedFavoritesExport.TYPE_FEED_FAVORITES,
+            papers = listOf(
+                SavedFeedPaper(
+                    id = "direct-1",
+                    title = " Direct ",
+                    link = "javascript:alert(1)",
+                    arxivId = "bad?x=1",
+                    digest = Digest(problem = "p"),
+                ),
+            ),
+        )
+        val directMerged = mergeFeedFavoritesImport(emptySet(), emptyMap(), direct)
+        assertEquals(1, directMerged.addedCount)
+        assertEquals("", directMerged.mergedPapers["direct-1"]!!.link)
+        assertEquals("", directMerged.mergedPapers["direct-1"]!!.arxivId)
+    }
+
+    @Test
+    fun partialImportFillsMissingFieldsWithoutClobberingExistingSnapshot() {
+        val existingDigest = Digest(
+            problem = "原有核心问题",
+            method = listOf("原有方法"),
+            results = listOf("原有结果"),
+            basis = "fulltext",
+        )
+        val existingScores = ScoreParts(relevance = 92.0, popularity = 75.0, freshness = 88.0, impact = 64.0)
+        val existing = SavedFeedPaper(
+            id = "https://arxiv.org/abs/999",
+            title = "Rich Existing",
+            summaryZh = "原有中文总结",
+            summary = "Existing abstract",
+            category = "papers",
+            link = "https://arxiv.org/abs/999",
+            score = 86.5,
+            scores = existingScores,
+            savedAt = "2026-12-01T00:00:00.000Z",
+            authors = emptyList(),
+            signals = listOf("sota"),
+            githubUrl = "https://github.com/org/repo",
+            githubStars = 42,
+            relevanceSource = "llm",
+            publishedAt = null,
+            digest = existingDigest,
+        )
+        val partialImport = FeedFavoritesExport(
+            type = FeedFavoritesExport.TYPE_FEED_FAVORITES,
+            favorites = listOf(existing.id),
+            papers = listOf(
+                SavedFeedPaper(
+                    id = existing.id,
+                    title = "Partial Title",
+                    summaryZh = "",
+                    summary = "",
+                    link = "",
+                    score = 0.0,
+                    scores = null,
+                    savedAt = "2026-12-19T00:00:00.000Z",
+                    authors = listOf("Alice", "Bob"),
+                    authorCount = 2,
+                    signals = emptyList(),
+                    githubUrl = "",
+                    githubStars = 0,
+                    relevanceSource = "rules",
+                    publishedAt = "2026-12-10T00:00:00Z",
+                    digest = null,
+                ),
+            ),
+        )
+        val merged = mergeFeedFavoritesImport(setOf(existing.id), mapOf(existing.id to existing), partialImport)
+        assertEquals(0, merged.addedCount)
+        val result = merged.mergedPapers[existing.id]!!
+        // 已有有效字段不被部分快照清空或降级
+        assertEquals("Rich Existing", result.title)
+        assertEquals("原有中文总结", result.summaryZh)
+        assertEquals("Existing abstract", result.summary)
+        assertEquals("https://arxiv.org/abs/999", result.link)
+        assertEquals(86.5, result.score, 0.001)
+        assertEquals(existingScores, result.scores)
+        assertEquals("2026-12-01T00:00:00.000Z", result.savedAt)
+        assertEquals(listOf("sota"), result.signals)
+        assertEquals("https://github.com/org/repo", result.githubUrl)
+        assertEquals(42, result.githubStars)
+        assertEquals("llm", result.relevanceSource)
+        assertEquals(existingDigest, result.digest)
+        // 缺失字段被安全补齐
+        assertEquals(listOf("Alice", "Bob"), result.authors)
+        assertEquals(2, result.authorCount)
+        assertEquals("2026-12-10T00:00:00Z", result.publishedAt)
+    }
+
+    @Test
+    fun parseLatestReleaseHandlesTagsApkSelectionAndRejections() {
+        val androidRelease = """
+            {
+              "tag_name": "android-v1.0.42",
+              "html_url": "https://github.com/mtxrym/mtxrym.github.io/releases/tag/android-v1.0.42",
+              "draft": false,
+              "prerelease": false,
+              "assets": [
+                {"name": "checksums.sha256", "browser_download_url": "https://example.com/checksums.sha256"},
+                {"name": "bad.apk", "browser_download_url": "javascript:alert(1)"},
+                {"name": "ai-coding-1.0.42.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/ai-coding-1.0.42.apk"}
+              ]
+            }
+        """.trimIndent()
+        val parsed = FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 10)
+        assertNotNull(parsed)
+        assertEquals("android-v1.0.42", parsed!!.tagName)
+        assertEquals("1.0.42", parsed.versionName)
+        assertEquals(42, parsed.versionCode)
+        assertEquals(
+            "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/ai-coding-1.0.42.apk",
+            parsed.apkUrl,
+        )
+        // 版本号不高于当前版本时返回 null
+        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 42))
+        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 50))
+
+        // semver tag 与缺 apk / 非法 html_url 回退
+        val semverNoApk = """{"tag_name": "v1.2.15", "html_url": "javascript:bad()", "assets": []}"""
+        val semverParsed = FeedRepository.parseLatestRelease(semverNoApk, currentVersionCode = 10)
+        assertNotNull(semverParsed)
+        assertEquals("1.2.15", semverParsed!!.versionName)
+        assertEquals(15, semverParsed.versionCode)
+        assertNull(semverParsed.apkUrl)
+        assertEquals(FeedRepository.RELEASES_LATEST_URL, semverParsed.htmlUrl)
+
+        val bareSemver = """{"tag_name": "1.0.9"}"""
+        assertEquals(9, FeedRepository.parseLatestRelease(bareSemver, currentVersionCode = 1)?.versionCode)
+
+        // 草稿、预发布、非匹配 tag、损坏 JSON 均返回 null
+        assertNull(FeedRepository.parseLatestRelease("""{"tag_name": "android-v1.0.99", "draft": true}""", 1))
+        assertNull(FeedRepository.parseLatestRelease("""{"tag_name": "android-v1.0.99", "prerelease": true}""", 1))
+        assertNull(FeedRepository.parseLatestRelease("""{"tag_name": "web-2026-12"}""", 1))
+        assertNull(FeedRepository.parseLatestRelease("not json", 1))
+        assertNull(FeedRepository.parseLatestRelease("[]", 1))
+    }
+
+    @Test
+    fun etagForOriginOnlyMatchesSameOrigin() {
+        assertEquals("\"abc\"", FeedRepository.etagForOrigin("GitHub Pages", "GitHub Pages", "  \"abc\"  "))
+        assertNull(FeedRepository.etagForOrigin("GitHub Pages", "GitHub Raw", "\"abc\""))
+        assertNull(FeedRepository.etagForOrigin(null, "GitHub Pages", "\"abc\""))
+        assertNull(FeedRepository.etagForOrigin("GitHub Pages", "GitHub Pages", "   "))
+        assertNull(FeedRepository.etagForOrigin("GitHub Pages", "GitHub Pages", null))
     }
 }

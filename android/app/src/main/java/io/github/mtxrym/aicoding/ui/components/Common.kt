@@ -5,7 +5,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.widget.Toast
+import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -62,13 +64,37 @@ import io.github.mtxrym.aicoding.data.safeHttpUrl
 import io.github.mtxrym.aicoding.domain.Health
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 
+private val DARK_TAB_COLOR = 0xFF0C0E13.toInt()
+private val LIGHT_TAB_COLOR = 0xFFF7F8FA.toInt()
+
 /** 优先用 Custom Tabs 在应用内打开安全的 http(s) 链接，失败时交给系统浏览器。 */
-fun openUrl(context: Context, url: String?) {
+fun openUrl(context: Context, url: String?, darkTheme: Boolean? = null) {
     val safe = safeHttpUrl(url) ?: return
     val uri = safe.toUri()
+    val useDark = darkTheme ?: (
+        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    )
     try {
+        val activeParams = CustomTabColorSchemeParams.Builder()
+            .setToolbarColor(if (useDark) DARK_TAB_COLOR else LIGHT_TAB_COLOR)
+            .setNavigationBarColor(if (useDark) DARK_TAB_COLOR else LIGHT_TAB_COLOR)
+            .build()
+        val darkParams = CustomTabColorSchemeParams.Builder()
+            .setToolbarColor(DARK_TAB_COLOR)
+            .setNavigationBarColor(DARK_TAB_COLOR)
+            .build()
+        val lightParams = CustomTabColorSchemeParams.Builder()
+            .setToolbarColor(LIGHT_TAB_COLOR)
+            .setNavigationBarColor(LIGHT_TAB_COLOR)
+            .build()
         CustomTabsIntent.Builder()
             .setShowTitle(true)
+            .setColorScheme(
+                if (useDark) CustomTabsIntent.COLOR_SCHEME_DARK else CustomTabsIntent.COLOR_SCHEME_LIGHT,
+            )
+            .setDefaultColorSchemeParams(activeParams)
+            .setColorSchemeParams(CustomTabsIntent.COLOR_SCHEME_DARK, darkParams)
+            .setColorSchemeParams(CustomTabsIntent.COLOR_SCHEME_LIGHT, lightParams)
             .build()
             .launchUrl(context, uri)
     } catch (_: ActivityNotFoundException) {

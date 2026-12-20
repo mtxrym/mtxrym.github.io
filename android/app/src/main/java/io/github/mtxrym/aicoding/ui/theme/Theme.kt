@@ -113,6 +113,7 @@ private val DarkStatus = StatusColors(
 )
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 /** 对应 trending.css 的 9 种来源品牌色。 */
 fun trendingSourceColor(name: String): Color = when (name.lowercase()) {
@@ -148,7 +149,10 @@ fun AICodingTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    CompositionLocalProvider(LocalStatusColors provides if (darkTheme) DarkStatus else LightStatus) {
+    CompositionLocalProvider(
+        LocalStatusColors provides if (darkTheme) DarkStatus else LightStatus,
+        LocalIsDarkTheme provides darkTheme,
+    ) {
         MaterialTheme(colorScheme = colors, content = content)
     }
 }

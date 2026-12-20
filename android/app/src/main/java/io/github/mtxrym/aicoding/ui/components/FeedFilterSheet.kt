@@ -60,6 +60,10 @@ fun FeedFilterSheet(
     onDigestOnly: (Boolean) -> Unit,
     onReset: () -> Unit,
     onDismiss: () -> Unit,
+    onResetAll: () -> Unit = {
+        onSort(SortOrder.SCORE)
+        onReset()
+    },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -78,10 +82,7 @@ fun FeedFilterSheet(
                     modifier = Modifier.weight(1f),
                 )
                 if (filter.isActive || filter.sort != SortOrder.SCORE) {
-                    TextButton(onClick = {
-                        onSort(SortOrder.SCORE)
-                        onReset()
-                    }) { Text("全部重置") }
+                    TextButton(onClick = onResetAll) { Text("全部重置") }
                 }
             }
 

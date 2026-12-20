@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,7 +41,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +58,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -67,13 +72,17 @@ import io.github.mtxrym.aicoding.domain.categoryLabel
 import io.github.mtxrym.aicoding.domain.compactNumber
 import io.github.mtxrym.aicoding.domain.isNew
 import io.github.mtxrym.aicoding.domain.relativeDay
+import io.github.mtxrym.aicoding.domain.signalLabel
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
  * 支持右滑快捷收藏的 AI Coding 卡片：
- * 右滑过阈值触发触觉反馈并平滑回弹（不会飞出屏幕、不会在回弹中途翻转文案，撤销重新插入后状态全新）；
+ * 避开左侧系统返回手势区；右滑过阈值或快速右甩均触发触觉反馈并平滑回弹
+ * （不会飞出屏幕、不会在回弹中途翻转文案，撤销重新插入后状态全新）；
  * 点击卡片打开原生详情阅读页（含完整论文解读与得分构成）。
  */
 @Composable
@@ -97,25 +106,36 @@ fun SwipeableFeedItemCard(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
+    // 卡片外层已带 16.dp 水平留白，再让出 16.dp（合计距屏幕左缘 32.dp）避开系统侧滑返回手势
+    val edgeGuardPx = remember(density) { with(density) { 16.dp.toPx() } }
     val triggerPx = remember(density) { with(density) { 80.dp.toPx() } }
+    val flingMinOffsetPx = remember(density) { with(density) { 40.dp.toPx() } }
+    val flingVelocityPx = remember(density) { with(density) { 600.dp.toPx() } }
     val maxDragPx = remember(density) { with(density) { 124.dp.toPx() } }
 
     // 非 saveable 状态：撤销重新插入同 key 条目时始终从 0f 居中开始
-    val offsetX = remember(item.id) { Animatable(0f) }
+    val offsetAnim = remember(item.id) { Animatable(0f) }
+    var dragOffsetPx by remember(item.id) { mutableFloatStateOf(0f) }
+    var isDragging by remember(item.id) { mutableStateOf(false) }
+    var ignoreDrag by remember(item.id) { mutableStateOf(false) }
+    var settleJob by remember(item.id) { mutableStateOf<Job?>(null) }
     var dragStartFavorite by remember(item.id) { mutableStateOf<Boolean?>(null) }
     var thresholdCrossed by remember(item.id) { mutableStateOf(false) }
+    val showBackdrop by remember(item.id) {
+        derivedStateOf { (if (isDragging) dragOffsetPx else offsetAnim.value) > 0.5f }
+    }
 
     val currentFavorite by rememberUpdatedState(favorite)
     val currentOnToggle by rememberUpdatedState(onToggleFavorite)
 
     val shape = RoundedCornerShape(if (compact) 12.dp else 16.dp)
     val draggableState = rememberDraggableState { delta ->
-        if (delta == 0f) return@rememberDraggableState
-        val cur = offsetX.value
+        if (ignoreDrag || delta == 0f) return@rememberDraggableState
+        val cur = dragOffsetPx
         val resistance = if (cur >= triggerPx && delta > 0f) 0.35f else 1f
         val next = (cur + delta * resistance).coerceIn(0f, maxDragPx)
         if (next != cur) {
-            scope.launch { offsetX.snapTo(next) }
+            dragOffsetPx = next
             if (!thresholdCrossed && next >= triggerPx) {
                 thresholdCrossed = true
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -131,27 +151,50 @@ fun SwipeableFeedItemCard(
             .draggable(
                 state = draggableState,
                 orientation = Orientation.Horizontal,
-                onDragStarted = {
-                    scope.launch { offsetX.stop() }
+                onDragStarted = { startedPosition ->
+                    if (startedPosition.x < edgeGuardPx) {
+                        ignoreDrag = true
+                        return@draggable
+                    }
+                    ignoreDrag = false
+                    val startOffset = if (isDragging) dragOffsetPx else offsetAnim.value
+                    settleJob?.cancel()
+                    settleJob = null
+                    dragOffsetPx = startOffset
+                    isDragging = true
                     dragStartFavorite = currentFavorite
-                    thresholdCrossed = offsetX.value >= triggerPx
+                    thresholdCrossed = startOffset >= triggerPx
                 },
-                onDragStopped = {
-                    val shouldToggle = offsetX.value >= triggerPx
+                onDragStopped = { velocity ->
+                    if (ignoreDrag) {
+                        ignoreDrag = false
+                        return@draggable
+                    }
+                    val releaseOffset = dragOffsetPx
+                    val shouldToggle = releaseOffset >= triggerPx ||
+                        (releaseOffset >= flingMinOffsetPx && velocity >= flingVelocityPx)
                     if (shouldToggle) {
+                        if (!thresholdCrossed) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
                         currentOnToggle()
                     }
-                    scope.launch {
+                    settleJob?.cancel()
+                    settleJob = scope.launch {
                         try {
-                            offsetX.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium,
-                                ),
-                            )
+                            offsetAnim.snapTo(releaseOffset)
+                            isDragging = false
+                            if (releaseOffset >= 0.5f) {
+                                offsetAnim.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
                         } finally {
-                            if (offsetX.value < 0.5f) {
+                            if (!isDragging && offsetAnim.value < 0.5f) {
                                 dragStartFavorite = null
                                 thresholdCrossed = false
                             }
@@ -160,7 +203,7 @@ fun SwipeableFeedItemCard(
                 },
             ),
     ) {
-        if (offsetX.value > 0.5f) {
+        if (showBackdrop) {
             val wasFavorite = dragStartFavorite ?: favorite
             val bgColor = if (wasFavorite) {
                 MaterialTheme.colorScheme.surfaceContainerHigh
@@ -208,7 +251,9 @@ fun SwipeableFeedItemCard(
             },
             onKeyword = onKeyword,
             query = query,
-            modifier = Modifier.graphicsLayer { translationX = offsetX.value },
+            modifier = Modifier.graphicsLayer {
+                translationX = if (isDragging) dragOffsetPx else offsetAnim.value
+            },
         )
     }
 }
@@ -259,7 +304,7 @@ fun FeedItemCard(
                     )
                     if (item.summaryZh.isNotBlank()) {
                         Text(
-                            item.summaryZh,
+                            text = if (query.isNotBlank()) highlightQuery(item.summaryZh, query) else AnnotatedString(item.summaryZh),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -301,7 +346,7 @@ fun FeedItemCard(
                 FavoriteButton(favorite, onToggleFavorite, Modifier.padding(start = 2.dp))
             }
 
-            Column(Modifier.padding(start = 30.dp, end = 8.dp)) {
+            Column(Modifier.padding(start = 34.dp, end = 8.dp)) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -325,7 +370,7 @@ fun FeedItemCard(
                 // 优先显示中文总结；无中文总结时预览英文摘要前 3 行
                 if (item.summaryZh.isNotBlank()) {
                     Text(
-                        text = if (query.isNotBlank()) highlightQuery(item.summaryZh, query) else androidx.compose.ui.text.AnnotatedString(item.summaryZh),
+                        text = if (query.isNotBlank()) highlightQuery(item.summaryZh, query) else AnnotatedString(item.summaryZh),
                         modifier = Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -388,12 +433,26 @@ fun FeedItemCard(
                     }
                 }
 
-                if (item.tags.isNotEmpty()) {
+                val signalLabels = remember(item.signals) {
+                    item.signals
+                        .mapNotNull { signalLabel(it).takeIf(String::isNotBlank) }
+                        .distinct()
+                        .take(2)
+                }
+                if (signalLabels.isNotEmpty() || item.tags.isNotEmpty()) {
                     FlowRow(
                         modifier = Modifier.padding(top = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
+                        signalLabels.forEach { label ->
+                            Pill(
+                                text = label,
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                         item.tags.forEach { keyword ->
                             Surface(
                                 onClick = { onKeyword(keyword) },
@@ -417,7 +476,7 @@ fun FeedItemCard(
                         .fillMaxWidth()
                         .padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
                         modifier = Modifier
@@ -448,7 +507,7 @@ fun FeedItemCard(
                     }
                     IconButton(
                         onClick = { shareLink(context, item.title, item.link, item.summaryZh) },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Rounded.Share,
@@ -467,7 +526,7 @@ fun FeedItemCard(
 private fun RankText(rank: Int, highlight: Boolean, modifier: Modifier = Modifier) {
     Text(
         text = rank.toString().padStart(2, '0'),
-        modifier = modifier.width(20.dp),
+        modifier = modifier.widthIn(min = 24.dp),
         fontFamily = FontFamily.Monospace,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
@@ -477,7 +536,7 @@ private fun RankText(rank: Int, highlight: Boolean, modifier: Modifier = Modifie
 
 @Composable
 private fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onToggle, modifier = modifier.size(44.dp)) {
+    IconButton(onClick = onToggle, modifier = modifier.size(48.dp)) {
         Icon(
             imageVector = if (favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
             contentDescription = if (favorite) "取消收藏" else "收藏",
@@ -489,8 +548,12 @@ private fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit, modifier: Mo
 @Composable
 private fun MetaLink(icon: ImageVector, label: String, url: String?) {
     val context = LocalContext.current
-    val base = Modifier.let { if (url != null) it.clickable { openUrl(context, url) } else it }
-    Row(base.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    val isDark = LocalIsDarkTheme.current
+    val base = Modifier
+        .clip(RoundedCornerShape(8.dp))
+        .heightIn(min = 36.dp)
+        .let { if (url != null) it.clickable { openUrl(context, url, darkTheme = isDark) } else it }
+    Row(base.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
         Text(
             label,

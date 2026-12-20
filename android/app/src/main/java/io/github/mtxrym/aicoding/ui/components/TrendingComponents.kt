@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -58,6 +61,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,9 +74,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +90,7 @@ import io.github.mtxrym.aicoding.data.TrendingSource
 import io.github.mtxrym.aicoding.domain.formatTrendingClock
 import io.github.mtxrym.aicoding.domain.isTrendingNew
 import io.github.mtxrym.aicoding.domain.relativeMinutes
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 import io.github.mtxrym.aicoding.ui.theme.trendingSourceColor
 
@@ -112,6 +119,7 @@ fun TrendingBoardCard(
     onMoveDown: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
     val statusColors = LocalStatusColors.current
     val brandColor = remember(source.color) { trendingSourceColor(source.color) }
@@ -152,6 +160,7 @@ fun TrendingBoardCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             text = source.name.ifBlank { source.id },
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -168,6 +177,7 @@ fun TrendingBoardCard(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -209,13 +219,24 @@ fun TrendingBoardCard(
                 }
 
                 if (showReorder) {
-                    IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = onMoveUp,
+                        enabled = canMoveUp,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(44.dp),
+                    ) {
                         Icon(Icons.Rounded.ArrowUpward, contentDescription = "上移", modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(40.dp)) {
+                    IconButton(
+                        onClick = onMoveDown,
+                        enabled = canMoveDown,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(44.dp),
+                    ) {
                         Icon(Icons.Rounded.ArrowDownward, contentDescription = "下移", modifier = Modifier.size(18.dp))
                     }
-                    Spacer(Modifier.width(4.dp))
                 }
 
                 IconButton(
@@ -223,7 +244,7 @@ fun TrendingBoardCard(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onToggleFavoriteSource()
                     },
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         if (isFavoriteSource) Icons.Rounded.Star else Icons.Rounded.StarOutline,
@@ -252,7 +273,7 @@ fun TrendingBoardCard(
                         query = query,
                         bookmarked = item.bookmarkKey(source.id) in bookmarkedKeys,
                         showHoverPreview = false,
-                        onClick = { openUrl(context, item.preferredUrl) },
+                        onClick = { openUrl(context, item.preferredUrl, darkTheme = isDark) },
                         onLongClick = { onLongPressItem(item) },
                         onToggleBookmark = { onToggleBookmark(item) },
                     )
@@ -413,13 +434,16 @@ fun TrendingItemRow(
                             onClick = onLongClick,
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.heightIn(min = 28.dp),
                         ) {
-                            Text(
-                                "摘要",
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "摘要",
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -441,7 +465,7 @@ fun TrendingItemRow(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onToggleBookmark()
             },
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(48.dp),
         ) {
             Icon(
                 if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
@@ -467,6 +491,8 @@ fun TrendingSourceSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
+    val focusManager = LocalFocusManager.current
     val haptic = LocalHapticFeedback.current
     val statusColors = LocalStatusColors.current
     val brandColor = remember(source.color) { trendingSourceColor(source.color) }
@@ -532,7 +558,7 @@ fun TrendingSourceSheet(
                     )
                 }
                 source.safeHomeUrl?.let { homeUrl ->
-                    IconButton(onClick = { openUrl(context, homeUrl) }) {
+                    IconButton(onClick = { openUrl(context, homeUrl, darkTheme = isDark) }) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "打开${source.name}")
                     }
                 }
@@ -607,6 +633,8 @@ fun TrendingSourceSheet(
                             }
                         },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                         shape = CircleShape,
                         colors = OutlinedTextFieldDefaults.colors(
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -657,7 +685,7 @@ fun TrendingSourceSheet(
                             query = boardQuery,
                             bookmarked = item.bookmarkKey(source.id) in bookmarkedKeys,
                             showHoverPreview = true,
-                            onClick = { openUrl(context, item.preferredUrl) },
+                            onClick = { openUrl(context, item.preferredUrl, darkTheme = isDark) },
                             onLongClick = { onLongPressItem(item) },
                             onToggleBookmark = { onToggleBookmark(item) },
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -687,6 +715,7 @@ fun TrendingItemActionSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
     val statusColors = LocalStatusColors.current
     val brandColor = remember(source.color) { trendingSourceColor(source.color) }
@@ -750,7 +779,7 @@ fun TrendingItemActionSheet(
             ) {
                 Button(
                     onClick = {
-                        openUrl(context, item.preferredUrl)
+                        openUrl(context, item.preferredUrl, darkTheme = isDark)
                         onDismiss()
                     },
                     enabled = hasValidUrl,
@@ -809,6 +838,7 @@ fun TrendingStatusSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val statusColors = LocalStatusColors.current
     val failed = remember(payload) { payload?.sources.orEmpty().filter { !it.hasItems } }
     val stale = remember(payload) { payload?.sources.orEmpty().filter { it.isStale && it.hasItems } }
@@ -887,7 +917,7 @@ fun TrendingStatusSheet(
                 lineHeight = 19.sp,
             )
 
-            TextButton(onClick = { openUrl(context, TrendingRepository.TRENDING_WEB_URL) }) {
+            TextButton(onClick = { openUrl(context, TrendingRepository.TRENDING_WEB_URL, darkTheme = isDark) }) {
                 Text("在浏览器中打开 /trending/")
             }
             Spacer(Modifier.height(12.dp))

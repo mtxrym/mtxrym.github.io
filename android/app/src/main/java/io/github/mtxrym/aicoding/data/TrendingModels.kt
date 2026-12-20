@@ -139,16 +139,112 @@ data class TrendingFavoritesExport(
     }
 }
 
+/** AI Coding 资讯收藏导出 / 导入格式。 */
+@Serializable
+data class FeedFavoritesExport(
+    val type: String = "",
+    val version: Int = 1,
+    @SerialName("exported_at") val exportedAt: String = "",
+    val favorites: List<String> = emptyList(),
+    val papers: List<SavedFeedPaper> = emptyList(),
+) {
+    companion object {
+        const val TYPE_FEED_FAVORITES = "mtxrym-feed-favorites"
+    }
+}
+
 /** 收藏的 AI Coding 论文/数据集本地快照，避免条目 7 天轮换下榜后收藏丢失上下文。 */
 @Serializable
 data class SavedFeedPaper(
     val id: String = "",
     val title: String = "",
     val summaryZh: String = "",
+    val summary: String = "",
     val category: String = "papers",
     val link: String = "",
     val score: Double = 0.0,
+    val scores: ScoreParts? = null,
     val savedAt: String = "",
+    val authors: List<String> = emptyList(),
+    val authorCount: Int = 0,
+    val tags: List<String> = emptyList(),
+    val signals: List<String> = emptyList(),
+    val sourceIds: List<String> = emptyList(),
+    val arxivId: String = "",
+    val githubUrl: String = "",
+    val githubStars: Int = 0,
+    val hfUrl: String = "",
+    val upvotes: Int = 0,
+    val likes: Int = 0,
+    val reasonZh: String = "",
+    val relevanceSource: String = "rules",
+    val publishedAt: String? = null,
+    val firstSeenAt: String? = null,
+    val digest: Digest? = null,
 ) {
     val savedInstant: Instant? get() = parseInstant(savedAt)
+    val safeLink: String? get() = safeHttpUrl(link)
+
+    fun sanitized(): SavedFeedPaper? {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return null
+        return copy(
+            id = cleanId,
+            title = title.trim(),
+            summaryZh = summaryZh.trim(),
+            summary = summary.trim(),
+            category = category.trim().ifBlank { "papers" },
+            link = safeHttpUrl(link).orEmpty(),
+            score = if (score.isFinite()) score else 0.0,
+            savedAt = savedAt.trim(),
+            authors = authors.map { it.trim() }.filter { it.isNotEmpty() },
+            authorCount = authorCount.coerceAtLeast(0),
+            tags = tags.map { it.trim() }.filter { it.isNotEmpty() },
+            signals = signals.map { it.trim() }.filter { it.isNotEmpty() },
+            sourceIds = sourceIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            arxivId = safeArxivId(arxivId).orEmpty(),
+            githubUrl = safeHttpUrl(githubUrl).orEmpty(),
+            githubStars = githubStars.coerceAtLeast(0),
+            hfUrl = safeHttpUrl(hfUrl).orEmpty(),
+            upvotes = upvotes.coerceAtLeast(0),
+            likes = likes.coerceAtLeast(0),
+            reasonZh = reasonZh.trim(),
+            relevanceSource = relevanceSource.trim().ifBlank { "rules" },
+            publishedAt = publishedAt?.trim()?.takeIf { it.isNotEmpty() },
+            firstSeenAt = firstSeenAt?.trim()?.takeIf { it.isNotEmpty() },
+        )
+    }
+
+    fun toFeedItem(): FeedItem {
+        val cleanLink = safeHttpUrl(link)
+        val useIdAsUrlTitle = cleanLink == null ||
+            (cleanLink == FeedRepository.SITE_URL && id.isNotBlank() && id != cleanLink)
+        return FeedItem(
+            title = title,
+            externalUrl = if (useIdAsUrlTitle) "" else cleanLink.orEmpty(),
+            urlTitle = if (useIdAsUrlTitle) id else "",
+            sourceId = sourceIds.firstOrNull().orEmpty(),
+            sourceIds = sourceIds,
+            category = category.ifBlank { "papers" },
+            publishedAt = publishedAt,
+            firstSeenAt = firstSeenAt,
+            score = score,
+            scores = scores,
+            summary = summary,
+            authors = authors,
+            authorCount = authorCount,
+            upvotes = upvotes,
+            likes = likes,
+            githubUrl = safeHttpUrl(githubUrl).orEmpty(),
+            githubStars = githubStars,
+            hfUrl = safeHttpUrl(hfUrl).orEmpty(),
+            topics = tags,
+            summaryZh = summaryZh,
+            reasonZh = reasonZh,
+            relevanceSource = relevanceSource,
+            signals = signals,
+            arxivId = safeArxivId(arxivId).orEmpty(),
+            digest = digest,
+        )
+    }
 }

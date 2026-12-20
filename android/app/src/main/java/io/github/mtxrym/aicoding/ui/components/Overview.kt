@@ -69,7 +69,7 @@ fun OverviewHeader(
                     Column(
                         Modifier
                             .weight(1f)
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -78,6 +78,7 @@ fun OverviewHeader(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                         Text(
                             kpi.value,
@@ -86,6 +87,7 @@ fun OverviewHeader(
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                     }
                 }
@@ -94,7 +96,7 @@ fun OverviewHeader(
         if (policyNote.isNotBlank()) {
             Text(
                 policyNote,
-                modifier = Modifier.padding(top = 6.dp, start = 4.dp),
+                modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
                 maxLines = 1,

@@ -25,6 +25,8 @@ interface FeedActions {
     fun setFavoritesOnly(enabled: Boolean) {}
     fun setDigestOnly(enabled: Boolean) {}
     fun resetFilters() {}
+    fun resetAllFiltersAndSort() { setSort(SortOrder.SCORE); resetFilters() }
+    fun searchByTag(tag: String) { resetFilters(); setQuery(tag) }
     fun toggleFavorite(id: String) {}
     fun toggleFavorite(item: FeedItem) { toggleFavorite(item.id) }
     fun setFavorite(id: String, enabled: Boolean, item: FeedItem? = null) {}
@@ -34,6 +36,9 @@ interface FeedActions {
     fun setThemeMode(mode: ThemeMode) {}
     fun setDynamicColor(enabled: Boolean) {}
     fun clearCache() {}
+    fun checkForAppUpdate(currentVersionCode: Int) {}
+    fun dismissAvailableUpdate() {}
+    fun importFeedFavoritesJson(raw: String) {}
 }
 
 object NoopFeedActions : FeedActions

@@ -11,6 +11,7 @@ import io.github.mtxrym.aicoding.data.TrendingRepository
 import io.github.mtxrym.aicoding.data.TrendingSnapshot
 import io.github.mtxrym.aicoding.data.TrendingSource
 import io.github.mtxrym.aicoding.data.UserPreferences
+import io.github.mtxrym.aicoding.data.parseInstant
 import io.github.mtxrym.aicoding.domain.TrendingTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -114,10 +115,18 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun refreshColdStartIfChanged(cachedGeneratedAt: String?) {
-        val remoteGenerated = repository.checkLatestGeneratedAt()
+        if (checkInFlight) return
+        checkInFlight = true
+        val remoteGenerated = try {
+            repository.checkLatestGeneratedAt()
+        } finally {
+            checkInFlight = false
+        }
         if (remoteGenerated != null && cachedGeneratedAt != null && remoteGenerated == cachedGeneratedAt) {
             lastCheckElapsedMs = SystemClock.elapsedRealtime()
-            load.update { it.copy(loading = false, refreshing = false, hasUpdateAvailable = false) }
+            load.update { current ->
+                if (current.refreshing) current else current.copy(loading = false, hasUpdateAvailable = false)
+            }
             return
         }
         refresh()
@@ -175,12 +184,15 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
             try {
                 val remoteGenerated = repository.checkLatestGeneratedAt() ?: return@launch
                 load.update { current ->
-                    val currentGenerated = current.snapshot?.payload?.generatedAt
-                    if (currentGenerated != null && remoteGenerated != currentGenerated) {
-                        current.copy(hasUpdateAvailable = true)
+                    val currentGenerated = current.snapshot?.payload?.generatedAt ?: return@update current
+                    val remoteInstant = parseInstant(remoteGenerated)
+                    val currentInstant = parseInstant(currentGenerated)
+                    val isNewer = if (remoteInstant != null && currentInstant != null) {
+                        remoteInstant.isAfter(currentInstant)
                     } else {
-                        current
+                        remoteGenerated != currentGenerated
                     }
+                    if (isNewer) current.copy(hasUpdateAvailable = true) else current
                 }
             } finally {
                 checkInFlight = false

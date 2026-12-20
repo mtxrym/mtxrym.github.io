@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,9 +26,11 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mtxrym.aicoding.data.Digest
@@ -66,6 +70,8 @@ import io.github.mtxrym.aicoding.domain.categoryLabel
 import io.github.mtxrym.aicoding.domain.compactNumber
 import io.github.mtxrym.aicoding.domain.isNew
 import io.github.mtxrym.aicoding.domain.relativeDay
+import io.github.mtxrym.aicoding.domain.signalLabel
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -86,12 +92,14 @@ fun FeedDetailSheet(
     onSelectTag: (String) -> Unit,
     onToast: (String) -> Unit,
     onDismiss: () -> Unit,
+    isArchived: Boolean = false,
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
     val statusColors = LocalStatusColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val modelLabel = status?.llm?.displayName?.ifBlank { null } ?: "DeepSeek"
+    val modelLabel = status?.llm?.displayName?.ifBlank { null } ?: "AI"
     val weights = status?.policy?.weights.orEmpty()
 
     ModalBottomSheet(
@@ -113,6 +121,13 @@ fun FeedDetailSheet(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (isArchived) {
+                        Pill(
+                            text = "往期快照",
+                            container = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (rank != null) {
                         Pill(
                             text = "#${rank.toString().padStart(2, '0')}",
@@ -126,6 +141,16 @@ fun FeedDetailSheet(
                     }
                     Pill(categoryLabel(item.effectiveCategory))
                     item.effectiveSources.forEach { Pill(labels[it] ?: it) }
+                    item.signals
+                        .mapNotNull { signalLabel(it).takeIf(String::isNotBlank) }
+                        .distinct()
+                        .forEach { signalText ->
+                            Pill(
+                                text = signalText,
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                     val date = item.publishedInstant ?: item.firstSeenInstant
                     if (date != null) {
                         Text(
@@ -192,15 +217,17 @@ fun FeedDetailSheet(
                     )
                 }
 
-                // 4 维得分构成 + 模型判定理由（对应网页 hover 浮层）
-                ScoreBreakdownCard(
-                    score = item.effectiveScore,
-                    parts = item.scores,
-                    weights = weights,
-                    llmJudged = item.llmJudged,
-                    modelLabel = modelLabel,
-                    reasonZh = item.reasonZh,
-                )
+                // 4 维得分构成 + 模型判定理由（对应网页 hover 浮层）；归档无分且无理由时跳过空卡片
+                if (item.scores != null || item.effectiveScore > 0.0 || item.reasonZh.isNotBlank()) {
+                    ScoreBreakdownCard(
+                        score = item.effectiveScore,
+                        parts = item.scores,
+                        weights = weights,
+                        llmJudged = item.llmJudged,
+                        modelLabel = modelLabel,
+                        reasonZh = item.reasonZh,
+                    )
+                }
 
                 // 原文摘要
                 if (item.summary.isNotBlank()) {
@@ -274,21 +301,44 @@ fun FeedDetailSheet(
                     }
                 }
 
-                // 社区互动直达（GitHub / Hugging Face / Likes）
-                if (item.githubUrl.isNotBlank() || item.hfUrl.isNotBlank() || item.upvotes > 0 || item.likes > 0) {
+                // 社区互动与 arXiv 直达（arXiv PDF / HTML / GitHub / Hugging Face / Likes）
+                val arxivPdfUrl = item.arxivPdfUrl
+                val arxivHtmlUrl = item.arxivHtmlUrl
+                if (
+                    arxivPdfUrl != null ||
+                    arxivHtmlUrl != null ||
+                    item.githubUrl.isNotBlank() ||
+                    item.hfUrl.isNotBlank() ||
+                    item.upvotes > 0 ||
+                    item.likes > 0
+                ) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (arxivPdfUrl != null) {
+                            OutlinedButton(onClick = { openUrl(context, arxivPdfUrl, darkTheme = isDark) }) {
+                                Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("arXiv PDF")
+                            }
+                        }
+                        if (arxivHtmlUrl != null) {
+                            OutlinedButton(onClick = { openUrl(context, arxivHtmlUrl, darkTheme = isDark) }) {
+                                Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("HTML 全文")
+                            }
+                        }
                         if (item.githubUrl.isNotBlank()) {
-                            OutlinedButton(onClick = { openUrl(context, item.githubUrl) }) {
+                            OutlinedButton(onClick = { openUrl(context, item.githubUrl, darkTheme = isDark) }) {
                                 Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (item.githubStars > 0) "代码 ★${compactNumber(item.githubStars)}" else "GitHub 代码")
                             }
                         }
                         if (item.hfUrl.isNotBlank()) {
-                            OutlinedButton(onClick = { openUrl(context, item.hfUrl) }) {
+                            OutlinedButton(onClick = { openUrl(context, item.hfUrl, darkTheme = isDark) }) {
                                 Icon(Icons.Rounded.ThumbUp, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(if (item.upvotes > 0) "HF 👍 ${compactNumber(item.upvotes)}" else "Hugging Face")
@@ -328,7 +378,7 @@ fun FeedDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    onClick = { openUrl(context, item.link) },
+                    onClick = { openUrl(context, item.link, darkTheme = isDark) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
@@ -395,6 +445,8 @@ private fun DigestDetailCard(digest: Digest, modelLabel: String, onCopy: () -> U
                     " · $modelLabel · ${digest.basisLabel}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onCopy) {
@@ -463,25 +515,27 @@ private fun ScoreBreakdownCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "综合得分构成",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    String.format(Locale.ROOT, "%.1f", score),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    " / 100",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
+            if (parts != null || score > 0.0) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "综合得分构成",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        String.format(Locale.ROOT, "%.1f", score),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        " / 100",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
             }
 
             if (parts != null) {
@@ -496,9 +550,13 @@ private fun ScoreBreakdownCard(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             label + weightText,
-                            modifier = Modifier.width(86.dp),
+                            modifier = Modifier
+                                .widthIn(min = 86.dp, max = 128.dp)
+                                .padding(end = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         ScoreBar(
                             fraction = (value / 100.0).toFloat(),
@@ -507,7 +565,9 @@ private fun ScoreBreakdownCard(
                         )
                         Text(
                             value.roundToInt().toString(),
-                            modifier = Modifier.width(34.dp),
+                            modifier = Modifier
+                                .widthIn(min = 34.dp)
+                                .padding(start = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace,

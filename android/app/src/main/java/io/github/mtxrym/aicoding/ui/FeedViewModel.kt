@@ -3,6 +3,7 @@ package io.github.mtxrym.aicoding.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.mtxrym.aicoding.data.AppReleaseInfo
 import io.github.mtxrym.aicoding.data.FeedItem
 import io.github.mtxrym.aicoding.data.FeedRepository
 import io.github.mtxrym.aicoding.data.FeedSnapshot
@@ -44,6 +45,8 @@ data class FeedUiState(
     val appearance: AppAppearance = AppAppearance(),
     val labels: Map<String, String> = emptyMap(),
     val workflowRun: WorkflowRun? = null,
+    val checkingUpdate: Boolean = false,
+    val availableUpdate: AppReleaseInfo? = null,
     val message: UiMessage? = null,
 ) {
     val compact: Boolean get() = appearance.compact
@@ -55,6 +58,8 @@ private data class LoadState(
     val snapshot: FeedSnapshot? = null,
     val items: List<FeedItem> = emptyList(),
     val workflowRun: WorkflowRun? = null,
+    val checkingUpdate: Boolean = false,
+    val availableUpdate: AppReleaseInfo? = null,
     val message: UiMessage? = null,
 )
 
@@ -95,6 +100,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
             appearance = appearance,
             labels = labels,
             workflowRun = load.workflowRun,
+            checkingUpdate = load.checkingUpdate,
+            availableUpdate = load.availableUpdate,
             message = load.message,
         )
     }
@@ -106,6 +113,9 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
             repository.loadCached()?.let { cached ->
                 val deduped = withContext(Dispatchers.Default) { dedupe(cached.items) }
                 load.update { it.copy(loading = false, snapshot = cached, items = deduped) }
+                if (deduped.isNotEmpty()) {
+                    launch { preferences.backfillSavedPapers(deduped) }
+                }
             }
             refresh()
         }
@@ -127,8 +137,8 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
                 val deduped = withContext(Dispatchers.Default) { dedupe(snapshot.items) }
                 snapshot to deduped
             }
+            val fetched = result.getOrNull()
             load.update { current ->
-                val fetched = result.getOrNull()
                 current.copy(
                     loading = false,
                     refreshing = false,
@@ -142,6 +152,9 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
                         current.message
                     },
                 )
+            }
+            if (fetched != null && fetched.second.isNotEmpty()) {
+                launch { preferences.backfillSavedPapers(fetched.second) }
             }
         }
     }
@@ -173,6 +186,10 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
     override fun setDigestOnly(enabled: Boolean) = filter.update { it.copy(digestOnly = enabled) }
 
     override fun resetFilters() = filter.update { FeedFilter(sort = it.sort) }
+
+    override fun resetAllFiltersAndSort() = filter.update { FeedFilter() }
+
+    override fun searchByTag(tag: String) = filter.update { FeedFilter(query = tag, sort = it.sort) }
 
     override fun toggleFavorite(id: String) {
         val item = state.value.items.find { it.id == id }
@@ -206,5 +223,69 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
 
     override fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch { preferences.setDynamicColor(enabled) }
+    }
+
+    override fun checkForAppUpdate(currentVersionCode: Int) {
+        var started = false
+        load.update { current ->
+            if (current.checkingUpdate) {
+                started = false
+                current
+            } else {
+                started = true
+                current.copy(checkingUpdate = true)
+            }
+        }
+        if (!started) return
+        viewModelScope.launch {
+            val result = repository.latestRelease(currentVersionCode)
+            load.update { current ->
+                result.fold(
+                    onSuccess = { release ->
+                        if (release != null) {
+                            current.copy(checkingUpdate = false, availableUpdate = release)
+                        } else {
+                            current.copy(
+                                checkingUpdate = false,
+                                availableUpdate = null,
+                                message = UiMessage("已是最新版本"),
+                            )
+                        }
+                    },
+                    onFailure = {
+                        current.copy(
+                            checkingUpdate = false,
+                            message = UiMessage("检查更新失败，请稍后重试"),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    override fun dismissAvailableUpdate() {
+        load.update { it.copy(availableUpdate = null) }
+    }
+
+    suspend fun exportFeedFavoritesJson(): String = preferences.exportFeedFavoritesJson()
+
+    override fun importFeedFavoritesJson(raw: String) {
+        viewModelScope.launch {
+            runCatching { preferences.importFeedFavoritesJson(raw) }
+                .onSuccess { merged ->
+                    val liveItems = load.value.items
+                    if (liveItems.isNotEmpty() && merged.addedCount > 0) {
+                        preferences.backfillSavedPapers(liveItems)
+                    }
+                    load.update {
+                        it.copy(message = UiMessage("已导入 ${merged.addedCount} 条资讯收藏"))
+                    }
+                }
+                .onFailure { err ->
+                    val detail = (err as? IllegalArgumentException)?.message?.takeIf { it.isNotBlank() }
+                        ?: "文件格式不正确"
+                    load.update { it.copy(message = UiMessage("导入失败：$detail")) }
+                }
+        }
     }
 }

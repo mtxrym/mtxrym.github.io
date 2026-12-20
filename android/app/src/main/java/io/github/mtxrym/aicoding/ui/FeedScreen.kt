@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,28 +20,35 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -57,6 +65,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mtxrym.aicoding.data.FeedItem
 import io.github.mtxrym.aicoding.data.FeedRepository
@@ -75,8 +84,11 @@ import io.github.mtxrym.aicoding.ui.components.StatusSheet
 import io.github.mtxrym.aicoding.ui.components.SwipeableFeedItemCard
 import io.github.mtxrym.aicoding.ui.components.TopBarSearchField
 import io.github.mtxrym.aicoding.ui.components.openUrl
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private val FEED_MAX_WIDTH = 860.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,18 +101,20 @@ fun FeedTabScreen(
     onOpenDetail: (FeedItem, Int?) -> Unit,
     onOpenSettings: () -> Unit,
     onShowUndoFavorite: (FeedItem, Boolean) -> Unit,
+    topAppBarState: TopAppBarState = rememberTopAppBarState(),
 ) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topAppBarState)
     var showStatus by rememberSaveable { mutableStateOf(false) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
 
     // 搜索态展开并固定顶栏，避免滚动搜索结果时把 TopBarSearchField 折叠隐藏
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
-            scrollBehavior.state.heightOffset = 0f
-            scrollBehavior.state.contentOffset = 0f
+            topAppBarState.heightOffset = 0f
+            topAppBarState.contentOffset = 0f
         }
     }
 
@@ -186,7 +200,12 @@ fun FeedTabScreen(
                     .fillMaxWidth(),
             ) {
                 if (state.loading && snapshot == null) {
-                    SkeletonList(count = 5)
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        SkeletonList(
+                            modifier = Modifier.widthIn(max = FEED_MAX_WIDTH),
+                            count = 5,
+                        )
+                    }
                     return@PullToRefreshBox
                 }
                 if (snapshot == null) {
@@ -198,156 +217,219 @@ fun FeedTabScreen(
                 val maxScore = remember(state.items) { state.items.maxOfOrNull { it.effectiveScore } ?: 1.0 }
                 val policy = snapshot.status?.policy
 
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.imePadding(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 84.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item(key = "overview") {
-                        val avgText = if (state.items.isEmpty()) {
-                            "–"
-                        } else {
-                            String.format(Locale.ROOT, "%.1f", state.items.sumOf { it.effectiveScore } / state.items.size)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = FEED_MAX_WIDTH)
+                            .imePadding(),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item(key = "overview") {
+                            val avgText = if (state.items.isEmpty()) {
+                                "–"
+                            } else {
+                                String.format(Locale.ROOT, "%.1f", state.items.sumOf { it.effectiveScore } / state.items.size)
+                            }
+                            val totals = snapshot.status?.totals
+                            val sourceKpi = totals?.takeIf { it.sourcesTotal > 0 }?.let { "${it.sourcesOk}/${it.sourcesTotal}" }
+                                ?: uniqueSourceCount.takeIf { it > 0 }?.toString()
+                                ?: "–"
+                            val updated = snapshot.status?.generatedInstant ?: newest
+                            OverviewHeader(
+                                kpis = listOf(
+                                    Kpi("精选", state.items.size.toString()),
+                                    Kpi("数据源", sourceKpi),
+                                    Kpi("均分", avgText),
+                                    Kpi("更新", updated?.let { relativeTime(it) } ?: "–"),
+                                ),
+                                policyNote = listOfNotNull(
+                                    policy?.schedule?.description?.takeIf { it.isNotBlank() },
+                                    policy?.windowDays?.takeIf { it > 0 }?.let { "近 $it 天" },
+                                    snapshot.status?.llm?.takeIf { it.enabled }?.let {
+                                        "${it.displayName} 复核" + if (!it.healthy) "（异常）" else ""
+                                    } ?: policy?.minRelevance?.takeIf { it > 0.0 }?.let { "相关性 ≥ ${it.toInt()}" },
+                                ).joinToString(" · "),
+                                onOpenStatus = { showStatus = true },
+                            )
                         }
-                        val totals = snapshot.status?.totals
-                        val sourceKpi = totals?.takeIf { it.sourcesTotal > 0 }?.let { "${it.sourcesOk}/${it.sourcesTotal}" }
-                            ?: uniqueSourceCount.takeIf { it > 0 }?.toString()
-                            ?: "–"
-                        val updated = snapshot.status?.generatedInstant ?: newest
-                        OverviewHeader(
-                            kpis = listOf(
-                                Kpi("精选", state.items.size.toString()),
-                                Kpi("数据源", sourceKpi),
-                                Kpi("均分", avgText),
-                                Kpi("更新", updated?.let { relativeTime(it) } ?: "–"),
-                            ),
-                            policyNote = listOfNotNull(
-                                policy?.schedule?.description?.takeIf { it.isNotBlank() },
-                                policy?.windowDays?.takeIf { it > 0 }?.let { "近 $it 天" },
-                                snapshot.status?.llm?.takeIf { it.enabled }?.let {
-                                    "${it.displayName} 复核" + if (!it.healthy) "（异常）" else ""
-                                } ?: policy?.minRelevance?.takeIf { it > 0.0 }?.let { "相关性 ≥ ${it.toInt()}" },
-                            ).joinToString(" · "),
-                            onOpenStatus = { showStatus = true },
-                        )
-                    }
 
-                    item(key = "quick_filters") {
-                        QuickFilterStrip(
-                            filter = state.filter,
-                            categories = categories,
-                            total = state.items.size,
-                            digestCount = digestCount,
-                            labels = state.labels,
-                            onCategory = actions::setCategory,
-                            onDigestOnly = actions::setDigestOnly,
-                            onSort = actions::setSort,
-                            onOpenFilterSheet = { showFilterSheet = true },
-                        )
-                    }
-
-                    if (state.filter.isActive) {
-                        item(key = "result_bar") {
-                            Row(
+                        item(key = "llm_guide") {
+                            Surface(
+                                onClick = { openUrl(context, FeedRepository.LLM_GUIDE_URL, darkTheme = isDark) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             ) {
-                                Text(
-                                    "显示 ${state.visible.size} / ${state.items.size} 条",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.outline,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = {
-                                    actions.resetFilters()
-                                    onSearchOpenChange(false)
-                                }) {
-                                    Text("重置筛选")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.MenuBook,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                    Text(
+                                        "LLM 工程指南 · Infra / 训练 / Agent / 交互 Labs",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f),
+                                    )
                                 }
                             }
                         }
-                    }
 
-                    if (state.visible.isEmpty()) {
-                        item(key = "empty") {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 32.dp, vertical = 48.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    if (state.filter.favoritesOnly && state.favorites.isEmpty()) {
-                                        "还没有收藏任何条目，右滑卡片或点右上角星标即可收藏。"
-                                    } else {
-                                        "没有匹配的内容，试试调整关键词或筛选条件。"
-                                    },
-                                    textAlign = TextAlign.Center,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (state.filter.isActive) {
+                        item(key = "quick_filters") {
+                            QuickFilterStrip(
+                                filter = state.filter,
+                                categories = categories,
+                                total = state.items.size,
+                                digestCount = digestCount,
+                                labels = state.labels,
+                                onCategory = actions::setCategory,
+                                onDigestOnly = actions::setDigestOnly,
+                                onSort = actions::setSort,
+                                onOpenFilterSheet = { showFilterSheet = true },
+                            )
+                        }
+
+                        if (state.filter.isActive) {
+                            item(key = "result_bar") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "显示 ${state.visible.size} / ${state.items.size} 条",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     TextButton(onClick = {
                                         actions.resetFilters()
                                         onSearchOpenChange(false)
-                                    }) { Text("清空筛选") }
+                                    }) {
+                                        Text("重置筛选")
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    itemsIndexed(state.visible, key = { _, item -> item.id }) { index, item ->
-                        val isFav = item.id in state.favorites
-                        SwipeableFeedItemCard(
-                            item = item,
-                            rank = index + 1,
-                            highlightRank = state.filter.sort == SortOrder.SCORE && index < 3,
-                            compact = state.compact,
-                            favorite = isFav,
-                            labels = state.labels,
-                            absoluteScores = absoluteScores,
-                            maxScore = maxScore,
-                            onOpenDetail = { onOpenDetail(item, index + 1) },
-                            onToggleFavorite = {
-                                actions.toggleFavorite(item)
-                                onShowUndoFavorite(item, !isFav)
-                            },
-                            onKeyword = { tag ->
-                                actions.setQuery(tag)
-                                onSearchOpenChange(true)
-                            },
-                            query = state.filter.query,
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .animateItem(),
-                        )
-                    }
-
-                    item(key = "footer") {
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            if (snapshot.fromCache) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.outline)
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("离线缓存", color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.bodySmall)
+                        if (state.visible.isEmpty()) {
+                            item(key = "empty") {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 32.dp, vertical = 48.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        if (state.filter.favoritesOnly && state.favorites.isEmpty()) {
+                                            "还没有收藏任何条目，右滑卡片或点右上角星标即可收藏。"
+                                        } else {
+                                            "没有匹配的内容，试试调整关键词或筛选条件。"
+                                        },
+                                        textAlign = TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (state.filter.isActive) {
+                                        TextButton(onClick = {
+                                            actions.resetFilters()
+                                            onSearchOpenChange(false)
+                                        }) { Text("清空筛选") }
+                                    }
                                 }
                             }
-                            Text(
-                                "数据来自 ${snapshot.origin} · 获取于 ${relativeTime(snapshot.fetchedAt)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.outline,
+                        }
+
+                        itemsIndexed(state.visible, key = { _, item -> item.id }) { index, item ->
+                            val isFav = item.id in state.favorites
+                            SwipeableFeedItemCard(
+                                item = item,
+                                rank = index + 1,
+                                highlightRank = state.filter.sort == SortOrder.SCORE && index < 3,
+                                compact = state.compact,
+                                favorite = isFav,
+                                labels = state.labels,
+                                absoluteScores = absoluteScores,
+                                maxScore = maxScore,
+                                onOpenDetail = { onOpenDetail(item, index + 1) },
+                                onToggleFavorite = {
+                                    actions.toggleFavorite(item)
+                                    onShowUndoFavorite(item, !isFav)
+                                },
+                                onKeyword = { tag ->
+                                    actions.searchByTag(tag)
+                                    onSearchOpenChange(true)
+                                    topAppBarState.heightOffset = 0f
+                                    topAppBarState.contentOffset = 0f
+                                    scope.launch { listState.scrollToItem(0) }
+                                },
+                                query = state.filter.query,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .animateItem(),
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { openUrl(context, FeedRepository.SITE_URL) }) { Text("在网页中打开") }
-                                TextButton(onClick = { openUrl(context, FeedRepository.LLM_GUIDE_URL) }) { Text("LLM 工程指南") }
+                        }
+
+                        item(key = "footer") {
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                if (snapshot.fromCache) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Rounded.CloudOff,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                            tint = MaterialTheme.colorScheme.outline,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            "离线缓存",
+                                            color = MaterialTheme.colorScheme.outline,
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    "数据来自 ${snapshot.origin} · 获取于 ${relativeTime(snapshot.fetchedAt)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { openUrl(context, FeedRepository.SITE_URL, darkTheme = isDark) }) {
+                                        Text("在网页中打开")
+                                    }
+                                    TextButton(onClick = { openUrl(context, FeedRepository.LLM_GUIDE_URL, darkTheme = isDark) }) {
+                                        Text("LLM 工程指南")
+                                    }
+                                }
                             }
                         }
                     }
@@ -363,7 +445,13 @@ fun FeedTabScreen(
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
         ) {
-            SmallFloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }) {
+            SmallFloatingActionButton(
+                onClick = {
+                    topAppBarState.heightOffset = 0f
+                    topAppBarState.contentOffset = 0f
+                    scope.launch { listState.animateScrollToItem(0) }
+                },
+            ) {
                 Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "回到顶部")
             }
         }
@@ -389,6 +477,7 @@ fun FeedTabScreen(
             onFavoritesOnly = actions::setFavoritesOnly,
             onDigestOnly = actions::setDigestOnly,
             onReset = actions::resetFilters,
+            onResetAll = actions::resetAllFiltersAndSort,
             onDismiss = { showFilterSheet = false },
         )
     }

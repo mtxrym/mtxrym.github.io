@@ -62,10 +62,53 @@ data class FeedItem(
 
     val link: String get() = safeHttpUrl(externalUrl) ?: "https://mtxrym.github.io/"
 
+    val arxivAbsUrl: String? get() = safeArxivId(arxivId)?.let { "https://arxiv.org/abs/$it" }
+    val arxivPdfUrl: String? get() = safeArxivId(arxivId)?.let { "https://arxiv.org/pdf/$it" }
+    val arxivHtmlUrl: String? get() = safeArxivId(arxivId)?.let { "https://arxiv.org/html/$it" }
+
+    fun toSavedPaper(savedAt: String): SavedFeedPaper = SavedFeedPaper(
+        id = id,
+        title = title,
+        summaryZh = summaryZh,
+        summary = summary,
+        category = effectiveCategory,
+        link = link,
+        score = effectiveScore,
+        scores = scores,
+        savedAt = savedAt,
+        authors = authors,
+        authorCount = authorCount,
+        tags = tags,
+        signals = signals,
+        sourceIds = effectiveSources,
+        arxivId = safeArxivId(arxivId).orEmpty(),
+        githubUrl = safeHttpUrl(githubUrl).orEmpty(),
+        githubStars = githubStars,
+        hfUrl = safeHttpUrl(hfUrl).orEmpty(),
+        upvotes = upvotes,
+        likes = likes,
+        reasonZh = reasonZh,
+        relevanceSource = relevanceSource,
+        publishedAt = publishedAt,
+        firstSeenAt = firstSeenAt,
+        digest = digest,
+    )
+
     private companion object {
         val LEGACY_SCORE = Regex("""score=([\d.]+)""")
         val LEGACY_SOURCE = Regex("""source=([\w-]+)""")
     }
+}
+
+private val SAFE_ARXIV_ID = Regex("""^[0-9A-Za-z][0-9A-Za-z._/-]*$""")
+
+/** 仅允许合法的 arXiv 编号字符，防止空白、协议头、路径穿越或查询参数注入。 */
+internal fun safeArxivId(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    if (!SAFE_ARXIV_ID.matches(trimmed)) return null
+    if (trimmed.contains("..") || trimmed.contains("//") || trimmed.endsWith("/")) return null
+    return trimmed
 }
 
 /** 论文解读：问题 / 方法 / 结果 / 启示 / 局限。basis 为 fulltext（基于全文）或 abstract（基于摘要）。 */
@@ -176,6 +219,16 @@ data class WorkflowRun(
     val conclusion: String?,
     val updatedAt: Instant?,
     val htmlUrl: String,
+)
+
+/** GitHub Releases 中的最新 Android 发布信息。 */
+@Serializable
+data class AppReleaseInfo(
+    val tagName: String,
+    val versionName: String,
+    val versionCode: Int,
+    val htmlUrl: String,
+    val apkUrl: String? = null,
 )
 
 /** ISO 8601（新版数据）与 RFC 1123（旧版 arXiv 日期）都能解析。 */

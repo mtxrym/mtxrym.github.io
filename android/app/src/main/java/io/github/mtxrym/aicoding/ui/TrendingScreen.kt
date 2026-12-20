@@ -9,26 +9,23 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -87,7 +84,10 @@ import io.github.mtxrym.aicoding.ui.components.TrendingStatusSheet
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 import io.github.mtxrym.aicoding.ui.theme.trendingSourceColor
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+
+private val TRENDING_MAX_WIDTH = 860.dp
 
 /**
  * 热榜聚合页面（对应 /trending/）：
@@ -122,25 +122,51 @@ fun TrendingTabScreen(
     val currentActiveTab by rememberUpdatedState(state.activeTab)
     val currentOnTabChange by rememberUpdatedState(onTabChange)
     var hasAppliedInitialRestore by remember { mutableStateOf(state.tabRestored) }
+    var pendingTabTarget by remember { mutableStateOf<Int?>(null) }
 
-    // 外部状态（初次 DataStore 恢复用无动画 scrollToPage，后续切页用动画）驱动 pager 同步
-    LaunchedEffect(state.activeTab, state.tabRestored) {
-        val target = tabs.indexOf(state.activeTab).coerceAtLeast(0)
-        if (pagerState.currentPage != target && !pagerState.isScrollInProgress) {
-            if (!hasAppliedInitialRestore && state.tabRestored) {
-                pagerState.scrollToPage(target)
-            } else {
-                pagerState.animateScrollToPage(target)
+    val selectTab: (TrendingTab) -> Unit = { tab ->
+        val targetIndex = tabs.indexOf(tab).coerceAtLeast(0)
+        pendingTabTarget = targetIndex
+        onTabChange(tab)
+        scope.launch {
+            try {
+                pagerState.animateScrollToPage(targetIndex)
+            } finally {
+                if (pendingTabTarget == targetIndex) {
+                    pendingTabTarget = null
+                }
             }
-        }
-        if (state.tabRestored) {
-            hasAppliedInitialRestore = true
         }
     }
 
-    // 手势左右滑动同步到 ViewModel（通过 rememberUpdatedState 避免捕获过时的 activeTab）
+    // 外部状态 sync：仅在初次 DataStore 恢复时 snap，或无手势/点击动画进行中时才响应外部 activeTab 变化，消除双向竞争
+    LaunchedEffect(state.activeTab, state.tabRestored) {
+        val target = tabs.indexOf(state.activeTab).coerceAtLeast(0)
+        if (!hasAppliedInitialRestore && state.tabRestored) {
+            if (pagerState.currentPage != target) {
+                pagerState.scrollToPage(target)
+            }
+            hasAppliedInitialRestore = true
+        } else if (
+            pendingTabTarget == null &&
+            !pagerState.isScrollInProgress &&
+            pagerState.targetPage == pagerState.currentPage &&
+            pagerState.currentPage != target
+        ) {
+            pagerState.scrollToPage(target)
+        }
+    }
+
+    // 手势左右滑动结算后写回 ViewModel（通过 hasAppliedInitialRestore 与 pendingTabTarget 避免竞争）
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
+        snapshotFlow {
+            if (!hasAppliedInitialRestore || pagerState.isScrollInProgress || pendingTabTarget != null) {
+                null
+            } else {
+                pagerState.settledPage
+            }
+        }
+            .filterNotNull()
             .distinctUntilChanged()
             .collect { page ->
                 val tab = tabs.getOrNull(page) ?: return@collect
@@ -157,6 +183,7 @@ fun TrendingTabScreen(
     val usableCount = remember(allSources) { allSources.count { it.hasItems } }
     val freshTotal = remember(payload) { totalFreshTrendingCount(payload) }
 
+    val selectedTabIndex = pendingTabTarget ?: pagerState.currentPage
     val activeListState = listStates[tabs[pagerState.currentPage]] ?: listStates.values.first()
     val showScrollTop by remember(activeListState) { derivedStateOf { activeListState.firstVisibleItemIndex > 2 } }
 
@@ -226,18 +253,16 @@ fun TrendingTabScreen(
 
         // 8 栏目滑动页签
         SecondaryScrollableTabRow(
-            selectedTabIndex = pagerState.currentPage,
+            selectedTabIndex = selectedTabIndex,
             edgePadding = 12.dp,
             containerColor = MaterialTheme.colorScheme.surface,
         ) {
             tabs.forEachIndexed { index, tab ->
                 val count = counts[tab] ?: 0
+                val isSelected = selectedTabIndex == index
                 Tab(
-                    selected = pagerState.currentPage == index,
-                    onClick = {
-                        onTabChange(tab)
-                        scope.launch { pagerState.animateScrollToPage(index) }
-                    },
+                    selected = isSelected,
+                    onClick = { selectTab(tab) },
                     text = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -245,13 +270,13 @@ fun TrendingTabScreen(
                         ) {
                             Text(
                                 tab.label,
-                                fontWeight = if (pagerState.currentPage == index) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                             )
                             if (payload != null) {
                                 Text(
                                     count.toString(),
                                     fontSize = 11.sp,
-                                    color = if (pagerState.currentPage == index) {
+                                    color = if (isSelected) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.outline
@@ -271,7 +296,9 @@ fun TrendingTabScreen(
                 .fillMaxWidth(),
         ) {
             if (state.loading && state.snapshot == null) {
-                SkeletonList(count = 4, modifier = Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    SkeletonList(count = 4, modifier = Modifier.widthIn(max = TRENDING_MAX_WIDTH))
+                }
             } else if (state.snapshot == null) {
                 TrendingErrorState(
                     onRetry = { onRefresh(false) },
@@ -293,135 +320,138 @@ fun TrendingTabScreen(
                         onRefresh = { onRefresh(false) },
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        LazyColumn(
-                            state = pageListState,
-                            modifier = Modifier.imePadding(),
-                            contentPadding = PaddingValues(top = 10.dp, bottom = 84.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            // 平台速览直达条：点任意平台芯片直接打开其完整榜单
-                            if (state.query.isBlank() && filtered.size > 1) {
-                                item(key = "quick_platforms_${tab.id}") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                            .padding(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        filtered.forEach { (source, _) ->
-                                            val fresh = remember(payload, source) {
-                                                source.items.count { isTrendingNew(payload, source, it) }
-                                            }
-                                            Surface(
-                                                onClick = { onOpenSourceBoard(source) },
-                                                shape = CircleShape,
-                                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            LazyColumn(
+                                state = pageListState,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .widthIn(max = TRENDING_MAX_WIDTH)
+                                    .imePadding(),
+                                contentPadding = PaddingValues(top = 10.dp, bottom = 84.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // 平台速览直达条：点任意平台芯片直接打开其完整榜单
+                                if (state.query.isBlank() && filtered.size > 1) {
+                                    item(key = "quick_platforms_${tab.id}") {
+                                        LazyRow(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentPadding = PaddingValues(horizontal = 16.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            items(
+                                                items = filtered,
+                                                key = { (src, _) -> "chip_${tab.id}_${src.id}" },
+                                            ) { (source, _) ->
+                                                val fresh = remember(payload, source) {
+                                                    source.items.count { isTrendingNew(payload, source, it) }
+                                                }
+                                                Surface(
+                                                    onClick = { onOpenSourceBoard(source) },
+                                                    shape = CircleShape,
+                                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                                 ) {
-                                                    Box(
-                                                        Modifier
-                                                            .size(7.dp)
-                                                            .clip(CircleShape)
-                                                            .background(trendingSourceColor(source.color)),
-                                                    )
-                                                    Text(
-                                                        source.name,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Medium,
-                                                    )
-                                                    if (fresh > 0) {
-                                                        Text(
-                                                            "+$fresh",
-                                                            fontSize = 10.5.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = statusColors.new,
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        Box(
+                                                            Modifier
+                                                                .size(7.dp)
+                                                                .clip(CircleShape)
+                                                                .background(trendingSourceColor(source.color)),
                                                         )
+                                                        Text(
+                                                            source.name,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            fontWeight = FontWeight.Medium,
+                                                        )
+                                                        if (fresh > 0) {
+                                                            Text(
+                                                                "+$fresh",
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                color = statusColors.new,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            if (filtered.isEmpty()) {
-                                item(key = "empty_${tab.id}") {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 32.dp, vertical = 56.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Text(
-                                            if (state.query.isNotBlank()) {
-                                                "「${tab.label}」栏目下没有匹配“${state.query}”的条目"
-                                            } else {
-                                                "这个栏目暂时没有可用数据"
-                                            },
-                                            textAlign = TextAlign.Center,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        if (state.query.isNotBlank() && tab != TrendingTab.ALL) {
-                                            TextButton(onClick = {
-                                                onTabChange(TrendingTab.ALL)
-                                                scope.launch { pagerState.animateScrollToPage(tabs.indexOf(TrendingTab.ALL)) }
-                                            }) {
-                                                Text("在「全部」栏目中查看匹配结果")
+                                if (filtered.isEmpty()) {
+                                    item(key = "empty_${tab.id}") {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 32.dp, vertical = 56.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                if (state.query.isNotBlank()) {
+                                                    "「${tab.label}」栏目下没有匹配“${state.query}”的条目"
+                                                } else {
+                                                    "这个栏目暂时没有可用数据"
+                                                },
+                                                textAlign = TextAlign.Center,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            if (state.query.isNotBlank() && tab != TrendingTab.ALL) {
+                                                TextButton(onClick = { selectTab(TrendingTab.ALL) }) {
+                                                    Text("在「全部」栏目中查看匹配结果")
+                                                }
                                             }
                                         }
                                     }
+                                } else {
+                                    items(filtered, key = { (src, _) -> "${tab.id}_${src.id}" }) { (source, items) ->
+                                        TrendingBoardCard(
+                                            source = source,
+                                            items = items,
+                                            payload = payload,
+                                            query = state.query,
+                                            isFavoriteSource = source.id in state.favoriteSourceSet,
+                                            bookmarkedKeys = state.bookmarkedKeys,
+                                            onToggleFavoriteSource = { onToggleFavoriteSource(source) },
+                                            onToggleBookmark = { item -> onToggleBookmark(source, item) },
+                                            onOpenBoard = { onOpenSourceBoard(source) },
+                                            onLongPressItem = { item -> onLongPressItem(source, item) },
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                        )
+                                    }
                                 }
-                            } else {
-                                items(filtered, key = { (src, _) -> "${tab.id}_${src.id}" }) { (source, items) ->
-                                    TrendingBoardCard(
-                                        source = source,
-                                        items = items,
-                                        payload = payload,
-                                        query = state.query,
-                                        isFavoriteSource = source.id in state.favoriteSourceSet,
-                                        bookmarkedKeys = state.bookmarkedKeys,
-                                        onToggleFavoriteSource = { onToggleFavoriteSource(source) },
-                                        onToggleBookmark = { item -> onToggleBookmark(source, item) },
-                                        onOpenBoard = { onOpenSourceBoard(source) },
-                                        onLongPressItem = { item -> onLongPressItem(source, item) },
-                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                    )
-                                }
-                            }
 
-                            if (failedCount > 0) {
-                                item(key = "unavailable_${tab.id}") {
-                                    Surface(
-                                        onClick = { showStatusSheet = true },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                if (failedCount > 0) {
+                                    item(key = "unavailable_${tab.id}") {
+                                        Surface(
+                                            onClick = { showStatusSheet = true },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
                                         ) {
-                                            Icon(
-                                                Icons.Rounded.Info,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Text(
-                                                "暂时拿不到的源（$failedCount 个）· 点击查看原因",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.Info,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    "暂时拿不到的源（$failedCount 个）· 点击查看原因",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
                                         }
                                     }
                                 }

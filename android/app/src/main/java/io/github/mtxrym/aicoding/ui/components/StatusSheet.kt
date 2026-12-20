@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +36,7 @@ import io.github.mtxrym.aicoding.data.FeedSnapshot
 import io.github.mtxrym.aicoding.data.WorkflowRun
 import io.github.mtxrym.aicoding.domain.categoryLabel
 import io.github.mtxrym.aicoding.domain.relativeTime
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 
 private val WEIGHT_LABELS = listOf("relevance" to "相关性", "popularity" to "热度", "freshness" to "新鲜度", "impact" to "影响力")
@@ -51,6 +53,7 @@ fun StatusSheet(snapshot: FeedSnapshot?, run: WorkflowRun?, onDismiss: () -> Uni
 @Composable
 fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
     val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val status = snapshot?.status
     val colors = LocalStatusColors.current
     Box {
@@ -73,7 +76,7 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
                     Dot(color)
                     Text(label + (run.updatedAt?.let { " · ${relativeTime(it)}" } ?: ""), color = color, fontWeight = FontWeight.Medium)
                 }
-                TextButton(onClick = { openUrl(context, run.htmlUrl) }, modifier = Modifier.padding(start = 0.dp)) { Text("在 GitHub Actions 中查看") }
+                TextButton(onClick = { openUrl(context, run.htmlUrl, darkTheme = isDark) }, modifier = Modifier.padding(start = 0.dp)) { Text("在 GitHub Actions 中查看") }
             } else {
                 Text("暂时无法读取 GitHub Pages 部署状态（可能触发了匿名访问频率限制）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
             }
@@ -178,7 +181,7 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
                     color = MaterialTheme.colorScheme.outline,
                 )
             }
-            TextButton(onClick = { openUrl(context, FeedRepository.REPO_URL) }) { Text("打开 GitHub 仓库") }
+            TextButton(onClick = { openUrl(context, FeedRepository.REPO_URL, darkTheme = isDark) }) { Text("打开 GitHub 仓库") }
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -204,7 +207,12 @@ private fun InfoRow(label: String, content: @Composable () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, Modifier.width(76.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline)
+        Text(
+            label,
+            Modifier.widthIn(min = 76.dp, max = 112.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.outline,
+        )
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }
         }

@@ -56,6 +56,17 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
 
+      - name: Lint debug
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report-debug
+          path: android/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
       - name: Build release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -82,6 +93,10 @@ jobs:
           make_latest: true
           files: ${{ runner.temp }}/ai-coding-feed.apk
           body: |
-            AI Coding 资讯与热榜聚合 Android App，完整对应网页版（`blog.json` / `data/status.json` / `/trending/data/all.json`），支持原生底部导航、论文全文解读与得分详情页、多平台热榜左右滑动切换、统一收藏与 JSON 导入导出，并内置 `/llm/` 工程指南快捷入口与实时站点部署状态展示。
+            AI Coding 资讯与热榜聚合 Android App，完整对应网页版（`blog.json` / `data/status.json` / `/trending/data/all.json`）：
+
+            - **资讯详情与全文快照**：收藏保存完整论文解读快照（下榜后仍可回看解读、作者、标签与得分）、`signals` 信号徽标与 `arXiv PDF` / `HTML 全文` 快捷按钮，内置 `/llm/` 工程指南快捷入口，并支持深浅色同步的 Custom Tabs 内置浏览器。
+            - **热榜聚合与自适应布局**：支持多平台热榜左右滑动切换、实时站点部署状态展示，以及宽屏设备自适应 `NavigationRail` 侧边导航与居中阅读宽度。
+            - **收藏互通与更新检查**：支持分别导出/导入热榜收藏（`mtxrym-trending-favorites` v1，与网页 `/trending/favorites.html` 互通）与资讯收藏（`mtxrym-feed-favorites` v1）JSON，并在设置中提供手动检查 GitHub Releases 新版本入口；数据拉取支持 ETag `304` 增量缓存。
 
             下载下面的 `ai-coding-feed.apk` 安装即可（需要 Android 8.0+，首次安装需允许“安装未知来源应用”）。

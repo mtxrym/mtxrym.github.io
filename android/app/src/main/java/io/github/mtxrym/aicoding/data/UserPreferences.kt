@@ -10,9 +10,13 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.mtxrym.aicoding.domain.FavoritesImportMerge
+import io.github.mtxrym.aicoding.domain.FeedFavoritesImportMerge
 import io.github.mtxrym.aicoding.domain.MAX_TRENDING_BOOKMARKS
 import io.github.mtxrym.aicoding.domain.TrendingTab
+import io.github.mtxrym.aicoding.domain.mergeFeedFavoritesImport
+import io.github.mtxrym.aicoding.domain.mergeMissingFrom
 import io.github.mtxrym.aicoding.domain.mergeTrendingFavoritesImport
+import io.github.mtxrym.aicoding.domain.parseFeedFavoritesExport
 import io.github.mtxrym.aicoding.domain.parseTrendingFavoritesExport
 import io.github.mtxrym.aicoding.domain.reorderFavoriteIds
 import kotlinx.coroutines.Dispatchers
@@ -120,15 +124,7 @@ class UserPreferences(private val context: Context) {
             } else {
                 prefs[FAVORITES] = current + id
                 if (snapshotItem != null) {
-                    savedMap[id] = SavedFeedPaper(
-                        id = snapshotItem.id,
-                        title = snapshotItem.title,
-                        summaryZh = snapshotItem.summaryZh,
-                        category = snapshotItem.effectiveCategory,
-                        link = snapshotItem.link,
-                        score = snapshotItem.effectiveScore,
-                        savedAt = nowIsoMillis(),
-                    )
+                    savedMap[id] = snapshotItem.toSavedPaper(nowIsoMillis())
                 }
                 added = true
             }
@@ -144,21 +140,46 @@ class UserPreferences(private val context: Context) {
             if (enabled) {
                 prefs[FAVORITES] = current + id
                 if (snapshotItem != null) {
-                    savedMap[id] = SavedFeedPaper(
-                        id = snapshotItem.id,
-                        title = snapshotItem.title,
-                        summaryZh = snapshotItem.summaryZh,
-                        category = snapshotItem.effectiveCategory,
-                        link = snapshotItem.link,
-                        score = snapshotItem.effectiveScore,
-                        savedAt = nowIsoMillis(),
-                    )
+                    val savedAt = if (id in current) {
+                        savedMap[id]?.savedAt?.takeIf { it.isNotBlank() } ?: nowIsoMillis()
+                    } else {
+                        nowIsoMillis()
+                    }
+                    savedMap[id] = snapshotItem.toSavedPaper(savedAt)
                 }
             } else {
                 prefs[FAVORITES] = current - id
                 savedMap.remove(id)
             }
             prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, savedMap)
+        }
+    }
+
+    /** 用在线条目补齐缺失或旧版精简收藏快照，保留原有 savedAt，仅在确实发生变化时写入。 */
+    suspend fun backfillSavedPapers(liveItems: List<FeedItem>) {
+        if (liveItems.isEmpty()) return
+        val liveById = withContext(Dispatchers.Default) {
+            liveItems.associateBy { it.id }
+        }
+        context.dataStore.edit { prefs ->
+            val currentFavs = prefs[FAVORITES] ?: emptySet()
+            if (currentFavs.isEmpty()) return@edit
+            val savedMap = decodeSavedPapers(prefs[SAVED_FEED_PAPERS]).toMutableMap()
+            var changed = false
+            for (id in currentFavs) {
+                val live = liveById[id] ?: continue
+                val existing = savedMap[id]
+                val keptSavedAt = existing?.savedAt?.takeIf { it.isNotBlank() } ?: nowIsoMillis()
+                val liveSnapshot = live.toSavedPaper(keptSavedAt)
+                val merged = if (existing == null) liveSnapshot else existing.mergeMissingFrom(liveSnapshot)
+                if (merged != existing) {
+                    savedMap[id] = merged
+                    changed = true
+                }
+            }
+            if (changed) {
+                prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, savedMap)
+            }
         }
     }
 
@@ -307,6 +328,39 @@ class UserPreferences(private val context: Context) {
             val merged = mergeTrendingFavoritesImport(currentSources, currentBookmarks, imported)
             prefs[TRENDING_FAV_SOURCES] = json.encodeToString(STRING_LIST_SER, merged.mergedSources)
             prefs[TRENDING_BOOKMARKS] = json.encodeToString(BOOKMARK_LIST_SER, merged.mergedBookmarks)
+            mergeResult = merged
+        }
+        return mergeResult!!
+    }
+
+    /** 导出 AI Coding 资讯收藏与完整本地快照（JSON）。 */
+    suspend fun exportFeedFavoritesJson(): String = withContext(Dispatchers.Default) {
+        val prefs = safeData.first()
+        val favs = (prefs[FAVORITES] ?: emptySet()).toList().sorted()
+        val savedMap = decodeSavedPapers(prefs[SAVED_FEED_PAPERS])
+        val papers = favs.mapNotNull { savedMap[it] }
+        val payload = FeedFavoritesExport(
+            type = FeedFavoritesExport.TYPE_FEED_FAVORITES,
+            version = 1,
+            exportedAt = nowIsoMillis(),
+            favorites = favs,
+            papers = papers,
+        )
+        prettyJson.encodeToString(FeedFavoritesExport.serializer(), payload)
+    }
+
+    /** 从本应用导出的资讯收藏 JSON 导入并合并收藏及快照。 */
+    suspend fun importFeedFavoritesJson(raw: String): FeedFavoritesImportMerge {
+        val imported = withContext(Dispatchers.Default) {
+            parseFeedFavoritesExport(raw, json)
+        }
+        var mergeResult: FeedFavoritesImportMerge? = null
+        context.dataStore.edit { prefs ->
+            val currentFavs = prefs[FAVORITES] ?: emptySet()
+            val currentPapers = decodeSavedPapers(prefs[SAVED_FEED_PAPERS])
+            val merged = mergeFeedFavoritesImport(currentFavs, currentPapers, imported)
+            prefs[FAVORITES] = merged.mergedFavorites
+            prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, merged.mergedPapers)
             mergeResult = merged
         }
         return mergeResult!!
