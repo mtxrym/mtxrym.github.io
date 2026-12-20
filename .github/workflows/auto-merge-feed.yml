@@ -1,0 +1,153 @@
+name: Auto-Merge AI Coding Feed
+
+on:
+  push:
+    branches:
+      - chore/auto-feed-data
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-merge-feed
+  cancel-in-progress: false
+
+jobs:
+  validate-and-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Validate changed files allowlist
+        id: check
+        run: |
+          set -euo pipefail
+          git fetch origin master
+          SOURCE_SHA="$(git rev-parse HEAD)"
+          echo "source_sha=${SOURCE_SHA}" >> "${GITHUB_OUTPUT}"
+          python3 - <<'PY'
+          import os
+          import subprocess
+          import sys
+
+          ALLOWED = {
+              "blog.json",
+              "data/archive.json",
+              "data/digests.json",
+              "data/llm_cache.json",
+              "data/status.json",
+          }
+          raw = subprocess.check_output(
+              ["git", "diff", "--raw", "--no-abbrev", "--no-renames", "-z", "origin/master...HEAD"]
+          )
+          entries = raw.split(b"\x00")
+          if not raw:
+              print("No changes relative to origin/master")
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+                  fh.write("has_changes=false\n")
+              sys.exit(0)
+
+          changed = []
+          i = 0
+          while i < len(entries) and entries[i]:
+              meta = entries[i].decode("utf-8")
+              path = entries[i + 1].decode("utf-8")
+              i += 2
+              # Format: ":old_mode new_mode old_sha new_sha status"
+              _, new_mode, _, _, status = meta.lstrip(":").split()
+              if path not in ALLOWED:
+                  raise SystemExit(f"Disallowed file in chore/auto-feed-data: {path!r}")
+              if status not in {"A", "M"} or new_mode != "100644":
+                  raise SystemExit(
+                      f"Disallowed change on {path!r}: status={status!r}, mode={new_mode!r}"
+                  )
+              changed.append(path)
+
+          print("Allowlist verified:", ", ".join(sorted(changed)))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write("has_changes=true\n")
+          PY
+
+      - name: Setup Python
+        if: steps.check.outputs.has_changes == 'true'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+
+      - name: Install dependencies
+        if: steps.check.outputs.has_changes == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        if: steps.check.outputs.has_changes == 'true'
+        run: python -m unittest discover -s tests -t .
+
+      - name: Validate data JSON files
+        if: steps.check.outputs.has_changes == 'true'
+        run: |
+          python -c "import json; [json.load(open(p, encoding='utf-8')) for p in ('blog.json', 'data/archive.json', 'data/digests.json', 'data/llm_cache.json', 'data/status.json')]"
+
+      - name: Merge into master and clean up branch
+        run: |
+          set -euo pipefail
+          SOURCE_SHA="${{ steps.check.outputs.source_sha }}"
+          if [ "${{ steps.check.outputs.has_changes }}" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+
+            for attempt in 1 2; do
+              git fetch origin master
+              if git merge-base --is-ancestor origin/master "${SOURCE_SHA}"; then
+                git checkout -B master origin/master
+                git merge --ff-only "${SOURCE_SHA}"
+              else
+                git checkout -B auto-feed-rebased "${SOURCE_SHA}"
+                if ! git rebase origin/master; then
+                  git rebase --abort || true
+                  echo "::error::Failed to rebase chore/auto-feed-data onto origin/master"
+                  exit 1
+                fi
+                python3 - <<'PY'
+          import subprocess
+          ALLOWED = {
+              "blog.json",
+              "data/archive.json",
+              "data/digests.json",
+              "data/llm_cache.json",
+              "data/status.json",
+          }
+          raw = subprocess.check_output(
+              ["git", "diff", "--raw", "--no-abbrev", "--no-renames", "-z", "origin/master...HEAD"]
+          )
+          entries = raw.split(b"\x00")
+          i = 0
+          while i < len(entries) and entries[i]:
+              meta = entries[i].decode("utf-8")
+              path = entries[i + 1].decode("utf-8")
+              i += 2
+              _, new_mode, _, _, status = meta.lstrip(":").split()
+              if path not in ALLOWED or status not in {"A", "M"} or new_mode != "100644":
+                  raise SystemExit(f"Disallowed post-rebase change: {path!r} ({status}, {new_mode})")
+          PY
+                python -m unittest discover -s tests -t .
+                git checkout -B master origin/master
+                git merge --ff-only auto-feed-rebased
+              fi
+
+              if git push origin master; then
+                break
+              fi
+              if [ "${attempt}" -eq 2 ]; then
+                echo "::error::Failed to push merged feed commit to master"
+                exit 1
+              fi
+            done
+          fi
+
+          git push --force-with-lease="refs/heads/chore/auto-feed-data:${SOURCE_SHA}" origin :refs/heads/chore/auto-feed-data \
+            || echo "::warning::chore/auto-feed-data moved or was already deleted"
