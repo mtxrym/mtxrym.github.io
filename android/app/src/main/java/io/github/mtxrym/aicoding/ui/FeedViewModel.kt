@@ -47,6 +47,7 @@ data class FeedUiState(
     val workflowRun: WorkflowRun? = null,
     val checkingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
+    val errorDetail: String? = null,
     val message: UiMessage? = null,
 ) {
     val compact: Boolean get() = appearance.compact
@@ -60,6 +61,7 @@ private data class LoadState(
     val workflowRun: WorkflowRun? = null,
     val checkingUpdate: Boolean = false,
     val availableUpdate: AppReleaseInfo? = null,
+    val errorDetail: String? = null,
     val message: UiMessage? = null,
 )
 
@@ -102,6 +104,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
             workflowRun = load.workflowRun,
             checkingUpdate = load.checkingUpdate,
             availableUpdate = load.availableUpdate,
+            errorDetail = load.errorDetail,
             message = load.message,
         )
     }
@@ -138,12 +141,14 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
                 snapshot to deduped
             }
             val fetched = result.getOrNull()
+            val errorText = result.exceptionOrNull()?.message?.trim()?.takeIf { it.isNotBlank() }
             load.update { current ->
                 current.copy(
                     loading = false,
                     refreshing = false,
                     snapshot = fetched?.first ?: current.snapshot,
                     items = fetched?.second ?: current.items,
+                    errorDetail = if (fetched != null) null else errorText,
                     message = if (result.isFailure) {
                         UiMessage(
                             if (current.snapshot != null) "刷新失败，正在显示离线缓存" else "数据加载失败，请检查网络后重试",

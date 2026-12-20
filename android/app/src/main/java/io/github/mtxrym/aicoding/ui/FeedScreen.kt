@@ -11,11 +11,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,22 +27,28 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,10 +72,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.mtxrym.aicoding.data.FeedItem
 import io.github.mtxrym.aicoding.data.FeedRepository
 import io.github.mtxrym.aicoding.domain.SortOrder
@@ -83,7 +94,10 @@ import io.github.mtxrym.aicoding.ui.components.SkeletonList
 import io.github.mtxrym.aicoding.ui.components.StatusSheet
 import io.github.mtxrym.aicoding.ui.components.SwipeableFeedItemCard
 import io.github.mtxrym.aicoding.ui.components.TopBarSearchField
+import io.github.mtxrym.aicoding.ui.components.copyToClipboard
+import io.github.mtxrym.aicoding.ui.components.openLlmGuide
 import io.github.mtxrym.aicoding.ui.components.openUrl
+import io.github.mtxrym.aicoding.ui.components.showToast
 import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -209,7 +223,16 @@ fun FeedTabScreen(
                     return@PullToRefreshBox
                 }
                 if (snapshot == null) {
-                    FeedErrorState(onRetry = actions::refresh)
+                    FeedErrorState(
+                        errorDetail = state.errorDetail,
+                        onRetry = actions::refresh,
+                        onOpenWeb = { openUrl(context, FeedRepository.SITE_URL, darkTheme = isDark) },
+                        onOpenLlmGuide = { openLlmGuide(context, darkTheme = isDark) },
+                        onCopyError = { detail ->
+                            copyToClipboard(context, "AI Coding 报错详情", detail)
+                            showToast(context, "已复制报错详情")
+                        },
+                    )
                     return@PullToRefreshBox
                 }
 
@@ -258,7 +281,7 @@ fun FeedTabScreen(
 
                         item(key = "llm_guide") {
                             Surface(
-                                onClick = { openUrl(context, FeedRepository.LLM_GUIDE_URL, darkTheme = isDark) },
+                                onClick = { openLlmGuide(context, darkTheme = isDark) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp),
@@ -426,7 +449,7 @@ fun FeedTabScreen(
                                     TextButton(onClick = { openUrl(context, FeedRepository.SITE_URL, darkTheme = isDark) }) {
                                         Text("在网页中打开")
                                     }
-                                    TextButton(onClick = { openUrl(context, FeedRepository.LLM_GUIDE_URL, darkTheme = isDark) }) {
+                                    TextButton(onClick = { openLlmGuide(context, darkTheme = isDark) }) {
                                         Text("LLM 工程指南")
                                     }
                                 }
@@ -483,24 +506,125 @@ fun FeedTabScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FeedErrorState(onRetry: () -> Unit) {
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
+private fun FeedErrorState(
+    errorDetail: String?,
+    onRetry: () -> Unit,
+    onOpenWeb: () -> Unit,
+    onOpenLlmGuide: () -> Unit,
+    onCopyError: (String) -> Unit,
+) {
+    val cleanDetail = errorDetail?.trim()?.takeIf { it.isNotEmpty() }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item(key = "feed_error_state") {
             Column(
-                Modifier
+                modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 96.dp),
+                    .widthIn(max = 560.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
+                Icon(
+                    Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.outline,
+                )
                 Text(
-                    "暂时无法从 GitHub 获取数据，请检查网络后重试。",
-                    modifier = Modifier.padding(top = 12.dp),
+                    "暂时无法获取 AI 资讯",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    "已并发尝试 GitHub Pages、jsDelivr 与 Raw 镜像均未成功，请检查网络或代理后重试。",
+                    style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 21.sp,
                 )
-                TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text("重试") }
+
+                if (cleanDetail != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "报错详情",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { onCopyError(cleanDetail) }) {
+                                    Icon(
+                                        Icons.Rounded.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("复制报错")
+                                }
+                            }
+                            SelectionContainer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 6.dp)
+                                    .heightIn(max = 180.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(
+                                    text = cleanDetail,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        lineHeight = 18.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(onClick = onRetry, shape = RoundedCornerShape(12.dp)) {
+                        Text("重试")
+                    }
+                    OutlinedButton(onClick = onOpenWeb, shape = RoundedCornerShape(12.dp)) {
+                        Text("在浏览器中打开")
+                    }
+                }
+
+                TextButton(onClick = onOpenLlmGuide) {
+                    Icon(
+                        Icons.AutoMirrored.Rounded.MenuBook,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("打开 LLM 工程指南")
+                }
             }
         }
     }

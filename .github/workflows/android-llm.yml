@@ -1,0 +1,106 @@
+name: LLM Guide Android App
+
+on:
+  push:
+    branches:
+      - master
+      - main
+    paths:
+      - 'llm/**'
+      - 'android-llm/**'
+      - 'assets/icon.svg'
+      - '.github/workflows/android-llm.yml'
+  pull_request:
+    paths:
+      - 'llm/**'
+      - 'android-llm/**'
+      - 'assets/icon.svg'
+      - '.github/workflows/android-llm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-llm-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android-llm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # 可选：在仓库 Secrets 中配置正式签名密钥（与主 App 共用 Secrets）；未配置时复用 ../android/keystore/shared-debug.jks
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "未配置正式签名密钥，复用共享调试密钥签名"
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Lint debug
+        run: ./gradlew --no-daemon lintDebug
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-guide-lint-report-debug
+          path: android-llm/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
+      - name: Build release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/llm-engineering-guide.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llm-engineering-guide-apk
+          path: ${{ runner.temp }}/llm-engineering-guide.apk
+
+      # 独立发行标签 llm-guide-v1.0.*，且必须保持 make_latest: false，避免覆盖主 App 的 releases/latest
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: llm-guide-v1.0.${{ github.run_number }}
+          name: LLM 工程指南 App v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          files: ${{ runner.temp }}/llm-engineering-guide.apk
+          body: |
+            大模型工程指南（`/llm/`）独立离线 Android 客户端：
+
+            - **零重复离线打包**：构建时通过 `syncLlmAssets` 自动打包仓库 `/llm/` 与 `assets/icon.svg`，经 `WebViewAssetLoader` 提供真实 HTTPS 离线源，`localStorage` 阅读进度、已掌握章节与偏好持久保留。
+            - **三支柱与实验室直达**：底部导航一键切换 **总览 · Infra (`#a1`) · 训练 (`#b1`) · Agent (`#c1`) · Labs (`#labs`)**，顶栏内置页内目录抽屉与双语关键词搜索触发器。
+            - **主题与阅读偏好**：支持跟随系统 / 浅色 / 深色（实时同步 `/llm/` 原生 CSS 与 `llm-guide:prefs`）、Material You 动态取色、`85% / 100% / 115% / 130%` 字号缩放、内置离线版 / 在线最新版切换与独立 `llm-guide-v*` 更新检查。
+
+            下载下面的 `llm-engineering-guide.apk` 安装即可（Android 8.0+，首次安装需允许“安装未知来源应用”）。

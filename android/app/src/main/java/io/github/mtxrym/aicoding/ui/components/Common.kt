@@ -1,6 +1,5 @@
 package io.github.mtxrym.aicoding.ui.components
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -60,9 +59,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import io.github.mtxrym.aicoding.data.FeedRepository
 import io.github.mtxrym.aicoding.data.safeHttpUrl
 import io.github.mtxrym.aicoding.domain.Health
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
+
+const val LLM_GUIDE_PACKAGE = "io.github.mtxrym.llmguide"
 
 private val DARK_TAB_COLOR = 0xFF0C0E13.toInt()
 private val LIGHT_TAB_COLOR = 0xFFF7F8FA.toInt()
@@ -97,8 +99,23 @@ fun openUrl(context: Context, url: String?, darkTheme: Boolean? = null) {
             .setColorSchemeParams(CustomTabsIntent.COLOR_SCHEME_LIGHT, lightParams)
             .build()
             .launchUrl(context, uri)
-    } catch (_: ActivityNotFoundException) {
+    } catch (_: Exception) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+}
+
+/** 已安装独立「LLM 工程指南」App 时直接启动，否则回退到 Custom Tabs 打开 /llm/。 */
+fun openLlmGuide(context: Context, darkTheme: Boolean? = null) {
+    val launched = runCatching {
+        val intent = context.packageManager
+            .getLaunchIntentForPackage(LLM_GUIDE_PACKAGE)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ?: return@runCatching false
+        context.startActivity(intent)
+        true
+    }.getOrDefault(false)
+    if (!launched) {
+        openUrl(context, FeedRepository.LLM_GUIDE_URL, darkTheme = darkTheme)
     }
 }
 

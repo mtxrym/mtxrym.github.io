@@ -538,4 +538,54 @@ class FeedLogicTest {
         assertNull(FeedRepository.etagForOrigin("GitHub Pages", "GitHub Pages", "   "))
         assertNull(FeedRepository.etagForOrigin("GitHub Pages", "GitHub Pages", null))
     }
+
+    @Test
+    fun mirrorsIncludePagesJsDelivrGCoreAndRaw() {
+        assertEquals(
+            listOf(
+                "GitHub Pages" to "https://mtxrym.github.io/",
+                "jsDelivr" to "https://cdn.jsdelivr.net/gh/mtxrym/mtxrym.github.io@master/",
+                "jsDelivr GCore" to "https://gcore.jsdelivr.net/gh/mtxrym/mtxrym.github.io@master/",
+                "GitHub Raw" to "https://raw.githubusercontent.com/mtxrym/mtxrym.github.io/master/",
+            ),
+            FeedRepository.MIRRORS.map { it.name to it.base },
+        )
+    }
+
+    @Test
+    fun shouldRetry304WhenCacheMissingBlankOrInvalid() {
+        assertFalse(FeedRepository.shouldRetry304(notModified = false, cachedBlog = null, cachedValid = false))
+        assertFalse(FeedRepository.shouldRetry304(notModified = true, cachedBlog = "[]", cachedValid = true))
+        assertTrue(FeedRepository.shouldRetry304(notModified = true, cachedBlog = null, cachedValid = false))
+        assertTrue(FeedRepository.shouldRetry304(notModified = true, cachedBlog = "   ", cachedValid = true))
+        assertTrue(FeedRepository.shouldRetry304(notModified = true, cachedBlog = "{bad", cachedValid = false))
+    }
+
+    @Test
+    fun formatMirrorErrorsOrdersConciseReasonsAndHandlesNulls() {
+        val longMsg = "HTTP 502 " + "x".repeat(140)
+        val formatted = FeedRepository.formatMirrorErrors(
+            mirrorOrder = listOf("GitHub Pages", "jsDelivr", "jsDelivr GCore", "GitHub Raw"),
+            errors = mapOf(
+                "GitHub Raw" to javax.net.ssl.SSLException(null as String?),
+                "jsDelivr" to java.io.IOException(longMsg),
+                "GitHub Pages" to java.net.SocketTimeoutException("Read timed out"),
+                "jsDelivr GCore" to java.net.UnknownHostException("gcore.jsdelivr.net"),
+            ),
+        )
+        val lines = formatted.lines()
+        assertEquals(4, lines.size)
+        assertEquals("GitHub Pages: timeout", lines[0])
+        assertTrue(lines[1].startsWith("jsDelivr: HTTP 502 "))
+        assertTrue(lines[1].endsWith("..."))
+        assertEquals("jsDelivr GCore: DNS 解析失败", lines[2])
+        assertEquals("GitHub Raw: SSL 握手失败", lines[3])
+
+        val nullMsg = FeedRepository.formatMirrorErrors(
+            mirrorOrder = listOf("GitHub Pages"),
+            errors = mapOf("GitHub Pages" to java.io.IOException(null as String?)),
+        )
+        assertEquals("GitHub Pages: IOException", nullMsg)
+        assertEquals("未知网络错误", FeedRepository.formatMirrorErrors(listOf("GitHub Pages"), emptyMap()))
+    }
 }

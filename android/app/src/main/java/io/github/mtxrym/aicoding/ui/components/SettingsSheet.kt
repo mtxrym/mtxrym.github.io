@@ -214,9 +214,9 @@ fun SettingsSheet(
             )
 
             ListItem(
-                modifier = Modifier.clickable { openUrl(context, FeedRepository.LLM_GUIDE_URL, darkTheme = isDark) },
-                headlineContent = { Text("打开网页版 · LLM 工程指南") },
-                supportingContent = { Text("AI Infra / 训练 / Agent · mtxrym.github.io/llm/") },
+                modifier = Modifier.clickable { openLlmGuide(context, darkTheme = isDark) },
+                headlineContent = { Text("LLM 工程指南") },
+                supportingContent = { Text("已安装独立 App 时直接打开，否则打开 mtxrym.github.io/llm/") },
                 trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
             )
 
