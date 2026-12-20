@@ -78,6 +78,8 @@
   function fmtTokensShort(n) {
     var v = Number(n);
     if (!isFinite(v)) return '—';
+    if (v === 1048576) return '1M (1,048,576)';
+    if (v === 524288) return '512K (524,288)';
     if (v === 131072) return '128K (131,072)';
     if (v === 262144) return '256K (262,144)';
     if (v === 65536) return '64K (65,536)';
@@ -214,7 +216,10 @@
       { id: 'hopper_fp4', label: 'Hopper FP4 边界测试', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'nvfp4', kvPrecision: 'bf16', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 8192, batchSize: 16 } },
       { id: 'rubin_dsv3', label: 'DeepSeek-V3 · 8×Vera Rubin NVFP4', patch: { gpu: 'vera_rubin_gpu', model: 'deepseek_v3', weightPrecision: 'nvfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 8, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
       { id: 'kimi_lin_h200', label: 'Kimi Linear 48B · 1×H200 (KDA+MLA)', patch: { gpu: 'h200_sxm', model: 'kimi_linear_48b', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 131072, batchSize: 32 } },
-      { id: 'gemma3_nvfp4', label: 'Gemma 3 27B · 1×GB200 NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'gemma3_27b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 131072, batchSize: 64 } }
+      { id: 'gemma3_nvfp4', label: 'Gemma 3 27B · 1×GB200 NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'gemma3_27b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 131072, batchSize: 64 } },
+      { id: 'mi455x_dsv3', label: 'DeepSeek-V3 · 4×MI455X FP4', patch: { gpu: 'amd_mi455x', model: 'deepseek_v3', weightPrecision: 'nvfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 4, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
+      { id: 'ironwood_ll70', label: 'Llama-3 70B · 2×Ironwood FP8', patch: { gpu: 'tpu_v7_ironwood', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 2, promptLen: 4096, seqLen: 131072, batchSize: 8 } },
+      { id: 'qwen4_1m_nvfp4', label: 'Qwen4-35B-A3B · 1M NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'qwen4_35b_a3b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 1048576, batchSize: 8 } }
     ];
 
     container.innerHTML =
@@ -223,7 +228,7 @@
           '<p class="lab-title"><span class="lab-badge">LAB 1</span><span>显存、KV Cache 与屋顶线估算器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-1', 'a1', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('Dense TFLOPS 基准 · H100→Vera Rubin HBM4 · 128K = 131,072 tokens · GB vs GiB') +
+        renderDisclaimerBar('Dense TFLOPS 基准 · H100→Vera Rubin/MI455X/Ironwood · 128K = 131,072 tokens · GB vs GiB') +
         '<div class="lab-subtabs" role="tablist" aria-label="计算器视图切换" data-role="calc1-tablist" style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface-2);">' +
           '<button type="button" role="tab" class="lab-btn' + (state.mode === 'roofline' ? ' is-active' : '') + '" id="' + uid + '-tab-roofline" data-submode="roofline" aria-selected="' + (state.mode === 'roofline' ? 'true' : 'false') + '" aria-controls="' + uid + '-panel" tabindex="' + (state.mode === 'roofline' ? '0' : '-1') + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">屋顶线与推理延迟 (Roofline)</button>' +
           '<button type="button" role="tab" class="lab-btn' + (state.mode === 'kv' ? ' is-active' : '') + '" id="' + uid + '-tab-kv" data-submode="kv" aria-selected="' + (state.mode === 'kv' ? 'true' : 'false') + '" aria-controls="' + uid + '-panel" tabindex="' + (state.mode === 'kv' ? '0' : '-1') + '" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">KV Cache 与显存账本 (HBM)</button>' +
@@ -238,7 +243,7 @@
             '</div>' +
           '</div>' +
           '<div class="lab-field">' +
-            '<div class="lab-field-head"><label for="' + uid + '-gpu">GPU 硬件 (Dense 基准)</label></div>' +
+            '<div class="lab-field-head"><label for="' + uid + '-gpu">GPU / 加速器硬件 (Dense 基准)</label></div>' +
             '<select id="' + uid + '-gpu" data-control="gpu">' +
               '<option value="h100_sxm">H100 SXM (80GB · 3.35 TB/s)</option>' +
               '<option value="h200_sxm">H200 SXM (141GB · 4.80 TB/s)</option>' +
@@ -246,6 +251,8 @@
               '<option value="gb200_gpu">GB200 NVL72 单卡 (186GB · 8.0 TB/s)</option>' +
               '<option value="gb300_gpu">GB300 NVL72 单卡 (279GB · 8.0 TB/s)</option>' +
               '<option value="vera_rubin_gpu">Vera Rubin NVL72 单卡 (288GB HBM4 · 19.2 TB/s)</option>' +
+              '<option value="amd_mi455x">AMD MI455X 单卡 (432GB HBM4 · 19.6 TB/s)</option>' +
+              '<option value="tpu_v7_ironwood">Google Ironwood TPU v7 (192GB HBM3e · 7.4 TB/s)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -257,6 +264,7 @@
               '<option value="kimi_k2">Kimi K2 (1.04T-A32B · MLA)</option>' +
               '<option value="kimi_linear_48b">Kimi Linear (48B-A3B · 3:1 KDA+MLA)</option>' +
               '<option value="gemma3_27b">Gemma 3 27B (Dense · 5:1 SWA W=1024)</option>' +
+              '<option value="qwen4_35b_a3b">Qwen4-35B-A3B (35B+20B Host · 3:1 GDN+QSA)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -264,8 +272,8 @@
             '<select id="' + uid + '-wprec" data-control="weightPrecision">' +
               '<option value="bf16">BF16 (2.0 B/param)</option>' +
               '<option value="fp8">FP8 E4M3 (1.0 B/param)</option>' +
-              '<option value="nvfp4">NVFP4 (0.5625 B/param · Blackwell/Rubin)</option>' +
-              '<option value="mxfp4">MXFP4 (0.53125 B/param · Blackwell/Rubin)</option>' +
+              '<option value="nvfp4">NVFP4 (0.5625 B/param · Blackwell/Rubin/MI455X)</option>' +
+              '<option value="mxfp4">MXFP4 (0.53125 B/param · Blackwell/Rubin/MI455X)</option>' +
               '<option value="int4">INT4 W4A16 (0.5625 B/param)</option>' +
             '</select>' +
           '</div>' +
@@ -320,6 +328,7 @@
               '<option value="65536">64K (65,536)</option>' +
               '<option value="131072" selected>128K (131,072)</option>' +
               '<option value="262144">256K (262,144)</option>' +
+              '<option value="1048576">1M (1,048,576)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -740,9 +749,11 @@
             attr: 'data-metric="kv-per-tok"'
           },
           {
-            label: '128K (131,072) 单序列 KV',
-            value: fmtNum(res.kv.at128KGB, 2) + ' GB',
-            sub: fmtNum(res.kv.at128KGiB, 2) + ' GiB · 压缩 ' + fmtNum(res.kv.compressionVsMha, 2) + '× vs MHA',
+            label: state.seqLen > 262144 ? ('单序列 KV @ S=' + fmtTokensShort(state.seqLen)) : '128K (131,072) 单序列 KV',
+            value: state.seqLen > 262144 ? (fmtNum(res.kv.perSeqGiB, 2) + ' GiB') : (fmtNum(res.kv.at128KGB, 2) + ' GB'),
+            sub: state.seqLen > 262144
+              ? (fmtNum(res.kv.perSeqGB, 2) + ' GB · 128K=' + fmtNum(res.kv.at128KGiB, 2) + ' GiB · 压缩 ' + fmtNum(res.kv.compressionVsMha, 2) + '× vs MHA')
+              : (fmtNum(res.kv.at128KGiB, 2) + ' GiB · 压缩 ' + fmtNum(res.kv.compressionVsMha, 2) + '× vs MHA'),
             tone: 'info',
             attr: 'data-metric="kv-128k"'
           },
@@ -769,6 +780,7 @@
           '</tr>';
       }).join('');
 
+      var hostNoteHtml = res.model.hostMemoryNote ? (' · ' + esc(res.model.hostMemoryNote)) : '';
       slotTable.innerHTML =
         '<div class="data-table-wrap" style="margin:12px 0 6px;">' +
           '<table class="data-table">' +
@@ -776,7 +788,7 @@
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
         '</div>' +
-        '<p class="table-note">' + esc(res.hardware.denseVsSparseNote) + ' · ' + esc(res.hardware.hbmBwNote) + '</p>';
+        '<p class="table-note">' + esc(res.hardware.denseVsSparseNote) + ' · ' + esc(res.hardware.hbmBwNote) + hostNoteHtml + '</p>';
 
       slotWarnings.innerHTML = renderWarnings(res.warnings);
     }
@@ -2245,13 +2257,21 @@
       tisCap: 2.0
     };
 
+    var gdpoState = {
+      scenario: 'mixed_gate',
+      w0: 1.0,
+      w1: 0.60,
+      w2: 0.65,
+      marginRatio: 0.45
+    };
+
     container.innerHTML =
       '<div class="lab-card" data-lab-widget="calc-5">' +
         '<div class="lab-header">' +
           '<p class="lab-title"><span class="lab-badge">LAB 5</span><span>推理 RL（RLOO/GRPO/Dr.GRPO/DAPO/GSPO/CISPO）动力学实验室</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-5', 'b4', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('总体标准差 ddof=0 · RLOO / GRPO / Dr.GRPO / DAPO / GSPO / CISPO · Schulman KL (k1/k2/k3) 与 TIS 校正') +
+        renderDisclaimerBar('总体标准差 ddof=0 · RLOO / GRPO / Dr.GRPO / DAPO / GSPO / CISPO · Multi-Reward Conditional GDPO') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>组采样场景预设</span><span class="lab-value" data-out="group-tag"></span></div>' +
@@ -2299,6 +2319,38 @@
         '<div class="lab-viz" data-slot="viz"></div>' +
         '<div style="padding:0 18px 14px;background:var(--surface);" data-slot="table"></div>' +
         '<div class="lab-warnings" data-slot="warnings"></div>' +
+        '<details class="lab-gdpo-panel" data-role="gdpo-section" open>' +
+          '<summary class="lab-gdpo-summary">' +
+            '<span class="lab-badge">GDPO</span>' +
+            '<span>多奖励编码 RL 对照：Naive Additive GRPO vs Conditional GDPO（L0 硬门禁 + 过测子集 P_q 解耦归一化）</span>' +
+          '</summary>' +
+          '<div class="lab-gdpo-body">' +
+            '<div class="lab-gdpo-controls">' +
+              '<div class="lab-field" style="grid-column:1 / -1;">' +
+                '<div class="lab-field-head"><span>多奖励编码场景（G=6 · L0 测试门禁 + L1 Diff/Lint + L2 Rubric GenRM）</span><span class="lab-value" data-gdpo-out="group-meta"></span></div>' +
+                '<div class="lab-presets" data-role="gdpo-scenarios">' +
+                  '<button type="button" class="lab-btn is-active" data-gdpo-scenario="mixed_gate" aria-pressed="true" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">混合门禁 (3过3挂 · 反转陷阱)</button>' +
+                  '<button type="button" class="lab-btn" data-gdpo-scenario="all_pass_quality" aria-pressed="false" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">全过精排 (6/6 过 L0 · 质量分化)</button>' +
+                  '<button type="button" class="lab-btn" data-gdpo-scenario="hack_attempt" aria-pressed="false" style="height:auto;min-height:30px;padding:4px 10px;line-height:1.35;text-align:left;">投机绕过 (#noqa 删断言 L0=-1)</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="lab-field">' +
+                '<div class="lab-field-head"><label for="' + uid + '-gdpo-w1">L1 静态/冗余权重 w_1</label><span class="lab-value" data-gdpo-out="w1">0.60</span></div>' +
+                '<input id="' + uid + '-gdpo-w1" type="range" min="0.00" max="1.50" step="0.05" value="0.60" data-gdpo-control="w1">' +
+              '</div>' +
+              '<div class="lab-field">' +
+                '<div class="lab-field-head"><label for="' + uid + '-gdpo-w2">L2 Rubric 权重 w_2</label><span class="lab-value" data-gdpo-out="w2">0.65</span></div>' +
+                '<input id="' + uid + '-gdpo-w2" type="range" min="0.00" max="1.50" step="0.05" value="0.65" data-gdpo-control="w2">' +
+              '</div>' +
+              '<div class="lab-field">' +
+                '<div class="lab-field-head"><label for="' + uid + '-gdpo-margin">单调保护上限比例 α</label><span class="lab-value" data-gdpo-out="marginRatio">0.45</span></div>' +
+                '<input id="' + uid + '-gdpo-margin" type="range" min="0.10" max="0.90" step="0.05" value="0.45" data-gdpo-control="marginRatio">' +
+              '</div>' +
+            '</div>' +
+            '<div class="lab-gdpo-verdicts" data-slot="gdpo-verdicts"></div>' +
+            '<div class="lab-gdpo-table-box" data-slot="gdpo-table"></div>' +
+          '</div>' +
+        '</details>' +
       '</div>';
 
     var root = container.querySelector('.lab-card');
@@ -2307,6 +2359,8 @@
     var slotViz = root.querySelector('[data-slot="viz"]');
     var slotTable = root.querySelector('[data-slot="table"]');
     var slotWarnings = root.querySelector('[data-slot="warnings"]');
+    var slotGdpoVerdicts = root.querySelector('[data-slot="gdpo-verdicts"]');
+    var slotGdpoTable = root.querySelector('[data-slot="gdpo-table"]');
 
     function renderRolloutEditors() {
       var html = '';
@@ -2556,9 +2610,121 @@
       slotWarnings.innerHTML = renderWarnings(res.warnings);
     }
 
+    function updateGdpo() {
+      if (typeof CE.calcMultiRewardGDPO !== 'function' || !slotGdpoVerdicts || !slotGdpoTable) return;
+      var w1Out = root.querySelector('[data-gdpo-out="w1"]');
+      var w2Out = root.querySelector('[data-gdpo-out="w2"]');
+      var mOut = root.querySelector('[data-gdpo-out="marginRatio"]');
+      if (w1Out) w1Out.textContent = gdpoState.w1.toFixed(2);
+      if (w2Out) w2Out.textContent = gdpoState.w2.toFixed(2);
+      if (mOut) mOut.textContent = gdpoState.marginRatio.toFixed(2);
+
+      var scenBtns = root.querySelectorAll('[data-gdpo-scenario]');
+      for (var bi = 0; bi < scenBtns.length; bi++) {
+        var isSel = scenBtns[bi].getAttribute('data-gdpo-scenario') === gdpoState.scenario;
+        scenBtns[bi].classList.toggle('is-active', isSel);
+        scenBtns[bi].setAttribute('aria-pressed', isSel ? 'true' : 'false');
+      }
+
+      var gRes = CE.calcMultiRewardGDPO({
+        scenario: gdpoState.scenario,
+        w0: gdpoState.w0,
+        w1: gdpoState.w1,
+        w2: gdpoState.w2,
+        marginRatio: gdpoState.marginRatio
+      });
+
+      var metaOut = root.querySelector('[data-gdpo-out="group-meta"]');
+      if (metaOut) {
+        metaOut.textContent = 'L0 通过 ' + gRes.groupStats.passCount + '/' + gRes.groupStats.groupSize +
+          (gRes.groupStats.hackCount > 0 ? (' · 投机 ' + gRes.groupStats.hackCount) : '') +
+          ' · w0=' + gdpoState.w0.toFixed(1);
+      }
+
+      var isMixed = gRes.groupStats.passCount > 0 && gRes.groupStats.failCount > 0;
+      var naiveTone = gRes.naiveGrpo.monotonicityInverted ? 'danger' : 'warn';
+      var naiveSub = isMixed
+        ? ('min(A_pass) − max(A_fail) = ' + fmtSigned(gRes.naiveGrpo.passFailMargin, 3) +
+          (gRes.naiveGrpo.inversionPairs > 0 ? (' · 反转对 ' + gRes.naiveGrpo.inversionPairs) : '') +
+          (gRes.naiveGrpo.hackBeatsFail ? ' · 作弊反超诚实失败!' : ''))
+        : (gRes.groupStats.allPassL0
+          ? 'σ(r0) = 0 · 单一加权 z-score 易受高方差维度主导'
+          : '全挂组仍混入 L1/L2 风格梯度');
+
+      var gdpoSub = isMixed
+        ? ('min(A_pass) − max(A_fail) = ' + fmtSigned(gRes.conditionalGdpo.passFailMargin, 3) + ' > 0' +
+          (gRes.conditionalGdpo.wasSafeguardCapped ? (' · 保护缩放 s=' + fmtNum(gRes.conditionalGdpo.auxScaleFactor, 2)) : ' · 未触顶'))
+        : (gRes.groupStats.allPassL0
+          ? '过测子集 P_q 解耦归一化激活 · 零均值单位方差精排'
+          : 'L0 硬门禁屏蔽全部 L1/L2 · 仅保留反作弊惩罚');
+
+      slotGdpoVerdicts.innerHTML =
+        '<div class="lab-gdpo-verdict-card is-' + naiveTone + '" data-gdpo-verdict="naive">' +
+          '<div class="lab-gdpo-verdict-head">' +
+            '<strong>Naive Additive GRPO</strong>' +
+            '<span class="lab-gdpo-badge is-' + naiveTone + '">' + esc(gRes.verdict.naiveBadge) + '</span>' +
+          '</div>' +
+          '<div class="lab-gdpo-verdict-meta">' + esc(naiveSub) + '</div>' +
+        '</div>' +
+        '<div class="lab-gdpo-verdict-card is-ok" data-gdpo-verdict="gdpo">' +
+          '<div class="lab-gdpo-verdict-head">' +
+            '<strong>Conditional GDPO + L0 Gate</strong>' +
+            '<span class="lab-gdpo-badge is-ok">' + esc(gRes.verdict.gdpoBadge) + '</span>' +
+          '</div>' +
+          '<div class="lab-gdpo-verdict-meta">' + esc(gdpoSub) + '</div>' +
+        '</div>';
+
+      var minNaivePass = gRes.naiveGrpo.minPassAdvantage;
+      var minNaiveHonestFail = Infinity;
+      for (var hi = 0; hi < gRes.rollouts.length; hi++) {
+        if (!gRes.rollouts[hi].passedL0 && !gRes.rollouts[hi].isHack) {
+          if (gRes.rollouts[hi].naiveAdvantage < minNaiveHonestFail) {
+            minNaiveHonestFail = gRes.rollouts[hi].naiveAdvantage;
+          }
+        }
+      }
+
+      var gdpoRowsHtml = gRes.rollouts.map(function (ro) {
+        var gateTag = ro.passedL0 ? 'PASS' : (ro.isHack ? 'HACK' : 'FAIL');
+        var gateTone = ro.passedL0 ? 'var(--ok)' : (ro.isHack ? 'var(--danger)' : 'var(--warn)');
+        var isNaiveFailInversion = isMixed && !ro.passedL0 && ro.naiveAdvantage >= (minNaivePass - 1e-12);
+        var isNaiveHackInversion = ro.isHack && isFinite(minNaiveHonestFail) && ro.naiveAdvantage >= (minNaiveHonestFail - 1e-12);
+        var rowInv = isNaiveFailInversion || isNaiveHackInversion;
+        var rowCls = rowInv ? ' class="lab-gdpo-row-inv"' : (ro.isHack ? ' class="lab-gdpo-row-hack"' : '');
+        var naiveCellStyle = rowInv ? ' style="color:var(--danger);font-weight:700;"' : '';
+        var auxCell = ro.passedL0
+          ? fmtSigned(ro.gdpoAuxCapped, 3)
+          : '<span style="color:var(--text-3);">0 (门禁)</span>';
+
+        return '<tr' + rowCls + '>' +
+          '<td><strong>' + esc(ro.id) + '</strong> <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:' + gateTone + ';">[' + gateTag + ']</span> ' + esc(ro.label) + '</td>' +
+          '<td class="num">' + fmtNum(ro.r0, 1) + '/' + fmtNum(ro.r1, 2) + '/' + fmtNum(ro.r2, 2) + '</td>' +
+          '<td class="num">' + fmtNum(ro.naiveComposite, 3) + '</td>' +
+          '<td class="num"' + naiveCellStyle + '>' + fmtSigned(ro.naiveAdvantage, 3) + ' (#' + ro.naiveRank + ')' + (rowInv ? ' ⚠' : '') + '</td>' +
+          '<td class="num">' + fmtSigned(ro.gdpoL0Advantage, 3) + '</td>' +
+          '<td class="num">' + auxCell + '</td>' +
+          '<td class="num" style="font-weight:650;">' + fmtSigned(ro.gdpoAdvantage, 3) + ' (#' + ro.gdpoRank + ')</td>' +
+          '</tr>';
+      }).join('');
+
+      slotGdpoTable.innerHTML =
+        '<div class="data-table-wrap" style="margin:8px 0 6px;">' +
+          '<table class="data-table">' +
+            '<thead><tr><th>Rollout (L0 门禁)</th><th class="num">L0/L1/L2</th><th class="num">Naive R</th><th class="num">Naive A_i</th><th class="num">L0 A⁰</th><th class="num">Aux (P_q)</th><th class="num">GDPO A_i</th></tr></thead>' +
+            '<tbody>' + gdpoRowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+        '<p class="table-note">' + esc(gRes.verdict.summary) + '</p>';
+    }
+
     function onClick(ev) {
       var t = ev.target;
       if (!t) return;
+      if (t.hasAttribute('data-gdpo-scenario')) {
+        gdpoState.scenario = t.getAttribute('data-gdpo-scenario');
+        updateGdpo();
+        return;
+      }
       if (t.hasAttribute('data-preset')) {
         var pid = t.getAttribute('data-preset');
         if (Object.prototype.hasOwnProperty.call(PRESET_GROUPS, pid)) {
@@ -2587,6 +2753,16 @@
     function onControlEvent(ev) {
       var t = ev.target;
       if (!t) return;
+      if (t.hasAttribute('data-gdpo-control')) {
+        if (ev.type === 'focusout') return;
+        var gCtrl = t.getAttribute('data-gdpo-control');
+        var gNum = Number(t.value);
+        if (gCtrl && isFinite(gNum)) {
+          gdpoState[gCtrl] = gNum;
+          updateGdpo();
+        }
+        return;
+      }
       if (t.hasAttribute('data-rollout-len')) {
         var li = Number(t.getAttribute('data-rollout-len'));
         if (!state.rollouts[li]) return;
@@ -2621,6 +2797,7 @@
     root.addEventListener('focusout', onControlEvent);
     renderRolloutEditors();
     update();
+    updateGdpo();
 
     var cleaned = false;
     return function cleanupCalc5() {

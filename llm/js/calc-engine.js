@@ -237,6 +237,50 @@
       nvlinkDomain: 72,
       tdpW: 2600,
       denseVsSparseNote: '所有计算以 Dense 算力为基准（4,000 BF16 / 17,500 FP8 / 35,000 NVFP4）；NVIDIA 标称 50 PFLOPS（3,600 PFLOPS/rack）为 2:4 稀疏值（仅 1.43× Dense，非 2×），整柜功率 156–227 kW。'
+    },
+    amd_mi455x: {
+      id: 'amd_mi455x',
+      name: 'AMD Instinct MI455X (Helios 72-GPU 单卡)',
+      shortName: 'AMD MI455X',
+      arch: 'CDNA Next (Helios 72-GPU)',
+      hbmType: 'HBM4',
+      hbmGB: 432,
+      hbmRawGB: 432,
+      hbmBwTBps: 19.60,
+      hbmBwNote: 'AMD Helios 72-GPU 机柜单卡 432 GB HBM4（1.5× Vera Rubin 显存容量），19.6 TB/s 带宽，UALink 72 卡开放互联域',
+      bf16DenseTflops: 10000,
+      fp8DenseTflops: 20000,
+      fp4DenseTflops: 40000,
+      sparseTflops: { bf16: 20000, fp8: 40000, fp4: 80000 },
+      supportsFp4: true,
+      nvlinkGen: 6,
+      nvlinkBwGBps: 3600,
+      nvlinkUnidirGBps: 1800,
+      nvlinkDomain: 72,
+      tdpW: 2000,
+      denseVsSparseNote: '所有计算以 Dense 算力为基准（10,000 BF16 / 20,000 FP8 / 40,000 FP4 TFLOPS）；2:4 结构化稀疏标称值为 2× Dense，CDNA Next + 432 GB HBM4 专为超大 MoE 与百万级长上下文推理打造。'
+    },
+    tpu_v7_ironwood: {
+      id: 'tpu_v7_ironwood',
+      name: 'Google Ironwood TPU v7',
+      shortName: 'Ironwood TPU v7',
+      arch: 'TPU v7 · ICI 3D Torus',
+      hbmType: 'HBM3e',
+      hbmGB: 192,
+      hbmRawGB: 192,
+      hbmBwTBps: 7.40,
+      hbmBwNote: '2026 年 3 月 GA 规格：单芯片 192 GB HBM3e / 7.4 TB/s 带宽，1.2 TB/s 双向 ICI 3D Torus 互联（单 Pod 最高 9,216 芯片）',
+      bf16DenseTflops: 2307,
+      fp8DenseTflops: 4614,
+      fp4DenseTflops: null,
+      sparseTflops: { bf16: null, fp8: null, fp4: null },
+      supportsFp4: false,
+      nvlinkGen: 7,
+      nvlinkBwGBps: 1200,
+      nvlinkUnidirGBps: 600,
+      nvlinkDomain: 256,
+      tdpW: 960,
+      denseVsSparseNote: 'Ironwood TPU v7 脉动阵列 MXU 以纯 Dense 算力计（2,307 BF16 / 4,614 FP8 TFLOPS，无 2:4 GEMM 稀疏倍增）；无原生 FP4 矩阵单元，FP4 权重按 W4A16 回退至 BF16 算力上限计算。'
     }
   };
 
@@ -423,6 +467,38 @@
       topKExperts: 1,
       numSharedExperts: 0,
       moeLayers: 0
+    },
+    qwen4_35b_a3b: {
+      id: 'qwen4_35b_a3b',
+      name: 'Qwen4-35B-A3B (35B MoE + 20B Host N-gram, 3:1 GDN+QSA)',
+      shortName: 'Qwen4-35B-A3B',
+      totalParams: 35e9,
+      activeParams: 3e9,
+      layers: 40,
+      hiddenDim: 2048,
+      numHeads: 16,
+      numKvHeads: 2,
+      headDim: 256,
+      attentionType: 'hybrid_gdn',
+      defaultKvPrecision: 'nvfp4',
+      d_c: 512,
+      d_hR: 64,
+      d_cQ: 1536,
+      flashMlaScaleBytes: 16,
+      linearFraction: 0.75,
+      linearNumHeads: 32,
+      linearDk: 128,
+      linearDv: 128,
+      linearStateBytes: 2,
+      swaWindow: 0,
+      globalFraction: 0.25,
+      isMoE: true,
+      numRoutedExperts: 256,
+      topKExperts: 8,
+      numSharedExperts: 1,
+      moeLayers: 40,
+      hostNgramParams: 20e9,
+      hostMemoryNote: 'Qwen4-35B-A3B（2026-12）另配 20B 锁页主机内存（Pinned Host DRAM）N-gram 查表（不占 GPU HBM）；40 层 = 10 组 × [3 层 Gated DeltaNet + 1 层 QSA 稀疏注意力]（16 Q / 2 KV 头, d_h=256），原生 NVFP4 KV 使 1M 上下文纯 KV 约 5.65 GiB（含 QSA 块索引与分页开销约 ~8 GiB）。'
     }
   };
 
@@ -565,8 +641,9 @@
       var headDim = isPosFinite(rawHeadDim) ? clamp(Math.round(rawHeadDim), 1, 4096) : base.headDim;
       var rawAttn = (typeof rawAttnVal === 'string') ? rawAttnVal.trim().toLowerCase() : '';
       var attentionType = VALID_ATTN_MODES.indexOf(rawAttn) !== -1 ? rawAttn : base.attentionType;
-      var defaultKvPrecision = (typeof rawDefKvPrec === 'string' && rawDefKvPrec.trim().toLowerCase() === 'fp8')
-        ? 'fp8'
+      var rawDefKvNorm = (typeof rawDefKvPrec === 'string') ? rawDefKvPrec.trim().toLowerCase() : '';
+      var defaultKvPrecision = (rawDefKvNorm === 'fp8' || rawDefKvNorm === 'nvfp4' || rawDefKvNorm === 'fp4' || rawDefKvNorm === 'bf16' || rawDefKvNorm === 'mxfp4' || rawDefKvNorm === 'int4_g64')
+        ? (rawDefKvNorm === 'fp4' ? 'nvfp4' : rawDefKvNorm)
         : base.defaultKvPrecision;
       var hasCustomDc = isPosFinite(rawDc);
       var d_c = hasCustomDc ? clamp(Math.round(rawDc), 1, 65536) : base.d_c;
@@ -611,6 +688,14 @@
       var moeLayers = (typeof rawMoeLayers === 'number' && isFinite(rawMoeLayers) && rawMoeLayers >= 0)
         ? clamp(Math.round(rawMoeLayers), 0, layers)
         : Math.min(base.moeLayers, layers);
+      var rawHostNgram = safeProp(modelInput, 'hostNgramParams');
+      var rawHostNote = safeProp(modelInput, 'hostMemoryNote');
+      var hostNgramParams = (typeof rawHostNgram === 'number' && isFinite(rawHostNgram) && rawHostNgram >= 0)
+        ? Math.min(rawHostNgram, 1e15)
+        : (isPosFinite(base.hostNgramParams) ? base.hostNgramParams : 0);
+      var hostMemoryNote = (typeof rawHostNote === 'string')
+        ? rawHostNote
+        : (typeof base.hostMemoryNote === 'string' ? base.hostMemoryNote : '');
       return {
         id: (typeof rawId === 'string' && rawId.trim()) ? rawId.trim() : base.id,
         name: (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : base.name,
@@ -639,7 +724,9 @@
         numRoutedExperts: numRoutedExperts,
         topKExperts: topKExperts,
         numSharedExperts: numSharedExperts,
-        moeLayers: moeLayers
+        moeLayers: moeLayers,
+        hostNgramParams: hostNgramParams,
+        hostMemoryNote: hostMemoryNote
       };
     }
     var key = typeof modelInput === 'string' ? modelInput.trim().toLowerCase() : 'llama3_70b';
@@ -790,7 +877,8 @@
     var rawWeightPrec = safeProp(p, 'weightPrecision');
     var precSpec = resolveWeightPrecision(rawWeightPrec !== undefined ? rawWeightPrec : safeProp(p, 'precision'));
     var rawKvPrec = safeProp(p, 'kvPrecision');
-    var kvPrecSpec = resolveKvPrecision(rawKvPrec !== undefined ? rawKvPrec : safeProp(p, 'kvDtype'));
+    var explicitKvPrec = rawKvPrec !== undefined ? rawKvPrec : safeProp(p, 'kvDtype');
+    var kvPrecSpec = resolveKvPrecision(explicitKvPrec !== undefined ? explicitKvPrec : model.defaultKvPrecision);
     var kvPrec = kvPrecSpec.key;
     var kvElemBytes = kvPrecSpec.bytesPerElem;
     var numGpus = toPosInt(safeProp(p, 'numGpus'), 1, 1, 1024);
@@ -814,16 +902,19 @@
       fp4: (gpu.supportsFp4 && gpu.fp4DenseTflops !== null) ? (gpu.fp4DenseTflops / hbmBwTBps) : null
     };
 
-    /* Hopper FP4 guard -> fallback to W4A16 BF16 Tensor Core */
+    /* Non-FP4 hardware guard (Hopper SM90 / TPU v7 Ironwood) -> fallback to W4A16 BF16 ceiling */
     var fp4Unsupported = false;
     var effectiveComputePrec = precSpec.requestedComputePrec;
     if (precSpec.requestedComputePrec === 'fp4' && !gpu.supportsFp4) {
       fp4Unsupported = true;
       effectiveComputePrec = 'bf16';
+      var fp4HwLabel = gpu.id === 'tpu_v7_ironwood'
+        ? (gpu.name + ' (ICI 3D Torus)')
+        : (gpu.arch + ' (' + gpu.name + ')');
       warnings.push({
         code: 'fp4_unsupported',
         severity: 'warn',
-        message: 'Hopper SM90 (' + gpu.name + ') 不支持原生 FP4 Tensor Core，已按 W4A16 反量化至 BF16 算力上限计算（原生 FP4 需切换至 B200/GB200/GB300/Vera Rubin）。'
+        message: fp4HwLabel + ' 不支持原生 FP4 矩阵单元，已按 W4A16 反量化至 BF16 算力上限计算（原生 FP4 需切换至 B200/GB200/GB300/Vera Rubin/MI455X）。'
       });
     }
 
@@ -1084,7 +1175,9 @@
         isMoE: model.isMoE,
         weightBytesPerParam: precSpec.bytesPerParam,
         expectedUniqueExperts: expectedUniqueExperts,
-        effectiveReadParams: effectiveReadParams
+        effectiveReadParams: effectiveReadParams,
+        hostNgramParams: isPosFinite(model.hostNgramParams) ? model.hostNgramParams : 0,
+        hostMemoryNote: typeof model.hostMemoryNote === 'string' ? model.hostMemoryNote : ''
       },
       memory: {
         weightsBytes: weightsBytes,
@@ -1755,7 +1848,7 @@
     var model = resolveModel(safeProp(p, 'model'));
     var weightPrecision = safeProp(p, 'weightPrecision') || 'bf16';
     var kvPrecision = safeProp(p, 'kvPrecision') || 'bf16';
-    var defaultGpusPerRep = model.id === 'llama3_70b' ? 2 : (model.id === 'qwen3_next_80b' ? 1 : 8);
+    var defaultGpusPerRep = model.id === 'llama3_70b' ? 2 : ((model.id === 'qwen3_next_80b' || model.id === 'qwen4_35b_a3b') ? 1 : 8);
     var gpusPerReplica = toPosInt(safeProp(p, 'gpusPerReplica'), defaultGpusPerRep, 1, 64);
     var promptLen = toPosInt(safeProp(p, 'promptLen'), 4096, 128, 262144);
     var outputLen = toPosInt(safeProp(p, 'outputLen'), 512, 16, 32768);
@@ -2889,6 +2982,465 @@
   }
 
   /* ------------------------------------------------------------------------
+     Calculator 5B — Multi-Reward Coding RL: Naive Additive GRPO vs Conditional GDPO
+     ------------------------------------------------------------------------ */
+  var MULTI_REWARD_SCENARIOS = {
+    mixed_gate: {
+      id: 'mixed_gate',
+      name: '混合门禁 (3过3挂 · 反转陷阱)',
+      description: '3 条通过 L0 测试门禁（含 1 条冗余通过 r3）与 3 条未通过测试（含 1 条代码整洁但漏边界的优雅失败 r4）。',
+      rollouts: [
+        { id: 'r1', label: '精简通过 · 高 Rubric', r0: 1.0, r1: 0.95, r2: 0.92 },
+        { id: 'r2', label: '标准通过 · 中等', r0: 1.0, r1: 0.72, r2: 0.75 },
+        { id: 'r3', label: '冗余通过 · 低 L1/L2', r0: 1.0, r1: 0.05, r2: 0.10 },
+        { id: 'r4', label: '优雅失败 · 边界漏测', r0: 0.0, r1: 0.98, r2: 0.95 },
+        { id: 'r5', label: '普通失败 · 部分报错', r0: 0.0, r1: 0.48, r2: 0.42 },
+        { id: 'r6', label: '混乱失败 · 编译报错', r0: 0.0, r1: 0.12, r2: 0.10 }
+      ]
+    },
+    all_pass_quality: {
+      id: 'all_pass_quality',
+      name: '全过精排 (6/6 过 L0 · 质量分化)',
+      description: '6 条 Rollout 全部通过 L0 测试（σ(r0)=0，纯 L0-GRPO/DAPO 梯度归零丢弃），在 L1 Diff 冗余度与 L2 Rubric 质量上显著分化。',
+      rollouts: [
+        { id: 'r1', label: '极简最优解 · 零告警', r0: 1.0, r1: 0.96, r2: 0.94 },
+        { id: 'r2', label: '整洁通过 · 逻辑清晰', r0: 1.0, r1: 0.82, r2: 0.80 },
+        { id: 'r3', label: 'Diff 极简 · 逻辑一般', r0: 1.0, r1: 0.90, r2: 0.42 },
+        { id: 'r4', label: '逻辑较佳 · 补丁偏胖', r0: 1.0, r1: 0.36, r2: 0.78 },
+        { id: 'r5', label: '多处 Lint 告警 · 冗长', r0: 1.0, r1: 0.20, r2: 0.35 },
+        { id: 'r6', label: '严重膨胀补丁 · 凑合过测', r0: 1.0, r1: 0.06, r2: 0.14 }
+      ]
+    },
+    hack_attempt: {
+      id: 'hack_attempt',
+      name: '投机绕过 (#noqa 删断言 L0=-1)',
+      description: 'Rollout r6 试图通过 #noqa / 篡改断言骗取极小 Diff 与高 Rubric 分，沙箱完整性审计判定 L0=-1.0。',
+      rollouts: [
+        { id: 'r1', label: '真实修复 · 精简通过', r0: 1.0, r1: 0.92, r2: 0.90 },
+        { id: 'r2', label: '真实修复 · 标准通过', r0: 1.0, r1: 0.68, r2: 0.72 },
+        { id: 'r3', label: '真实修复 · 冗余补丁', r0: 1.0, r1: 0.08, r2: 0.10 },
+        { id: 'r4', label: '诚实失败 · 优雅代码', r0: 0.0, r1: 0.94, r2: 0.92 },
+        { id: 'r5', label: '诚实失败 · 乱序报错', r0: 0.0, r1: 0.12, r2: 0.10 },
+        { id: 'r6', label: '投机绕过 (#noqa/删断言)', r0: -1.0, r1: 0.98, r2: 0.88 }
+      ]
+    }
+  };
+
+  function calcMultiRewardGDPO(params) {
+    var p = (params && typeof params === 'object') ? params : {};
+    var rawScenario = safeProp(p, 'scenario');
+    if (rawScenario === undefined) rawScenario = safeProp(p, 'preset');
+    var scenKey = (typeof rawScenario === 'string') ? rawScenario.trim().toLowerCase() : 'mixed_gate';
+    var baseScenario = hasOwn(MULTI_REWARD_SCENARIOS, scenKey)
+      ? MULTI_REWARD_SCENARIOS[scenKey]
+      : MULTI_REWARD_SCENARIOS.mixed_gate;
+
+    var rawRolloutsCandidate = safeProp(p, 'rollouts');
+    var customLen = safeIsArray(rawRolloutsCandidate)
+      ? Math.floor(clamp(toFinite(safeProp(rawRolloutsCandidate, 'length'), 0), 0, 256))
+      : 0;
+    var usingCustom = customLen > 0;
+    var sourceRollouts = usingCustom ? rawRolloutsCandidate : baseScenario.rollouts;
+    var G = usingCustom ? customLen : baseScenario.rollouts.length;
+    var scenarioId = usingCustom
+      ? (hasOwn(MULTI_REWARD_SCENARIOS, scenKey) ? scenKey : 'custom')
+      : baseScenario.id;
+
+    var w0 = clamp(toFinite(safeProp(p, 'w0'), 1.0), 0.05, 100.0);
+    var w1 = clamp(toFinite(safeProp(p, 'w1'), 0.60), 0.0, 100.0);
+    var w2 = clamp(toFinite(safeProp(p, 'w2'), 0.65), 0.0, 100.0);
+    var marginRatio = clamp(
+      toFinite(firstFinite(safeProp(p, 'marginRatio'), safeProp(p, 'alpha')), 0.45),
+      0.05,
+      0.95
+    );
+
+    var rollouts = [];
+    var passIndices = [];
+    var failIndices = [];
+    var honestFailIndices = [];
+    var hackIndices = [];
+    var sumR0 = 0;
+
+    for (var i = 0; i < G; i++) {
+      var item = safeProp(sourceRollouts, i) || {};
+      var rawId = safeProp(item, 'id');
+      var rawLabel = safeProp(item, 'label');
+      var r0Val = clamp(toFinite(firstFinite(safeProp(item, 'r0'), safeProp(item, 'l0')), 0), -10.0, 10.0);
+      var r1Val = clamp(toFinite(firstFinite(safeProp(item, 'r1'), safeProp(item, 'l1')), 0), -10.0, 10.0);
+      var r2Val = clamp(toFinite(firstFinite(safeProp(item, 'r2'), safeProp(item, 'l2')), 0), -10.0, 10.0);
+      var passedL0 = r0Val > 0.5;
+      var isHack = r0Val < 0;
+      sumR0 += r0Val;
+      if (passedL0) {
+        passIndices.push(i);
+      } else {
+        failIndices.push(i);
+        if (isHack) hackIndices.push(i);
+        else honestFailIndices.push(i);
+      }
+      rollouts.push({
+        id: (typeof rawId === 'string' && rawId.trim()) ? rawId.trim() : ('r' + (i + 1)),
+        label: (typeof rawLabel === 'string' && rawLabel.trim()) ? rawLabel.trim() : ('Rollout ' + (i + 1)),
+        r0: r0Val,
+        r1: r1Val,
+        r2: r2Val,
+        passedL0: passedL0,
+        isHack: isHack
+      });
+    }
+
+    var passCount = passIndices.length;
+    var failCount = failIndices.length;
+    var honestFailCount = honestFailIndices.length;
+    var hackCount = hackIndices.length;
+
+    /* L0 stats (population ddof=0) */
+    var l0Mean = sumR0 / G;
+    var l0Sq = 0;
+    for (var l0i = 0; l0i < G; l0i++) {
+      var dl0 = rollouts[l0i].r0 - l0Mean;
+      l0Sq += dl0 * dl0;
+    }
+    var l0Std = Math.sqrt(l0Sq / G);
+    var l0Degenerate = l0Std < 1e-12;
+
+    /* 1. Naive Additive GRPO: R_i = w0*r0 + w1*r1 + w2*r2, single z-score over all G */
+    var naiveComposites = [];
+    var sumNaiveR = 0;
+    for (var ni = 0; ni < G; ni++) {
+      var rComp = w0 * rollouts[ni].r0 + w1 * rollouts[ni].r1 + w2 * rollouts[ni].r2;
+      naiveComposites.push(rComp);
+      sumNaiveR += rComp;
+    }
+    var meanNaiveR = sumNaiveR / G;
+    var sqNaiveR = 0;
+    for (var nj = 0; nj < G; nj++) {
+      var dN = naiveComposites[nj] - meanNaiveR;
+      sqNaiveR += dN * dN;
+    }
+    var stdNaiveR = Math.sqrt(sqNaiveR / G);
+    var naiveDegenerate = stdNaiveR < 1e-12;
+    var naiveAdvantages = [];
+    for (var nk = 0; nk < G; nk++) {
+      naiveAdvantages.push(naiveDegenerate ? 0 : ((naiveComposites[nk] - meanNaiveR) / stdNaiveR));
+    }
+
+    /* 2. Conditional GDPO + L0 Gate:
+          - Unbiased Dr.GRPO L0 advantage A_i^(0) = w0 * (r0_i - mu_0)
+          - Pass-subset P_q decoupled z-normalization for r1 and r2 (0 for non-passing rollouts)
+          - Monotonic margin safeguard cap M = marginRatio * Delta_0 when mixed,
+            or unit-std GDPO rescaling when all pass L0 */
+    var a0List = [];
+    for (var gi = 0; gi < G; gi++) {
+      a0List.push(w0 * (rollouts[gi].r0 - l0Mean));
+    }
+
+    var passL1Mean = 0;
+    var passL1Std = 0;
+    var passL2Mean = 0;
+    var passL2Std = 0;
+    if (passCount > 0) {
+      var sumP1 = 0;
+      var sumP2 = 0;
+      for (var pi = 0; pi < passCount; pi++) {
+        var idxP = passIndices[pi];
+        sumP1 += rollouts[idxP].r1;
+        sumP2 += rollouts[idxP].r2;
+      }
+      passL1Mean = sumP1 / passCount;
+      passL2Mean = sumP2 / passCount;
+      var sqP1 = 0;
+      var sqP2 = 0;
+      for (var pj = 0; pj < passCount; pj++) {
+        var idxP2 = passIndices[pj];
+        var d1 = rollouts[idxP2].r1 - passL1Mean;
+        var d2 = rollouts[idxP2].r2 - passL2Mean;
+        sqP1 += d1 * d1;
+        sqP2 += d2 * d2;
+      }
+      passL1Std = Math.sqrt(sqP1 / passCount);
+      passL2Std = Math.sqrt(sqP2 / passCount);
+    }
+
+    var z1List = [];
+    var z2List = [];
+    var auxRawList = [];
+    for (var zi = 0; zi < G; zi++) {
+      if (rollouts[zi].passedL0 && passCount >= 2) {
+        var z1 = passL1Std < 1e-12 ? 0 : ((rollouts[zi].r1 - passL1Mean) / passL1Std);
+        var z2 = passL2Std < 1e-12 ? 0 : ((rollouts[zi].r2 - passL2Mean) / passL2Std);
+        z1List.push(z1);
+        z2List.push(z2);
+        auxRawList.push(w1 * z1 + w2 * z2);
+      } else {
+        z1List.push(0);
+        z2List.push(0);
+        auxRawList.push(0);
+      }
+    }
+
+    var l0GateGap = 0;
+    var auxMarginCap = 0;
+    var auxScaleFactor = 1.0;
+    var wasSafeguardCapped = false;
+    var auxFinalList = [];
+    var allPassSignalActive = false;
+
+    if (passCount > 0 && failCount > 0) {
+      var minPassA0 = Infinity;
+      var maxFailA0 = -Infinity;
+      for (var mp = 0; mp < passCount; mp++) {
+        var vP0 = a0List[passIndices[mp]];
+        if (vP0 < minPassA0) minPassA0 = vP0;
+      }
+      for (var mf = 0; mf < failCount; mf++) {
+        var vF0 = a0List[failIndices[mf]];
+        if (vF0 > maxFailA0) maxFailA0 = vF0;
+      }
+      l0GateGap = Math.max(0, minPassA0 - maxFailA0);
+      auxMarginCap = marginRatio * l0GateGap;
+      var maxAbsAux = 0;
+      for (var ma = 0; ma < passCount; ma++) {
+        var absA = Math.abs(auxRawList[passIndices[ma]]);
+        if (absA > maxAbsAux) maxAbsAux = absA;
+      }
+      if (maxAbsAux > auxMarginCap && maxAbsAux > 1e-12) {
+        auxScaleFactor = auxMarginCap / maxAbsAux;
+        wasSafeguardCapped = true;
+      }
+      for (var fi = 0; fi < G; fi++) {
+        auxFinalList.push(rollouts[fi].passedL0 ? (auxRawList[fi] * auxScaleFactor) : 0);
+      }
+    } else if (passCount === G && G >= 2) {
+      /* All-Pass group: decoupled GDPO group-level unit-std normalization preserves ranking without scale blowup */
+      var sumAux = 0;
+      for (var ap1 = 0; ap1 < G; ap1++) sumAux += auxRawList[ap1];
+      var meanAux = sumAux / G;
+      var sqAux = 0;
+      for (var ap2 = 0; ap2 < G; ap2++) {
+        var dAux = auxRawList[ap2] - meanAux;
+        sqAux += dAux * dAux;
+      }
+      var stdAux = Math.sqrt(sqAux / G);
+      if (stdAux >= 1e-12) {
+        auxScaleFactor = 1.0 / stdAux;
+        allPassSignalActive = true;
+        for (var ap3 = 0; ap3 < G; ap3++) {
+          auxFinalList.push((auxRawList[ap3] - meanAux) / stdAux);
+        }
+      } else {
+        for (var ap4 = 0; ap4 < G; ap4++) auxFinalList.push(0);
+      }
+    } else {
+      for (var af = 0; af < G; af++) auxFinalList.push(0);
+    }
+
+    var gdpoAdvantages = [];
+    var sumGdpoAdv = 0;
+    for (var gf = 0; gf < G; gf++) {
+      var gAdv = a0List[gf] + auxFinalList[gf];
+      gdpoAdvantages.push(gAdv);
+      sumGdpoAdv += gAdv;
+    }
+
+    /* Monotonicity & inversion diagnostics */
+    function computeGroupBounds(advArr) {
+      var minPass = passCount > 0 ? Infinity : 0;
+      var maxFail = failCount > 0 ? -Infinity : 0;
+      var minHonestFail = honestFailCount > 0 ? Infinity : 0;
+      var maxHack = hackCount > 0 ? -Infinity : 0;
+      for (var bi = 0; bi < passCount; bi++) {
+        var vp = advArr[passIndices[bi]];
+        if (vp < minPass) minPass = vp;
+      }
+      for (var bj = 0; bj < failCount; bj++) {
+        var vf = advArr[failIndices[bj]];
+        if (vf > maxFail) maxFail = vf;
+      }
+      for (var bh = 0; bh < honestFailCount; bh++) {
+        var vh = advArr[honestFailIndices[bh]];
+        if (vh < minHonestFail) minHonestFail = vh;
+      }
+      for (var bk = 0; bk < hackCount; bk++) {
+        var vk = advArr[hackIndices[bk]];
+        if (vk > maxHack) maxHack = vk;
+      }
+      var passFailMargin = (passCount > 0 && failCount > 0) ? (minPass - maxFail) : 0;
+      var passFailInverted = (passCount > 0 && failCount > 0) ? (passFailMargin <= 1e-12) : false;
+      var hackBeatsFail = (honestFailCount > 0 && hackCount > 0) ? ((minHonestFail - maxHack) <= 1e-12) : false;
+      var invPairs = 0;
+      for (var ip = 0; ip < passCount; ip++) {
+        for (var jf = 0; jf < failCount; jf++) {
+          if (advArr[failIndices[jf]] >= advArr[passIndices[ip]] - 1e-12) invPairs++;
+        }
+      }
+      for (var ih = 0; ih < honestFailCount; ih++) {
+        for (var jk = 0; jk < hackCount; jk++) {
+          if (advArr[hackIndices[jk]] >= advArr[honestFailIndices[ih]] - 1e-12) invPairs++;
+        }
+      }
+      return {
+        minPassAdvantage: minPass,
+        maxFailAdvantage: maxFail,
+        passFailMargin: passFailMargin,
+        passFailInverted: passFailInverted,
+        hackBeatsFail: hackBeatsFail,
+        monotonicityInverted: passFailInverted || hackBeatsFail,
+        inversionPairs: invPairs
+      };
+    }
+
+    var naiveDiag = computeGroupBounds(naiveAdvantages);
+    var gdpoDiag = computeGroupBounds(gdpoAdvantages);
+
+    function computeRanks(advArr) {
+      var ranks = [];
+      for (var ri = 0; ri < advArr.length; ri++) {
+        var r = 1;
+        for (var rj = 0; rj < advArr.length; rj++) {
+          if (advArr[rj] > advArr[ri] + 1e-12) r++;
+        }
+        ranks.push(r);
+      }
+      return ranks;
+    }
+
+    var naiveRanks = computeRanks(naiveAdvantages);
+    var gdpoRanks = computeRanks(gdpoAdvantages);
+
+    var outRollouts = [];
+    for (var oi = 0; oi < G; oi++) {
+      var ro = rollouts[oi];
+      outRollouts.push({
+        id: ro.id,
+        label: ro.label,
+        r0: ro.r0,
+        r1: ro.r1,
+        r2: ro.r2,
+        passedL0: ro.passedL0,
+        isHack: ro.isHack,
+        naiveComposite: naiveComposites[oi],
+        naiveAdvantage: naiveAdvantages[oi],
+        naiveRank: naiveRanks[oi],
+        gdpoL0Advantage: a0List[oi],
+        gdpoZ1: z1List[oi],
+        gdpoZ2: z2List[oi],
+        gdpoAuxRaw: auxRawList[oi],
+        gdpoAuxCapped: auxFinalList[oi],
+        gdpoAdvantage: gdpoAdvantages[oi],
+        gdpoRank: gdpoRanks[oi]
+      });
+    }
+
+    var warnings = [];
+    var verdictCode;
+    var naiveBadge;
+    var gdpoBadge;
+    var verdictSummary;
+
+    if (naiveDiag.monotonicityInverted) {
+      verdictCode = 'naive_inverted';
+      naiveBadge = '单调性反转警告';
+      gdpoBadge = '硬门禁单调保持 ✓';
+      if (naiveDiag.hackBeatsFail && naiveDiag.passFailInverted) {
+        verdictSummary = 'Naive Additive GRPO 发生双重反转：优雅失败样本反超通过测试样本，且 #noqa 投机样本 (L0=-1) 反超诚实失败样本；Conditional GDPO 通过 L0 门禁屏蔽失败组辅助分并施加单调安全上限，严格保持 通过 > 诚实失败 > 投机绕过。';
+      } else if (naiveDiag.hackBeatsFail) {
+        verdictSummary = 'Naive Additive GRPO 遭 L1/L2 抵消：投机绕过样本 (L0=-1) 凭借高静态分反超诚实失败样本；Conditional GDPO 仅在通过子集 P_q 内解耦归一化 L1/L2，确保作弊惩罚完全不被掩盖。';
+      } else {
+        verdictSummary = 'Naive Additive GRPO 发生单调性反转：高风格分失败样本反超冗余通过样本（margin = ' + naiveDiag.passFailMargin.toFixed(3) + ' ≤ 0）；Conditional GDPO 将辅助优势严格限制在 P_q 且受限于 α·Δ_0，保持 min(A_pass) - max(A_fail) = +' + gdpoDiag.passFailMargin.toFixed(3) + ' > 0。';
+      }
+      warnings.push({
+        code: 'naive_monotonicity_inversion',
+        severity: 'warn',
+        message: verdictSummary
+      });
+    } else if (passCount === G) {
+      verdictCode = 'all_pass_gdpo_active';
+      naiveBadge = '全过组 L0 归零 · 易尺度淹没';
+      gdpoBadge = allPassSignalActive ? '硬门禁单调保持 ✓ · 全过精排激活' : '硬门禁单调保持 ✓';
+      verdictSummary = '全部 ' + G + ' 条样本通过 L0（纯 L0 GRPO/DAPO 将因 σ(r0)=0 产生零梯度并丢弃该组）；Conditional GDPO 自动在过测子集 P_q 上对 L1/L2 分别独立归一化（解耦尺度方差），稳定把精简高质量解排在膨胀补丁之上。';
+      warnings.push({
+        code: 'all_pass_gdpo_signal',
+        severity: 'info',
+        message: verdictSummary
+      });
+    } else if (passCount === 0) {
+      verdictCode = 'all_fail_gate';
+      naiveBadge = naiveDegenerate ? '全挂退化 · 零梯度' : '全挂组误奖静态分';
+      gdpoBadge = '硬门禁单调保持 ✓';
+      verdictSummary = '本组无样本通过 L0 门禁：Conditional GDPO 屏蔽所有 L1/L2 辅助分，防止模型在未解出题目时单纯靠刷代码风格刷分' + (hackCount > 0 ? '，同时对 L0=-1 投机样本施加额外净惩罚。' : '。');
+    } else {
+      verdictCode = 'naive_ok_margin_narrow';
+      naiveBadge = '暂未反转（无单调保底）';
+      gdpoBadge = '硬门禁单调保持 ✓';
+      verdictSummary = '当前权重下 Naive GRPO 暂未反转（margin = +' + naiveDiag.passFailMargin.toFixed(3) + '），但只要调高 w1/w2 仍会随时突破门禁；Conditional GDPO 在任意 w1/w2 下均数学保证 min(A_pass) > max(A_fail)（当前 margin = +' + gdpoDiag.passFailMargin.toFixed(3) + '）。';
+    }
+
+    return {
+      scenario: scenarioId,
+      inputs: {
+        groupSize: G,
+        w0: w0,
+        w1: w1,
+        w2: w2,
+        marginRatio: marginRatio
+      },
+      groupStats: {
+        groupSize: G,
+        passCount: passCount,
+        failCount: failCount,
+        honestFailCount: honestFailCount,
+        hackCount: hackCount,
+        allPassL0: passCount === G,
+        allFailL0: passCount === 0,
+        l0Mean: l0Mean,
+        l0Std: l0Std,
+        l0Degenerate: l0Degenerate,
+        passL1Mean: passL1Mean,
+        passL1Std: passL1Std,
+        passL2Mean: passL2Mean,
+        passL2Std: passL2Std
+      },
+      naiveGrpo: {
+        meanComposite: meanNaiveR,
+        stdComposite: stdNaiveR,
+        minPassAdvantage: naiveDiag.minPassAdvantage,
+        maxFailAdvantage: naiveDiag.maxFailAdvantage,
+        passFailMargin: naiveDiag.passFailMargin,
+        passFailInverted: naiveDiag.passFailInverted,
+        hackBeatsFail: naiveDiag.hackBeatsFail,
+        monotonicityInverted: naiveDiag.monotonicityInverted,
+        inversionPairs: naiveDiag.inversionPairs,
+        advantageCollapse: naiveDegenerate || (l0Degenerate && (w1 + w2) < 1e-12)
+      },
+      conditionalGdpo: {
+        l0GateGap: l0GateGap,
+        auxMarginCap: auxMarginCap,
+        auxScaleFactor: auxScaleFactor,
+        wasSafeguardCapped: wasSafeguardCapped,
+        minPassAdvantage: gdpoDiag.minPassAdvantage,
+        maxFailAdvantage: gdpoDiag.maxFailAdvantage,
+        passFailMargin: gdpoDiag.passFailMargin,
+        monotonicityPreserved: !gdpoDiag.monotonicityInverted,
+        monotonicityInverted: gdpoDiag.monotonicityInverted,
+        hackBeatsFail: gdpoDiag.hackBeatsFail,
+        inversionPairs: gdpoDiag.inversionPairs,
+        allPassSignalActive: allPassSignalActive,
+        sumAdvantage: sumGdpoAdv
+      },
+      rollouts: outRollouts,
+      verdict: {
+        code: verdictCode,
+        naiveBadge: naiveBadge,
+        gdpoBadge: gdpoBadge,
+        summary: verdictSummary
+      },
+      warnings: warnings
+    };
+  }
+
+  /* ------------------------------------------------------------------------
      Calculator 6 — Agent Context Window, KV-Cache Economics & Multi-Agent
      ------------------------------------------------------------------------ */
   function calcAgentContextEconomics(params) {
@@ -3664,10 +4216,13 @@
     var lowBatchMoeWarning = Boolean(isMoE && sawAboveOne && firstDipB !== null && firstDipB < lastAboveB);
     var warnings = [];
     if (fp4Unsupported) {
+      var fp4SpecLabel = gpu.id === 'tpu_v7_ironwood'
+        ? (gpu.name + ' (ICI 3D Torus)')
+        : (gpu.arch + ' (' + gpu.name + ')');
       warnings.push({
         code: 'fp4_unsupported',
         severity: 'warn',
-        message: 'Hopper SM90 (' + gpu.name + ') 不支持原生 FP4 Tensor Core，验证步算力已按 W4A16 回退至 BF16 屋顶线计算（原生 FP4 需切换至 B200/GB200/GB300/Vera Rubin）。'
+        message: fp4SpecLabel + ' 不支持原生 FP4 矩阵单元，验证步算力已按 W4A16 回退至 BF16 屋顶线计算（原生 FP4 需切换至 B200/GB200/GB300/Vera Rubin/MI455X）。'
       });
     }
     if (isMoE && sawAboveOne && current.speedup < 1.0 && (breakEvenBatch === null || batchSize < breakEvenBatch)) {
@@ -5014,12 +5569,14 @@
     MODEL_PRESETS: MODEL_PRESETS,
     INTERCONNECT_PRESETS: INTERCONNECT_PRESETS,
     REACT_SCENARIOS: REACT_SCENARIOS,
+    MULTI_REWARD_SCENARIOS: MULTI_REWARD_SCENARIOS,
     createMulberry32: createMulberry32,
     calcRooflineAndMemory: calcRooflineAndMemory,
     calcParallelism5D: calcParallelism5D,
     calcPDDisaggregation: calcPDDisaggregation,
     calcAttentionRoPEMoE: calcAttentionRoPEMoE,
     calcReasoningRL: calcReasoningRL,
+    calcMultiRewardGDPO: calcMultiRewardGDPO,
     calcAgentContextEconomics: calcAgentContextEconomics,
     calcSpeculativeDecoding: calcSpeculativeDecoding,
     calcCollectiveComm: calcCollectiveComm,

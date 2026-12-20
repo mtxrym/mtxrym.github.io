@@ -1590,11 +1590,28 @@ process.stdout.write(JSON.stringify({
         self.assertTrue(data["umdCalcReady"], "CalcEngine UMD 必须导出 ready === true")
         self.assertEqual(
             set(data["gpuPresets"]),
-            {"h100_sxm", "h200_sxm", "hgx_b200", "gb200_gpu", "gb300_gpu", "vera_rubin_gpu"},
+            {
+                "h100_sxm",
+                "h200_sxm",
+                "hgx_b200",
+                "gb200_gpu",
+                "gb300_gpu",
+                "vera_rubin_gpu",
+                "amd_mi455x",
+                "tpu_v7_ironwood",
+            },
         )
         self.assertEqual(
             set(data["modelPresets"]),
-            {"llama3_70b", "deepseek_v3", "qwen3_next_80b", "kimi_k2", "kimi_linear_48b", "gemma3_27b"},
+            {
+                "llama3_70b",
+                "deepseek_v3",
+                "qwen3_next_80b",
+                "kimi_k2",
+                "kimi_linear_48b",
+                "gemma3_27b",
+                "qwen4_35b_a3b",
+            },
         )
         self.assertEqual(
             set(data["interconnectPresets"]),
@@ -3739,6 +3756,96 @@ process.stdout.write(JSON.stringify({
         sc.feed(svg_sample)
         sc.close()
         self.assertEqual(sc.svg_text_font_sizes, [8.0, 8.0, 9.0, 0.5, 12.0, 9.0, 8.0, 8.0, 6.0])
+
+    def test_h2_2026_expansion_content_and_calc_contracts(self):
+        """校验 2026 H2 全量更新：13 个新增章节锚点、MI455X/Ironwood/Qwen4 预设及 Calc 5 GDPO 数学不变量。"""
+        expected_anchors = [
+            ("content-overview.js", "token-economics-four-metrics"),
+            ("content-infra.js", "a1-hetero-racks-2026"),
+            ("content-infra.js", "a3-late2026-serving-ops"),
+            ("content-infra-2.js", "a5-ualink-open-scaleup"),
+            ("content-training.js", "b1-engram-mhc-qwen4"),
+            ("content-training-2.js", "b4-mopd-distilled-rl"),
+            ("content-training-2.js", "b4-multi-reward-code-quality"),
+            ("content-training-2.js", "b6-bitwise-sleep-infra"),
+            ("content-agent.js", "c3-skills-over-mcp-aaif"),
+            ("content-agent-2.js", "c4-openai-harness-gc"),
+            ("content-agent-2.js", "c4-streaming-video-gui"),
+            ("content-agent-2.js", "c5-anthropic-43k-graph-eng"),
+            ("content-agent-2.js", "c6-code-quality-benchmarks-2026"),
+        ]
+        for fname, anchor in expected_anchors:
+            txt = (LLM_JS_DIR / fname).read_text(encoding="utf-8")
+            self.assertIn(f'id="{anchor}"', txt, f"{fname} 缺少 2026 H2 新增锚点 id=\"{anchor}\"")
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node 未安装，跳过 2026 H2 calc-engine Node 校验")
+
+        node_script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+const mi = CE.calcRooflineAndMemory({ gpu: 'amd_mi455x', model: 'deepseek_v3', precision: 'fp4', batchSize: 16, seqLen: 8192 });
+const tpu = CE.calcRooflineAndMemory({ gpu: 'tpu_v7_ironwood', model: 'llama3_70b', precision: 'fp4', batchSize: 16, seqLen: 8192 });
+const q4 = CE.calcRooflineAndMemory({ gpu: 'gb300_gpu', model: 'qwen4_35b_a3b', precision: 'fp8', batchSize: 1, seqLen: 1048576 });
+
+const gMixed = CE.calcMultiRewardGDPO({ scenario: 'mixed_gate', w0: 1.0, w1: 0.60, w2: 0.65, marginRatio: 0.45 });
+const gAllPass = CE.calcMultiRewardGDPO({ scenario: 'all_pass_quality', w0: 1.0, w1: 0.60, w2: 0.65, marginRatio: 0.45 });
+const gHack = CE.calcMultiRewardGDPO({ scenario: 'hack_attempt', w0: 1.0, w1: 0.60, w2: 0.65, marginRatio: 0.45 });
+const gHostile = CE.calcMultiRewardGDPO({ scenario: 'mixed_gate', w0: Number.MIN_VALUE, w1: NaN, w2: Infinity, marginRatio: -5 });
+
+function collectNonFinite(val, pth, out) {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) out.push(pth + '=' + String(val));
+  } else if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) collectNonFinite(val[i], pth + '[' + i + ']', out);
+  } else if (val && typeof val === 'object') {
+    for (const k of Object.keys(val)) collectNonFinite(val[k], pth + '.' + k, out);
+  }
+}
+const bad = [];
+collectNonFinite({ mi, tpu, q4, gMixed, gAllPass, gHack, gHostile }, 'root', bad);
+
+process.stdout.write(JSON.stringify({
+  bad,
+  miRidgeFp4: mi.hardware.ridgePoint,
+  tpuWarnings: (tpu.warnings || []).map(w => w.code),
+  q4KvGiB: q4.kv.perSeqGiB,
+  q4HostNote: (q4.model && q4.model.hostMemoryNote) || '',
+  hasGdpoFn: typeof CE.calcMultiRewardGDPO === 'function',
+  mixedNaiveInversion: gMixed.naiveGrpo.monotonicityInverted,
+  mixedGdpoPreserved: gMixed.conditionalGdpo.monotonicityPreserved,
+  mixedGdpoMargin: gMixed.conditionalGdpo.passFailMargin,
+  allPassSignal: gAllPass.conditionalGdpo.allPassSignalActive,
+  allPassRankSpread: gAllPass.rollouts[0].gdpoAdvantage - gAllPass.rollouts[gAllPass.rollouts.length - 1].gdpoAdvantage,
+  hackNaiveInversion: gHack.naiveGrpo.monotonicityInverted,
+  hackGdpoPreserved: gHack.conditionalGdpo.monotonicityPreserved,
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", node_script, str(ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, f"2026 H2 calc-engine 校验失败: {proc.stderr or proc.stdout}")
+        d = json.loads(proc.stdout)
+        self.assertEqual(d["bad"], [], f"检测到非有限值: {d['bad'][:10]}")
+        self.assertTrue(d["hasGdpoFn"])
+        self.assertAlmostEqual(d["miRidgeFp4"], 40000.0 / 19.6, delta=0.5)
+        self.assertIn("fp4_unsupported", d["tpuWarnings"])
+        self.assertGreater(d["q4KvGiB"], 5.0)
+        self.assertLess(d["q4KvGiB"], 8.5)
+        self.assertIn("20B", d["q4HostNote"])
+        self.assertTrue(d["mixedNaiveInversion"], "mixed_gate 下 Naive GRPO 应复现单调性反转")
+        self.assertTrue(d["mixedGdpoPreserved"], "mixed_gate 下 Conditional GDPO 必须保持硬门禁单调性")
+        self.assertGreater(d["mixedGdpoMargin"], 0.2)
+        self.assertTrue(d["allPassSignal"], "all_pass_quality 下 Conditional GDPO 应激活全过质量排序信号")
+        self.assertGreater(d["allPassRankSpread"], 1.5)
+        self.assertTrue(d["hackNaiveInversion"], "hack_attempt 下 Naive GRPO 应复现单调性反转")
+        self.assertTrue(d["hackGdpoPreserved"], "hack_attempt 下 Conditional GDPO 必须保持硬门禁单调性")
 
     def test_stdlib_only_imports_ast(self):
         """AST 自检：tests/test_llm_guide.py 仅导入 Python 标准库，零 Playwright / 第三方依赖。"""
