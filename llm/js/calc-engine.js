@@ -246,19 +246,19 @@
       hbmType: 'HBM4',
       hbmGB: 432,
       hbmRawGB: 432,
-      hbmBwTBps: 19.60,
-      hbmBwNote: 'AMD Helios 72-GPU 机柜单卡 432 GB HBM4（1.5× Vera Rubin 显存容量），19.6 TB/s 带宽，UALink 72 卡开放互联域',
-      bf16DenseTflops: 10000,
-      fp8DenseTflops: 20000,
-      fp4DenseTflops: 40000,
-      sparseTflops: { bf16: 20000, fp8: 40000, fp4: 80000 },
+      hbmBwTBps: 23.30,
+      hbmBwNote: 'AMD Helios 72-GPU 机柜单卡 432 GB HBM4（1.5× Vera Rubin 显存容量），官方峰值带宽 23.3 TB/s（早期 compute-tray 文档口径为 19.6 TB/s），原生 4-bit 格式为 OCP MXFP4，Scale-Up 互联采用 UALoE (UALink over Ethernet) 3.6 TB/s 双向/卡（Helios 72 卡整柜 260 TB/s）。',
+      bf16DenseTflops: 5000,
+      fp8DenseTflops: 20100,
+      fp4DenseTflops: 40300,
+      sparseTflops: { bf16: 10100, fp8: null, fp4: null },
       supportsFp4: true,
       nvlinkGen: 6,
       nvlinkBwGBps: 3600,
       nvlinkUnidirGBps: 1800,
       nvlinkDomain: 72,
       tdpW: 2000,
-      denseVsSparseNote: '所有计算以 Dense 算力为基准（10,000 BF16 / 20,000 FP8 / 40,000 FP4 TFLOPS）；2:4 结构化稀疏标称值为 2× Dense，CDNA Next + 432 GB HBM4 专为超大 MoE 与百万级长上下文推理打造。'
+      denseVsSparseNote: '所有计算以 Dense 算力为基准（5,000 BF16 / 20,100 FP8 / 40,300 OCP MXFP4 Dense TFLOPS）；AMD 官方仅公布 BF16/FP16 的 2:4 稀疏标称值（10,100 T），未公布 FP8/MXFP4 的 2:4 稀疏倍增；原生 4-bit 为 OCP MXFP4（非 NVIDIA NVFP4）。'
     },
     tpu_v7_ironwood: {
       id: 'tpu_v7_ironwood',
@@ -268,8 +268,8 @@
       hbmType: 'HBM3e',
       hbmGB: 192,
       hbmRawGB: 192,
-      hbmBwTBps: 7.40,
-      hbmBwNote: '2026 年 3 月 GA 规格：单芯片 192 GB HBM3e / 7.4 TB/s 带宽，1.2 TB/s 双向 ICI 3D Torus 互联（单 Pod 最高 9,216 芯片）',
+      hbmBwTBps: 7.38,
+      hbmBwNote: '2026 年 3 月 GA 规格（TPU7x）：双芯粒 2×96 GiB（单芯片 192 GiB HBM3e，JAX 每芯片暴露 2 个逻辑设备）/ 7.38 TB/s（7,380 GB/s）带宽，1.2 TB/s 双向 ICI 3D Torus 互联（单 Pod 最高 9,216 芯片）。',
       bf16DenseTflops: 2307,
       fp8DenseTflops: 4614,
       fp4DenseTflops: null,
@@ -470,10 +470,10 @@
     },
     qwen4_35b_a3b: {
       id: 'qwen4_35b_a3b',
-      name: 'Qwen4-35B-A3B (35B MoE + 20B Host N-gram, 3:1 GDN+QSA)',
+      name: 'Qwen4-35B-A3B (35B MoE + 20.5B Host N-gram, 3:1 GDN+QSA)',
       shortName: 'Qwen4-35B-A3B',
       totalParams: 35e9,
-      activeParams: 3e9,
+      activeParams: 3.8e9,
       layers: 40,
       hiddenDim: 2048,
       numHeads: 16,
@@ -497,8 +497,8 @@
       topKExperts: 8,
       numSharedExperts: 1,
       moeLayers: 40,
-      hostNgramParams: 20e9,
-      hostMemoryNote: 'Qwen4-35B-A3B（2026-12）另配 20B 锁页主机内存（Pinned Host DRAM）N-gram 查表（不占 GPU HBM）；40 层 = 10 组 × [3 层 Gated DeltaNet + 1 层 QSA 稀疏注意力]（16 Q / 2 KV 头, d_h=256），原生 NVFP4 KV 使 1M 上下文纯 KV 约 5.65 GiB（含 QSA 块索引与分页开销约 ~8 GiB）。'
+      hostNgramParams: 20.5e9,
+      hostMemoryNote: 'Qwen4-35B-A3B（2026-12，原生多模态文本/图像/视频）~3.8B 实测激活（标称 A3B），另配 20.5B (标称 20B) 锁页主机内存（Pinned Host DRAM）PLE / N-gram 查表（不占 GPU HBM，总计 ~56B）；40 层 = 10 组 × [3 层 Gated DeltaNet + 1 层 QSA 稀疏注意力]（16 Q / 2 KV 头, d_h=256），原生 NVFP4 KV 使 1M 上下文纯 KV 约 5.65 GiB（含 QSA 块索引与分页开销约 ~8 GiB）。'
     }
   };
 
@@ -914,7 +914,7 @@
       warnings.push({
         code: 'fp4_unsupported',
         severity: 'warn',
-        message: fp4HwLabel + ' 不支持原生 FP4 矩阵单元，已按 W4A16 反量化至 BF16 算力上限计算（原生 FP4 需切换至 B200/GB200/GB300/Vera Rubin/MI455X）。'
+        message: fp4HwLabel + ' 不支持原生 FP4 矩阵单元，已按 W4A16 反量化至 BF16 算力上限计算（原生 FP4 (NVFP4/MXFP4) 需切换至 B200/GB200/GB300/Vera Rubin/MI455X）。'
       });
     }
 
@@ -4222,7 +4222,7 @@
       warnings.push({
         code: 'fp4_unsupported',
         severity: 'warn',
-        message: fp4SpecLabel + ' 不支持原生 FP4 矩阵单元，验证步算力已按 W4A16 回退至 BF16 屋顶线计算（原生 FP4 需切换至 B200/GB200/GB300/Vera Rubin/MI455X）。'
+        message: fp4SpecLabel + ' 不支持原生 FP4 矩阵单元，验证步算力已按 W4A16 回退至 BF16 屋顶线计算（原生 FP4 (NVFP4/MXFP4) 需切换至 B200/GB200/GB300/Vera Rubin/MI455X）。'
       });
     }
     if (isMoE && sawAboveOne && current.speedup < 1.0 && (breakEvenBatch === null || batchSize < breakEvenBatch)) {
