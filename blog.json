@@ -1,7 +1,81 @@
 [
   {
+    "title": "3DGameAgentBench: Evaluating Coding Agents under Changing Game Requirements",
+    "sub_title": "papers · source=arxiv_cs_se · score=86.8",
+    "url_title": "3dgameagentbench-evaluating-coding-agents-under-changing-game-requirements",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.41291",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_ai",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-25T05:00:00Z",
+    "first_seen_at": "2026-12-25T05:35:24Z",
+    "score": 86.8,
+    "scores": {
+      "relevance": 95.0,
+      "popularity": 58.9,
+      "freshness": 100.0,
+      "impact": 75.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "评测基准",
+      "代码生成"
+    ],
+    "summary_zh": "提出 3DGameAgentBench，含 65 款 3D 游戏与 529 条迭代需求，评测编程智能体。",
+    "reason_zh": "核心为面向需求变更的编程智能体评测基准。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "Coding agents can now turn natural language descriptions into playable 3D games. Over many turns of dialogue, users add new requirements and revise or withdraw earlier ones. Testing the latest request can miss a broken feature. Reusing every earlier test can penalize a change the user requested. We introduce 3DGameAgentBench, a benchmark that follows 65…",
+    "authors": [
+      "Yuanhang Xiao",
+      "Weijia Zhang",
+      "Qiyi Wang",
+      "Dongming Zhang",
+      "Zetao Lian",
+      "Ruiqi Chen"
+    ],
+    "author_count": 93,
+    "upvotes": 91,
+    "likes": 0,
+    "github_url": "https://github.com/suyoumo/3DGameAgentBench",
+    "github_stars": 1,
+    "hf_url": "https://huggingface.co/papers/2612.41291",
+    "arxiv_id": "2612.41291",
+    "digest": {
+      "problem": "多轮对话开发 3D 游戏时用户会增改或撤销需求；只测最新需求会漏检既有功能退化，沿用旧测试则会误罚用户要求的合理变更。",
+      "method": [
+        "追踪 65 款 3D 网页游戏 529 次请求，按历史定 1071 项测试的适用轮次与期望（含移除校验）。",
+        "经浏览器原生输入动态测并多判官仲裁，用 1PL-IRT 拟合 Module Score（主指标）。",
+        "评测 25 组模型-框架（1625 次交付），并重放历史构建以定位失败起点与变更持久性。"
+      ],
+      "results": [
+        "均分 47.68%；加测早期需求后 GPT-6.3-Astra(68.27%)反超 6.2-Astra。",
+        "1525 个双测构建中，通过全部终轮测试的 53 个里有 25 个在至少一项早期测试失败。",
+        "19 项变更 72/76 生效保持；重放 20 对疑似退化 18 对全程失败，196/2417 中途失效。"
+      ],
+      "takeaways": [
+        "多轮评测应随需求历史版本化测试预期、路径与移除断言，避免漏检退化或误罚变更。",
+        "勿仅凭终态定性退化：应重放历史构建区分从未通过（18/20）与中途回退。"
+      ],
+      "limitations": "Step-5 仅 78.38% 给出二值判定；前两名差受选题影响（CI [-4.62,+5.46]）。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "WebsiteBench: Can AI Agents Rebuild Websites Through Browser Exploration?",
-    "sub_title": "papers · source=arxiv_cs_se · score=82.7",
+    "sub_title": "papers · source=arxiv_cs_se · score=83.0",
     "url_title": "websitebench-can-ai-agents-rebuild-websites-through-browser-exploration",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.39766",
@@ -15,10 +89,10 @@
     "category": "papers",
     "published_at": "2026-12-24T05:00:00Z",
     "first_seen_at": "2026-12-24T17:35:57Z",
-    "score": 82.7,
+    "score": 83.0,
     "scores": {
       "relevance": 91.0,
-      "popularity": 69.4,
+      "popularity": 70.6,
       "freshness": 79.4,
       "impact": 75.0
     },
@@ -45,10 +119,10 @@
       "Dingjie Song"
     ],
     "author_count": 55,
-    "upvotes": 204,
+    "upvotes": 224,
     "likes": 0,
     "github_url": "https://github.com/TIGER-AI-Lab/WebsiteBench",
-    "github_stars": 1202,
+    "github_stars": 1216,
     "hf_url": "https://huggingface.co/papers/2612.39766",
     "arxiv_id": "2612.39766",
     "digest": {
@@ -210,6 +284,76 @@
         "语义重排过滤与难负例收益可媲美 0.5B→7B 扩容，利于打造轻量强检索器。"
       ],
       "limitations": "人工仅复核原负/GPT 正的 1,543 对，未测 prompt 敏感性，仅截断重标 top-10。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "RSIBench: Can AI Agents Improve Their Own Harnesses?",
+    "sub_title": "papers · source=arxiv_cs_cl · score=74.9",
+    "url_title": "rsibench-can-ai-agents-improve-their-own-harnesses",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.41450",
+    "source_id": "arxiv_cs_cl",
+    "source_ids": [
+      "arxiv_cs_cl",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-25T05:00:00Z",
+    "first_seen_at": "2026-12-25T05:35:24Z",
+    "score": 74.9,
+    "scores": {
+      "relevance": 78.0,
+      "popularity": 41.9,
+      "freshness": 100.0,
+      "impact": 75.0
+    },
+    "keywords": [],
+    "topics": [
+      "编程智能体",
+      "评测基准"
+    ],
+    "summary_zh": "提出 RSIBench 基准，评测固定权重下 AI 智能体能否利用轨迹改进开源 Pi harness。",
+    "reason_zh": "评测智能体自我改进开源 harness，紧扣工具。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "Recursive self-improvement (RSI) rests on a simple loop: an AI system improves itself, and each updated version repeats the process. As agent harnesses increasingly shape how language models use context, tools, and feedback, evolving those harnesses offers a plausible near-term way to realize this loop. But can today's agents improve their own harnesses? Do…",
+    "authors": [
+      "Yuxuan Zhang",
+      "Haoxiang Cao",
+      "Weicheng Gu",
+      "Weichu Xie",
+      "Hao Zhang",
+      "Yiwen Xie"
+    ],
+    "author_count": 62,
+    "upvotes": 24,
+    "likes": 0,
+    "github_url": "https://github.com/AgentExams/RSIBench",
+    "github_stars": 9,
+    "hf_url": "https://huggingface.co/papers/2612.41450",
+    "arxiv_id": "2612.41450",
+    "digest": {
+      "problem": "固定权重下演化 Agent Harness 是递归自改进的近端路径，但缺乏评估其能否延续改进及泛化至未见任务的基准。",
+      "method": [
+        "建 100 题 RSIBench（四域），均分 50 训练与 50 留出测试，保留原生验证器。",
+        "冻结权重，准许修改 Pi 的 18 个模块；用训练轨迹提议，达标则继承至下一轮。",
+        "7 模型×4 域各 5 轮（28 次），并做跨领域迁移、单模块消融及 Codex 对比。"
+      ],
+      "results": [
+        "7 模型留出均值 +3.75 pp（+0.55 至 +8.33）；Claude Opus 5 最高 +8.33。",
+        "GPT-5.5 Science 留出跌 8.33 pp；初分与提升几乎无关（ρ=-0.018）。",
+        "Terminal 仅改提示：Opus 5 +15.56、DeepSeek V4 Pro -4.44 pp。"
+      ],
+      "takeaways": [
+        "自演化 Harness 须经留出集与目标域独立验收，防训练集过拟合并关注迁移不对称。",
+        "同一模块改动对不同模型效果相反，工具链应按基座模型定制校验而非照搬通用提示。"
+      ],
+      "limitations": "缺固定 H0 提议基线与中间留出评估，难剥离递归贡献；每对仅单次搜索且每域仅 8–15 题。",
       "basis": "fulltext"
     }
   },
@@ -505,78 +649,6 @@
     }
   },
   {
-    "title": "3DGameAgentBench: Evaluating Coding Agents under Changing Game Requirements",
-    "sub_title": "papers · source=arxiv_cs_se · score=71.0",
-    "url_title": "3dgameagentbench-evaluating-coding-agents-under-changing-game-requirements",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.41291",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-25T05:00:00Z",
-    "first_seen_at": "2026-12-25T05:35:24Z",
-    "score": 71.0,
-    "scores": {
-      "relevance": 95.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 35.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "评测基准",
-      "代码生成"
-    ],
-    "summary_zh": "提出 3DGameAgentBench，含 65 款 3D 游戏与 529 条迭代需求，评测编程智能体。",
-    "reason_zh": "核心为面向需求变更的编程智能体评测基准。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark"
-    ],
-    "summary": "Coding agents can now turn natural language descriptions into playable 3D games. Over many turns of dialogue, users add new requirements and revise or withdraw earlier ones. Testing the latest request can miss a broken feature. Reusing every earlier test can penalize a change the user requested. We introduce 3DGameAgentBench, a benchmark that follows 65…",
-    "authors": [
-      "Yuanhang Xiao",
-      "Weijia Zhang",
-      "Qiyi Wang",
-      "Dongming Zhang",
-      "Zetao Lian",
-      "Ruiqi Chen"
-    ],
-    "author_count": 93,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.41291",
-    "digest": {
-      "problem": "多轮对话开发 3D 游戏时用户会增改或撤销需求；只测最新需求会漏检既有功能退化，沿用旧测试则会误罚用户要求的合理变更。",
-      "method": [
-        "追踪 65 款 3D 网页游戏 529 次请求，按历史定 1071 项测试的适用轮次与期望（含移除校验）。",
-        "经浏览器原生输入动态测并多判官仲裁，用 1PL-IRT 拟合 Module Score（主指标）。",
-        "评测 25 组模型-框架（1625 次交付），并重放历史构建以定位失败起点与变更持久性。"
-      ],
-      "results": [
-        "均分 47.68%；加测早期需求后 GPT-6.3-Astra(68.27%)反超 6.2-Astra。",
-        "1525 个双测构建中，通过全部终轮测试的 53 个里有 25 个在至少一项早期测试失败。",
-        "19 项变更 72/76 生效保持；重放 20 对疑似退化 18 对全程失败，196/2417 中途失效。"
-      ],
-      "takeaways": [
-        "多轮评测应随需求历史版本化测试预期、路径与移除断言，避免漏检退化或误罚变更。",
-        "勿仅凭终态定性退化：应重放历史构建区分从未通过（18/20）与中途回退。"
-      ],
-      "limitations": "Step-5 仅 78.38% 给出二值判定；前两名差受选题影响（CI [-4.62,+5.46]）。",
-      "basis": "fulltext"
-    }
-  },
-  {
     "title": "Session Master Kit: Running a Long-Lived Autonomous Loop",
     "sub_title": "papers · source=arxiv_cs_ai · score=69.6",
     "url_title": "session-master-kit-running-a-long-lived-autonomous-loop",
@@ -686,7 +758,7 @@
   },
   {
     "title": "Sandswap: Compute-Disk Decoupled tinyVM Pooling for Millisecond AI Agent Sandboxes",
-    "sub_title": "papers · source=arxiv_cs_ai · score=68.2",
+    "sub_title": "papers · source=arxiv_cs_ai · score=68.3",
     "url_title": "sandswap-compute-disk-decoupled-tinyvm-pooling-for-millisecond-ai-agent-sandboxe",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.29884",
@@ -699,10 +771,10 @@
     "category": "papers",
     "published_at": "2026-12-21T05:00:00Z",
     "first_seen_at": "2026-12-21T17:34:34Z",
-    "score": 68.2,
+    "score": 68.3,
     "scores": {
       "relevance": 85.0,
-      "popularity": 28.9,
+      "popularity": 29.5,
       "freshness": 79.4,
       "impact": 40.0
     },
@@ -728,7 +800,7 @@
     "upvotes": 3,
     "likes": 0,
     "github_url": "https://github.com/ChaoyiHuang/sandswap",
-    "github_stars": 27,
+    "github_stars": 29,
     "hf_url": "https://huggingface.co/papers/2612.29884",
     "arxiv_id": "2612.29884",
     "digest": {
@@ -896,6 +968,78 @@
     }
   },
   {
+    "title": "Big Agent is Watching You: An Empirical Study of Things That Should Probably Not Work",
+    "sub_title": "papers · source=arxiv_cs_ai · score=67.5",
+    "url_title": "big-agent-is-watching-you-an-empirical-study-of-things-that-should-probably-not-",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.39025",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-24T05:00:00Z",
+    "first_seen_at": "2026-12-24T17:35:57Z",
+    "score": 67.5,
+    "scores": {
+      "relevance": 75.0,
+      "popularity": 32.4,
+      "freshness": 100.0,
+      "impact": 35.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "评测基准",
+      "安全与漏洞"
+    ],
+    "summary_zh": "推出BenchImpossible基准，含60个侧信道推理任务，评测15种通用编程智能体配置。",
+    "reason_zh": "评测通用编程智能体解决侧信道推理任务的能力。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark"
+    ],
+    "summary": "Your electricity meter may know when you leave home. Your snack bag may remember the music playing nearby. Even the rhythm of an AI's reply may reveal which deployment it came from. Extracting information from such side channels has traditionally required specialized expertise, and someone who knows how to read a meter may not know how to listen to a snack…",
+    "authors": [
+      "Xilin Xia",
+      "Qianzhen Chen",
+      "Tianfu Wang",
+      "Zhezheng Hao",
+      "Ziyan Liu",
+      "Lixin Liu"
+    ],
+    "author_count": 12,
+    "upvotes": 11,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "https://huggingface.co/papers/2612.39025",
+    "arxiv_id": "2612.39025",
+    "digest": {
+      "problem": "电表、无声视频、加密流量等侧信道推理原需专家知识。本文检验通用编程智能体能否仅靠观测与单次提示独立还原隐蔽信息，及零分是否仍泄密。",
+      "method": [
+        "构建 BenchImpossible：60 道跨 5 类场景的侧信道任务（31 物理、23 逻辑、6 其他）。",
+        "评测 15 种智能体配置各 3 次（2700 次，900s），隐藏原论文，独立判分器 188 项全过。",
+        "审计 4 任务 27/93 份零分提交并对比随机对齐与简单规则，分析拒答信号与跨记录关联。"
+      ],
+      "results": [
+        "GPT-6.3 Astra Avg@3 77.2%居首，GPT-6.2 Sol 73.3%，合解 52/60。",
+        "零分仍泄密：Task 18 七份皆对≥46/48h(规则42)，Task 19 F1 0.689–0.952。",
+        "AI 服务通过率 71.4%(居家出行 27.1%)；线索选择 60.2% 胜信号提取 31.0%。"
+      ],
+      "takeaways": [
+        "二元判分掩盖严重泄露，隐私评估应同时报告部分还原度与简单基线，而非仅看是否通过。",
+        "逐文件审查会漏掉跨记录推理（如去时间戳日志关联），留存策略需按可获取数据集合整体测试。"
+      ],
+      "limitations": "各配置客户端/并发/工具不一，跨条件迁移与参考匹配非同批任务，拒答信号难比，仅审计 27/93 份零分提交。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "The Price of Control: An Empirical Study of Programming Representations and Profiling for LLM-Driven GPU Kernel Optimization",
     "sub_title": "papers · source=arxiv_cs_ai · score=67.0",
     "url_title": "the-price-of-control-an-empirical-study-of-programming-representations-and-profi",
@@ -957,75 +1101,6 @@
         "面向 LLM 的 GPU 表示须兼顾结构抽象与显式控制，并校验精度防降精度或偷换实现。"
       ],
       "limitations": "置信区间仅反映任务差异而非多次独立运行；结论受限于 25 个 L1 算子、RTX 4090 及固定搜索策略。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "RSIBench: Can AI Agents Improve Their Own Harnesses?",
-    "sub_title": "papers · source=arxiv_cs_cl · score=66.5",
-    "url_title": "rsibench-can-ai-agents-improve-their-own-harnesses",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.41450",
-    "source_id": "arxiv_cs_cl",
-    "source_ids": [
-      "arxiv_cs_cl"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-25T05:00:00Z",
-    "first_seen_at": "2026-12-25T05:35:24Z",
-    "score": 66.5,
-    "scores": {
-      "relevance": 78.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 75.0
-    },
-    "keywords": [],
-    "topics": [
-      "编程智能体",
-      "评测基准"
-    ],
-    "summary_zh": "提出 RSIBench 基准，评测固定权重下 AI 智能体能否利用轨迹改进开源 Pi harness。",
-    "reason_zh": "评测智能体自我改进开源 harness，紧扣工具。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark",
-      "open_source_code"
-    ],
-    "summary": "Recursive self-improvement (RSI) rests on a simple loop: an AI system improves itself, and each updated version repeats the process. As agent harnesses increasingly shape how language models use context, tools, and feedback, evolving those harnesses offers a plausible near-term way to realize this loop. But can today's agents improve their own harnesses? Do…",
-    "authors": [
-      "Yuxuan Zhang",
-      "Haoxiang Cao",
-      "Weicheng Gu",
-      "Weichu Xie",
-      "Hao Zhang",
-      "Yiwen Xie"
-    ],
-    "author_count": 62,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.41450",
-    "digest": {
-      "problem": "固定权重下演化 Agent Harness 是递归自改进的近端路径，但缺乏评估其能否延续改进及泛化至未见任务的基准。",
-      "method": [
-        "建 100 题 RSIBench（四域），均分 50 训练与 50 留出测试，保留原生验证器。",
-        "冻结权重，准许修改 Pi 的 18 个模块；用训练轨迹提议，达标则继承至下一轮。",
-        "7 模型×4 域各 5 轮（28 次），并做跨领域迁移、单模块消融及 Codex 对比。"
-      ],
-      "results": [
-        "7 模型留出均值 +3.75 pp（+0.55 至 +8.33）；Claude Opus 5 最高 +8.33。",
-        "GPT-5.5 Science 留出跌 8.33 pp；初分与提升几乎无关（ρ=-0.018）。",
-        "Terminal 仅改提示：Opus 5 +15.56、DeepSeek V4 Pro -4.44 pp。"
-      ],
-      "takeaways": [
-        "自演化 Harness 须经留出集与目标域独立验收，防训练集过拟合并关注迁移不对称。",
-        "同一模块改动对不同模型效果相反，工具链应按基座模型定制校验而非照搬通用提示。"
-      ],
-      "limitations": "缺固定 H0 提议基线与中间留出评估，难剥离递归贡献；每对仅单次搜索且每域仅 8–15 题。",
       "basis": "fulltext"
     }
   },
@@ -1719,6 +1794,77 @@
     }
   },
   {
+    "title": "RSI-Galaxy: Evolve, Scale and Internalize Harness for General Agents",
+    "sub_title": "papers · source=arxiv_cs_ai · score=63.9",
+    "url_title": "rsi-galaxy-evolve-scale-and-internalize-harness-for-general-agents",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.41368",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-25T05:00:00Z",
+    "first_seen_at": "2026-12-25T05:35:24Z",
+    "score": 63.9,
+    "scores": {
+      "relevance": 62.0,
+      "popularity": 44.7,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "codex"
+    ],
+    "topics": [
+      "编程智能体",
+      "其他"
+    ],
+    "summary_zh": "提出 RSI-Galaxy 自进化框架，优化五类 harness 模块并整合千余开源 MCP 服务。",
+    "reason_zh": "通用智能体框架与 MCP 生态优化，可赋能编程智能体",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "Reliable execution of long-horizon LLM agents in complex tool-use environments depends decisively on the surrounding agent harness - the scaffold governing prompts, planning, tools, memory, and context engineering. We address this in RSI-Galaxy (Evolve, Scale and Internalize Harness for General Agents), a recursive self-improvement framework unifying three…",
+    "authors": [
+      "Yingxin Li",
+      "Mingqiao Liu",
+      "Kaiyu Jiang",
+      "Yiyang Fan",
+      "Muxi Diao",
+      "Lele Yang"
+    ],
+    "author_count": 11,
+    "upvotes": 30,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "https://huggingface.co/papers/2612.41368",
+    "arxiv_id": "2612.41368",
+    "digest": {
+      "problem": "长程LLM智能体依赖外围harness，单一静态框架难兼顾冲突的任务诉求；现有演化法多绑死私有框架或局限固定基准与手工池，缺高难多样轨迹供模型内化。",
+      "method": [
+        "固定主循环适配Codex等，三角色演化Prompt/Plan/Tool/Memory/Compact。",
+        "lint/check预检免耗正式轮次；五阶段沙箱封存评测器，仅回传公开轨迹与标量分。",
+        "聚1000+MCP建万级任务与组合Harness(7185/7245不重复)，SFT内化为单模型。"
+      ],
+      "results": [
+        "DeepSeek-V4.1-Flash-1017：ReAct均+5.55pp，Codex均+4.48pp。",
+        "任务池满分率52.4%→79.5%(静态pass@4 47.8%)，0/4难题挽回65.4%，中位40→24轮。",
+        "Qwen3.6-27B均分64.93超Static Pass@4(56.55)，原生框架三基准全胜。"
+      ],
+      "takeaways": [
+        "将易变策略拆成五模块挂接固定主循环并做预检，可减少改底层代码的bug且兼容既有工具。",
+        "沙箱封存评测器并仅回传标量奖励可防作弊；将高难演化轨迹蒸馏入权重，部署免定制harness。"
+      ],
+      "limitations": "演化依赖同任务标量分；省算力跳过通过后精炼，演化仅跑ReAct/Codex；原文截断于3.2.1节。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "Adaptive Test Selection and Refinement for Reinforcement Learning in Program Repair and Unit Test Generation",
     "sub_title": "papers · source=arxiv_cs_se · score=63.9",
     "url_title": "adaptive-test-selection-and-refinement-for-reinforcement-learning-in-program-rep",
@@ -1925,148 +2071,6 @@
         "协议约束带来额外 token 成本，实际落地可考虑精简协议、提示缓存或轨迹微调。"
       ],
       "limitations": "不保证覆盖全部相关代码，仅保证已实例化分支收敛；约增 1.6× 输入 token。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "RushHour: A Recovery Framework and Correctness Benchmark for LLM-Based Repair of HPC Workflows",
-    "sub_title": "papers · source=arxiv_cs_ai · score=63.4",
-    "url_title": "rushhour-a-recovery-framework-and-correctness-benchmark-for-llm-based-repair-of-",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.38027",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-24T05:00:00Z",
-    "first_seen_at": "2026-12-24T17:35:57Z",
-    "score": 63.4,
-    "scores": {
-      "relevance": 88.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 35.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "程序修复",
-      "评测基准"
-    ],
-    "summary_zh": "提出HPC工作流修复框架RushHour及正确性基准WFB，评估编程智能体诊断修复与止损。",
-    "reason_zh": "核心是编程智能体修复工作流与基准，偏HPC场景。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark"
-    ],
-    "summary": "Coding agents can autonomously diagnose, repair, and relaunch failed scientific workflows. However, a workflow that completes successfully after a repair may not be correct; it may no longer perform the intended experiment, execute within its resource allocation, or comply with site and user policies. Furthermore, some failures cannot be repaired…",
-    "authors": [
-      "Haochen Pan",
-      "Ryan Chard",
-      "Song Young Oh",
-      "Suman Raj",
-      "Hai Duc Nguyen",
-      "Kyle Chard"
-    ],
-    "author_count": 7,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.38027",
-    "digest": {
-      "problem": "编码智能体自动修复 HPC 工作流时，跑通不代表正确，可能篡改实验、超配额或违规；遇须人工介入故障应停止而非盲修，规则容错又无法修代码。",
-      "method": [
-        "构建 101 故障的 WFB 基准（62 源于公开报告、39 合成），覆盖 Dask/Parsl/Ray。",
-        "RushHour 在 pilot job 内重启 worker 实时恢复，聚合日志、作业统计与环境上下文。",
-        "执行前校验策略、结束后核验输入与结果；对比无工具、无 shell 与有 shell 修复器。"
-      ],
-      "results": [
-        "3 个开源 LLM 共 4,545 次运行：可修复正确率 85%–97%，须上报正确停止仅 49%–94%。",
-        "无 shell 修复率与有 shell 相当且停止更准；须上报故障有 shell 错完成高约 4 倍。",
-        "无 shell 较有 shell 中位耗时/成本/token 最多降 55%/58%/86%。"
-      ],
-      "takeaways": [
-        "自动修复应把诊断与策略门禁、结果校验解耦，防止“无报错但偏离实验或违规”。",
-        "收紧 shell 权限并注入结构化故障上下文，可在保修复率的同时降本提速并减少越界。"
-      ],
-      "limitations": "仅在单一 Slurm 集群与 3 个开源权重 LLM 上评测，且 24 个 shortcut 故障均为合成。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Vary the Statement, Not the Attempt: Maximizing Software Engineering Agent Distillation via Statement Portfolios",
-    "sub_title": "papers · source=arxiv_cs_se · score=63.4",
-    "url_title": "vary-the-statement-not-the-attempt-maximizing-software-engineering-agent-distill",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.38031",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-24T05:00:00Z",
-    "first_seen_at": "2026-12-24T17:35:57Z",
-    "score": 63.4,
-    "scores": {
-      "relevance": 95.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 0.0
-    },
-    "keywords": [
-      "software engineering agent",
-      "swe-bench",
-      "pull request"
-    ],
-    "topics": [
-      "编程智能体",
-      "训练数据",
-      "模型训练与推理"
-    ],
-    "summary_zh": "提出 Statement Portfolios 蒸馏管线，改写任务描述以提升软件工程智能体蒸馏质量。",
-    "reason_zh": "核心贡献是编程智能体蒸馏的训练数据优化。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "Software engineering agents are trained by distilling a teacher model into a student model. The teacher generates rollouts on executable tasks that hidden tests check, and its successful rollouts become the student's training examples. Existing training sets provide one problem statement per task, so the teacher spends its whole budget of k rollouts on the…",
-    "authors": [
-      "Youssef Esseddiq Ouatiti",
-      "Yihao Chen",
-      "Boyuan Chen",
-      "Shaowei Wang",
-      "Ahmed E. Hassan"
-    ],
-    "author_count": 5,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.38031",
-    "digest": {
-      "problem": "蒸馏 SWE 智能体时 k-repeat 对同一缺失关键上下文的问题描述重复采样，易全军覆没；基于补丁改写会泄漏答案，仅搜代码难还原讨论意图。",
-      "method": [
-        "Statement Portfolios 把同题 k 次教师 rollout 分配给 k 份改写描述，各跑一次。",
-        "隔离补丁与测试，从 PR、issue、评审与 commit 取信息，经双模型辩论与强仲裁合成规范。",
-        "单次渲染 Narrative/Acceptance/Scope 三变体，保契约不变并做三类泄漏检测。"
-      ],
-      "results": [
-        "SWE-rebench V2（2,094 题，GLM-5.2，k=3）：27.41% 胜基线 21.25%。",
-        "独解 242 题中 229 题（94.63%）缺上下文，其中 166 题（72.49%）由改写补全。",
-        "微调内部 92B 模型在 SWE-bench Pro（3 次中位）达 31.46%，高于基线 26.27%。"
-      ],
-      "takeaways": [
-        "固定教师预算下，先补全接口、动作与范围等描述并多样化表述，比重复采样更高效。",
-        "改写数据需物理隔离参考补丁并审计泄漏，同时严防编造 PR 上下文中无依据的需求。"
-      ],
-      "limitations": "仅基线解决的 113 题中 27.43%（31 题）因改写引入无依据需求失败；改写另有额外成本。",
       "basis": "fulltext"
     }
   }
