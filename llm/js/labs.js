@@ -217,7 +217,7 @@
       { id: 'rubin_dsv3', label: 'DeepSeek-V3 · 8×Vera Rubin NVFP4', patch: { gpu: 'vera_rubin_gpu', model: 'deepseek_v3', weightPrecision: 'nvfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 8, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
       { id: 'kimi_lin_h200', label: 'Kimi Linear 48B · 1×H200 (KDA+MLA)', patch: { gpu: 'h200_sxm', model: 'kimi_linear_48b', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 131072, batchSize: 32 } },
       { id: 'gemma3_nvfp4', label: 'Gemma 3 27B · 1×GB200 NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'gemma3_27b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 131072, batchSize: 64 } },
-      { id: 'mi455x_dsv3', label: 'DeepSeek-V3 · 4×MI455X FP4', patch: { gpu: 'amd_mi455x', model: 'deepseek_v3', weightPrecision: 'nvfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 4, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
+      { id: 'mi455x_dsv3', label: 'DeepSeek-V3 · 4×MI455X MXFP4', patch: { gpu: 'amd_mi455x', model: 'deepseek_v3', weightPrecision: 'mxfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 4, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
       { id: 'ironwood_ll70', label: 'Llama-3 70B · 2×Ironwood FP8', patch: { gpu: 'tpu_v7_ironwood', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 2, promptLen: 4096, seqLen: 131072, batchSize: 8 } },
       { id: 'qwen4_1m_nvfp4', label: 'Qwen4-35B-A3B · 1M NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'qwen4_35b_a3b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 1048576, batchSize: 8 } }
     ];
@@ -251,8 +251,8 @@
               '<option value="gb200_gpu">GB200 NVL72 单卡 (186GB · 8.0 TB/s)</option>' +
               '<option value="gb300_gpu">GB300 NVL72 单卡 (279GB · 8.0 TB/s)</option>' +
               '<option value="vera_rubin_gpu">Vera Rubin NVL72 单卡 (288GB HBM4 · 19.2 TB/s)</option>' +
-              '<option value="amd_mi455x">AMD MI455X 单卡 (432GB HBM4 · 19.6 TB/s)</option>' +
-              '<option value="tpu_v7_ironwood">Google Ironwood TPU v7 (192GB HBM3e · 7.4 TB/s)</option>' +
+              '<option value="amd_mi455x">AMD MI455X 单卡 (432GB HBM4 · 23.3 TB/s)</option>' +
+              '<option value="tpu_v7_ironwood">Google Ironwood TPU v7 (192GB HBM3e · 7.38 TB/s)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -264,7 +264,7 @@
               '<option value="kimi_k2">Kimi K2 (1.04T-A32B · MLA)</option>' +
               '<option value="kimi_linear_48b">Kimi Linear (48B-A3B · 3:1 KDA+MLA)</option>' +
               '<option value="gemma3_27b">Gemma 3 27B (Dense · 5:1 SWA W=1024)</option>' +
-              '<option value="qwen4_35b_a3b">Qwen4-35B-A3B (35B+20B Host · 3:1 GDN+QSA)</option>' +
+              '<option value="qwen4_35b_a3b">Qwen4-35B-A3B (35B+20.5B Host · 3:1 GDN+QSA)</option>' +
             '</select>' +
           '</div>' +
           '<div class="lab-field">' +
@@ -272,8 +272,8 @@
             '<select id="' + uid + '-wprec" data-control="weightPrecision">' +
               '<option value="bf16">BF16 (2.0 B/param)</option>' +
               '<option value="fp8">FP8 E4M3 (1.0 B/param)</option>' +
-              '<option value="nvfp4">NVFP4 (0.5625 B/param · Blackwell/Rubin/MI455X)</option>' +
-              '<option value="mxfp4">MXFP4 (0.53125 B/param · Blackwell/Rubin/MI455X)</option>' +
+              '<option value="nvfp4">NVFP4 (0.5625 B/param · Blackwell/Rubin)</option>' +
+              '<option value="mxfp4">MXFP4 (0.53125 B/param · MI455X / OCP · Blackwell/Rubin)</option>' +
               '<option value="int4">INT4 W4A16 (0.5625 B/param)</option>' +
             '</select>' +
           '</div>' +

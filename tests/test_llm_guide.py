@@ -3786,8 +3786,10 @@ process.stdout.write(JSON.stringify({
 const path = require('path');
 const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
 
-const mi = CE.calcRooflineAndMemory({ gpu: 'amd_mi455x', model: 'deepseek_v3', precision: 'fp4', batchSize: 16, seqLen: 8192 });
+const mi = CE.calcRooflineAndMemory({ gpu: 'amd_mi455x', model: 'deepseek_v3', precision: 'mxfp4', batchSize: 16, seqLen: 8192 });
+const miBf16 = CE.calcRooflineAndMemory({ gpu: 'amd_mi455x', model: 'deepseek_v3', precision: 'bf16', batchSize: 16, seqLen: 8192 });
 const tpu = CE.calcRooflineAndMemory({ gpu: 'tpu_v7_ironwood', model: 'llama3_70b', precision: 'fp4', batchSize: 16, seqLen: 8192 });
+const tpuFp8 = CE.calcRooflineAndMemory({ gpu: 'tpu_v7_ironwood', model: 'llama3_70b', precision: 'fp8', batchSize: 16, seqLen: 8192 });
 const q4 = CE.calcRooflineAndMemory({ gpu: 'gb300_gpu', model: 'qwen4_35b_a3b', precision: 'fp8', batchSize: 1, seqLen: 1048576 });
 
 const gMixed = CE.calcMultiRewardGDPO({ scenario: 'mixed_gate', w0: 1.0, w1: 0.60, w2: 0.65, marginRatio: 0.45 });
@@ -3805,12 +3807,18 @@ function collectNonFinite(val, pth, out) {
   }
 }
 const bad = [];
-collectNonFinite({ mi, tpu, q4, gMixed, gAllPass, gHack, gHostile }, 'root', bad);
+collectNonFinite({ mi, miBf16, tpu, tpuFp8, q4, gMixed, gAllPass, gHack, gHostile }, 'root', bad);
 
 process.stdout.write(JSON.stringify({
   bad,
   miRidgeFp4: mi.hardware.ridgePoint,
+  miRidgeBf16: miBf16.hardware.ridgePoint,
+  miBf16Dense: CE.GPU_PRESETS.amd_mi455x.bf16DenseTflops,
+  miSparse: CE.GPU_PRESETS.amd_mi455x.sparseTflops,
+  tpuRidgeFp8: tpuFp8.hardware.ridgePoint,
   tpuWarnings: (tpu.warnings || []).map(w => w.code),
+  q4ActiveParams: CE.MODEL_PRESETS.qwen4_35b_a3b.activeParams,
+  q4HostNgramParams: CE.MODEL_PRESETS.qwen4_35b_a3b.hostNgramParams,
   q4KvGiB: q4.kv.perSeqGiB,
   q4HostNote: (q4.model && q4.model.hostMemoryNote) || '',
   hasGdpoFn: typeof CE.calcMultiRewardGDPO === 'function',
@@ -3834,11 +3842,18 @@ process.stdout.write(JSON.stringify({
         d = json.loads(proc.stdout)
         self.assertEqual(d["bad"], [], f"检测到非有限值: {d['bad'][:10]}")
         self.assertTrue(d["hasGdpoFn"])
-        self.assertAlmostEqual(d["miRidgeFp4"], 40000.0 / 19.6, delta=0.5)
+        self.assertEqual(d["miBf16Dense"], 5000)
+        self.assertEqual(d["miSparse"], {"bf16": 10100, "fp8": None, "fp4": None})
+        self.assertAlmostEqual(d["miRidgeFp4"], 40300.0 / 23.3, delta=0.5)
+        self.assertAlmostEqual(d["miRidgeBf16"], 5000.0 / 23.3, delta=0.5)
+        self.assertAlmostEqual(d["tpuRidgeFp8"], 4614.0 / 7.38, delta=0.5)
         self.assertIn("fp4_unsupported", d["tpuWarnings"])
+        self.assertEqual(d["q4ActiveParams"], 3.8e9)
+        self.assertEqual(d["q4HostNgramParams"], 20.5e9)
         self.assertGreater(d["q4KvGiB"], 5.0)
         self.assertLess(d["q4KvGiB"], 8.5)
         self.assertIn("20B", d["q4HostNote"])
+        self.assertIn("20.5B", d["q4HostNote"])
         self.assertTrue(d["mixedNaiveInversion"], "mixed_gate 下 Naive GRPO 应复现单调性反转")
         self.assertTrue(d["mixedGdpoPreserved"], "mixed_gate 下 Conditional GDPO 必须保持硬门禁单调性")
         self.assertGreater(d["mixedGdpoMargin"], 0.2)
@@ -3846,6 +3861,53 @@ process.stdout.write(JSON.stringify({
         self.assertGreater(d["allPassRankSpread"], 1.5)
         self.assertTrue(d["hackNaiveInversion"], "hack_attempt 下 Naive GRPO 应复现单调性反转")
         self.assertTrue(d["hackGdpoPreserved"], "hack_attempt 下 Conditional GDPO 必须保持硬门禁单调性")
+
+    def test_dec25_2026_accuracy_and_citation_regressions(self):
+        """校验 2026-12-25 准确性审计回归：清理误引/泄漏/拼写错误、Labs 精度标签及关键新引用。"""
+        js_files = sorted(LLM_JS_DIR.glob("*.js"))
+        self.assertTrue(js_files, "llm/js/ 目录下应存在 JS 文件")
+
+        forbidden_markers = [
+            "Cartesia Sonic 4",
+            "PROJECT.md",
+            "CAKE Kernel DSL",
+            "sparsedisk/2",
+        ]
+        all_js_corpus = []
+        for js_path in js_files:
+            txt = js_path.read_text(encoding="utf-8")
+            all_js_corpus.append(txt)
+            lower_txt = txt.lower()
+            for marker in forbidden_markers:
+                self.assertFalse(
+                    marker.lower() in lower_txt,
+                    f"{js_path.name} 不应包含已废弃/错误标记 {marker!r}",
+                )
+
+        labs_txt = (LLM_JS_DIR / "labs.js").read_text(encoding="utf-8")
+        self.assertTrue("id: 'mi455x_dsv3', label: 'DeepSeek-V3 · 4×MI455X MXFP4'" in labs_txt, "labs.js 缺少更新后的 mi455x_dsv3 MXFP4 预设标签")
+        self.assertTrue("gpu: 'amd_mi455x', model: 'deepseek_v3', weightPrecision: 'mxfp4'" in labs_txt, "labs.js mi455x_dsv3 预设应使用 mxfp4")
+        self.assertTrue('<option value="amd_mi455x">AMD MI455X 单卡 (432GB HBM4 · 23.3 TB/s)</option>' in labs_txt, "labs.js amd_mi455x 下拉带宽应为 23.3 TB/s")
+        self.assertTrue('<option value="tpu_v7_ironwood">Google Ironwood TPU v7 (192GB HBM3e · 7.38 TB/s)</option>' in labs_txt, "labs.js tpu_v7_ironwood 下拉带宽应为 7.38 TB/s")
+        nvfp4_opt = re.search(r'<option value="nvfp4">[^<]+</option>', labs_txt)
+        self.assertIsNotNone(nvfp4_opt, "labs.js 缺少 nvfp4 权重精度选项")
+        self.assertNotIn("MI455X", nvfp4_opt.group(0), "NVFP4 选项不应包含 MI455X")
+        mxfp4_opt = re.search(r'<option value="mxfp4">[^<]+</option>', labs_txt)
+        self.assertIsNotNone(mxfp4_opt, "labs.js 缺少 mxfp4 权重精度选项")
+        self.assertIn("MI455X / OCP", mxfp4_opt.group(0), "MXFP4 选项应标明 MI455X / OCP")
+
+        combined = "\n".join(all_js_corpus)
+        required_citations = [
+            "2607.22585",
+            "2612.05657",
+            "2612.39507",
+            "2612.38115",
+            "GLM-5.4",
+            "UALoE",
+            "CVE-2026-67467",
+        ]
+        for token in required_citations:
+            self.assertTrue(token in combined, f"llm/js/ 全站语料缺少 2026-12 已核验引用/术语 {token!r}")
 
     def test_stdlib_only_imports_ast(self):
         """AST 自检：tests/test_llm_guide.py 仅导入 Python 标准库，零 Playwright / 第三方依赖。"""
