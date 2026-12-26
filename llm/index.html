@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>大模型工程教学 — AI Infra · 模型训练 · Agent 机制</title>
-  <meta name="description" content="面向专业开发者与训练/推理工程师的大模型全栈机制与量化工程手册：18 篇核心章节覆盖 AI Infra（Vera Rubin NVL72、FlashAttention-4、vLLM V1/SGLang、PD 分离、Wide-EP、UEC/DeepEP、万卡可靠性）、模型训练（MLA、稀疏与混合线性、5D 并行/激活重算、NVFP4/MuonClip、GRPO/GSPO/CISPO、缩放定律、异步 RL 设施与测试时计算）与 Agent 机制（Harness/XGrammar-2、KV 上下文工程、MCP/A2A/Firecracker、Coding/GUI/Voice、Agentic RL 与评测/OTel/CaMeL 安全），配 9 个交互式量化计算器与 4 场景 ReAct 轨迹步进器。">
+  <title>大模型工程教学 — L0 入门到 L3 精通（基础前置 · AI Infra · 模型训练 · Agent 机制）</title>
+  <meta name="description" content="面向专业开发者与系统/算法工程师的 L0 入门到 L3 精通大模型全栈工程手册：27 篇体系化章节横跨 Track 0 基础前置（F1–F3：BPE 分词/采样、Transformer/KV Cache、GPU/浮点与 0→1 上手）、Track A AI Infra（A1–A8：硬件屋顶线、FA-4 算子、vLLM/SGLang、PD 分离/Wide-EP/投机解码、互联运维、K8s 推理平台与本地/多模态部署）、Track B 模型训练（B1–B8：MLA/MoE、5D 并行、FP8/FP4/Muon、RLVR、缩放定律、异步 RL 设施、LoRA/QLoRA 微调与评测/VLM/融合）与 Track C Agent 机制（C1–C8：Harness/约束解码、KV 上下文工程、MCP/A2A/沙箱、Coding/GUI/Voice、Agentic RL、评测/CaMeL、50 行 Agent/生产 RAG 与全栈流式 UX 护栏），配 13 个交互式工程实验室、6 条学习路线与双语术语表。">
   <meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c0e13" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
@@ -95,7 +95,7 @@
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
         </button>
       </div>
-      <nav id="chapter-nav" class="chapter-nav" aria-label="三支柱课程导航"></nav>
+      <nav id="chapter-nav" class="chapter-nav" aria-label="大模型工程课程导航"></nav>
     </aside>
 
     <main id="main-content" class="main-content" tabindex="-1">
@@ -120,14 +120,15 @@
 
       <div id="chapter-pager" class="chapter-pager" role="navigation" aria-label="上下章导航">
         <a id="prev-chapter-btn" class="pager-btn pager-prev" href="#overview" hidden></a>
-        <a id="next-chapter-btn" class="pager-btn pager-next" href="#a1" hidden></a>
+        <a id="next-chapter-btn" class="pager-btn pager-next" href="#f1" hidden></a>
       </div>
 
       <footer class="llm-footer">
-        <p>大模型工程教学（AI Infra · 模型训练 · Agent 机制）· 零外部依赖静态站点</p>
+        <p>大模型工程教学 · L0 入门到 L3 精通（27 章 · 13 大交互实验室 · 基础前置 / AI Infra / 模型训练 / Agent 机制）· 零外部依赖静态站点</p>
         <p class="llm-footer-links">
           <a href="#overview">课程导读</a>
-          <a href="#labs">交互实验室</a>
+          <a href="#f1">Track 0 基础入门</a>
+          <a href="#labs">13 大交互实验室</a>
           <a href="#references">参考文献与致谢</a>
           <a href="../">返回 AI Coding 看板</a>
         </p>
@@ -155,7 +156,7 @@
       <h2 id="search-modal-title" class="sr-only">搜索大模型工程教学站内容</h2>
       <div class="search-input-row">
         <svg class="ui-icon search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4-4" /></svg>
-        <input id="search-input" type="search" placeholder="搜索章节、小节或术语（如 Roofline / Vera Rubin / MLA / DualPipe / GRPO / MCP / CaMeL / 屋顶线）" autocomplete="off" spellcheck="false" aria-label="搜索章节、小节或术语">
+        <input id="search-input" type="search" placeholder="搜索章节、小节或术语（如 Token / Transformer / LoRA / RAG / Roofline / Vera Rubin / MLA / GRPO / MCP）" autocomplete="off" spellcheck="false" aria-label="搜索章节、小节或术语">
         <button id="search-close" class="icon-btn" type="button" aria-label="关闭搜索" title="关闭 (Esc)">
           <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6l-12 12" /></svg>
         </button>
@@ -163,11 +164,13 @@
       <div id="search-track-filters" class="search-track-filters" role="group" aria-label="按主题轨道筛选搜索结果">
         <button type="button" class="search-filter-chip" data-track="all" aria-pressed="true">全部</button>
         <button type="button" class="search-filter-chip" data-track="overview" aria-pressed="false">导读</button>
+        <button type="button" class="search-filter-chip" data-track="foundations" aria-pressed="false">Track 0 · 基础</button>
         <button type="button" class="search-filter-chip" data-track="infra" aria-pressed="false">Track A · Infra</button>
         <button type="button" class="search-filter-chip" data-track="training" aria-pressed="false">Track B · 训练</button>
         <button type="button" class="search-filter-chip" data-track="agent" aria-pressed="false">Track C · Agent</button>
         <button type="button" class="search-filter-chip" data-track="labs" aria-pressed="false">实验室</button>
         <button type="button" class="search-filter-chip" data-track="references" aria-pressed="false">参考文献</button>
+        <button type="button" class="search-filter-chip" data-track="glossary" aria-pressed="false">术语表</button>
       </div>
       <div id="search-meta" class="search-meta" aria-live="polite">输入中文或英文关键词 · ↑↓ 选择 · Enter 跳转 · Esc 关闭</div>
       <ul id="search-results" class="search-results" role="listbox" aria-label="搜索结果"></ul>
@@ -191,15 +194,20 @@
 
   <script src="./js/data-registry.js" defer></script>
   <script src="./js/content-overview.js" defer></script>
+  <script src="./js/content-foundations.js" defer></script>
   <script src="./js/content-infra.js" defer></script>
   <script src="./js/content-infra-2.js" defer></script>
+  <script src="./js/content-infra-3.js" defer></script>
   <script src="./js/content-training.js" defer></script>
   <script src="./js/content-training-2.js" defer></script>
+  <script src="./js/content-training-3.js" defer></script>
   <script src="./js/content-agent.js" defer></script>
   <script src="./js/content-agent-2.js" defer></script>
+  <script src="./js/content-agent-3.js" defer></script>
   <script src="./js/calc-engine.js" defer></script>
   <script src="./js/labs.js" defer></script>
   <script src="./js/labs-v2.js" defer></script>
+  <script src="./js/labs-v3.js" defer></script>
   <script src="./js/app.js" defer></script>
 </body>
 </html>

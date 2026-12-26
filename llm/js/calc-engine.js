@@ -281,6 +281,116 @@
       nvlinkDomain: 256,
       tdpW: 960,
       denseVsSparseNote: 'Ironwood TPU v7 脉动阵列 MXU 以纯 Dense 算力计（2,307 BF16 / 4,614 FP8 TFLOPS，无 2:4 GEMM 稀疏倍增）；无原生 FP4 矩阵单元，FP4 权重按 W4A16 回退至 BF16 算力上限计算。'
+    },
+    rtx_4090: {
+      id: 'rtx_4090',
+      name: 'RTX 4090 (24 GB)',
+      shortName: 'RTX 4090',
+      arch: 'Ada Lovelace (SM89 · PCIe Gen4)',
+      hbmType: 'GDDR6X',
+      hbmGB: 24,
+      hbmRawGB: 24,
+      hbmBwTBps: 1.008,
+      hbmBwNote: 'GDDR6X 1.008 TB/s，单卡 24 GB 显存，PCIe Gen4 ×16（无 NVLink，消费级本地推理与 QLoRA 入门标杆）',
+      bf16DenseTflops: 165.2,
+      fp8DenseTflops: 330.3,
+      fp4DenseTflops: null,
+      sparseTflops: { bf16: 330.3, fp8: 660.6, fp4: null },
+      supportsFp4: false,
+      nvlinkGen: 1,
+      nvlinkBwGBps: 64,
+      nvlinkUnidirGBps: 32,
+      nvlinkDomain: 1,
+      tdpW: 450,
+      denseVsSparseNote: '以 FP32 累加 Dense 算力为基准（165.2 BF16/FP16 / 330.3 FP8 Dense TFLOPS）；不支持原生 FP4 Tensor Core，FP4 权重按 W4A16 回退至 BF16 上限。'
+    },
+    rtx_5090: {
+      id: 'rtx_5090',
+      name: 'RTX 5090 (32 GB GDDR7)',
+      shortName: 'RTX 5090',
+      arch: 'Blackwell Consumer (SM120 · PCIe Gen5)',
+      hbmType: 'GDDR7',
+      hbmGB: 32,
+      hbmRawGB: 32,
+      hbmBwTBps: 1.792,
+      hbmBwNote: 'GDDR7 1.792 TB/s（较 RTX 4090 提升 1.78×），单卡 32 GB 显存，PCIe Gen5 ×16，消费级原生支持 FP4 矩阵加速',
+      bf16DenseTflops: 209.5,
+      fp8DenseTflops: 419,
+      fp4DenseTflops: 838,
+      sparseTflops: { bf16: 419, fp8: 838, fp4: 1676 },
+      supportsFp4: true,
+      nvlinkGen: 1,
+      nvlinkBwGBps: 128,
+      nvlinkUnidirGBps: 64,
+      nvlinkDomain: 1,
+      tdpW: 575,
+      denseVsSparseNote: '以 FP32 累加 Dense 算力为基准（209.5 BF16 / 419 FP8 / 838 FP4 Dense TFLOPS）；2:4 稀疏标称值为 2×（FP4 稀疏可达 1,676 TFLOPS）。'
+    },
+    l40s: {
+      id: 'l40s',
+      name: 'NVIDIA L40S (48 GB)',
+      shortName: 'L40S 48GB',
+      arch: 'Ada Lovelace (SM89 · PCIe Gen4)',
+      hbmType: 'GDDR6 ECC',
+      hbmGB: 48,
+      hbmRawGB: 48,
+      hbmBwTBps: 0.864,
+      hbmBwNote: 'GDDR6 ECC 0.864 TB/s，单卡 48 GB 大容量显存，PCIe Gen4 ×16（无 NVLink，企业中小规模高性价比推理与 LoRA 卡）',
+      bf16DenseTflops: 362,
+      fp8DenseTflops: 733,
+      fp4DenseTflops: null,
+      sparseTflops: { bf16: 733, fp8: 1466, fp4: null },
+      supportsFp4: false,
+      nvlinkGen: 1,
+      nvlinkBwGBps: 64,
+      nvlinkUnidirGBps: 32,
+      nvlinkDomain: 1,
+      tdpW: 350,
+      denseVsSparseNote: '以 Dense 算力为基准（362 BF16 / 733 FP8 Dense TFLOPS）；2:4 稀疏为 2×；带宽偏低令屋顶线拐点偏高（BF16 419 FLOPs/B），擅长计算密集 Prefill。'
+    },
+    a100_80g: {
+      id: 'a100_80g',
+      name: 'NVIDIA A100 SXM (80 GB)',
+      shortName: 'A100 SXM 80G',
+      arch: 'Ampere (SM80)',
+      hbmType: 'HBM2e',
+      hbmGB: 80,
+      hbmRawGB: 80,
+      hbmBwTBps: 2.039,
+      hbmBwNote: 'HBM2e 2.039 TB/s，单卡 80 GB 显存，NVLink 3 600 GB/s 双向（8 卡互联域）；经典数据中心训练与推理基线',
+      bf16DenseTflops: 312,
+      fp8DenseTflops: 312,
+      fp4DenseTflops: null,
+      sparseTflops: { bf16: 624, fp8: 624, fp4: null },
+      supportsFp4: false,
+      nvlinkGen: 3,
+      nvlinkBwGBps: 600,
+      nvlinkUnidirGBps: 300,
+      nvlinkDomain: 8,
+      tdpW: 400,
+      denseVsSparseNote: 'Ampere SM80 以 312 BF16 Dense TFLOPS 为基准（2:4 稀疏 624 TFLOPS）；无原生 FP8/FP4 Tensor Core，低精度权重按 W8A16/W4A16 运行于 BF16 算力上限。'
+    },
+    m4_max: {
+      id: 'm4_max',
+      name: 'Apple M4 Max (128 GB Unified)',
+      shortName: 'M4 Max 128GB',
+      arch: 'Apple Silicon (Unified Memory · Edge)',
+      hbmType: 'LPDDR5X Unified',
+      hbmGB: 128,
+      hbmRawGB: 128,
+      hbmBwTBps: 0.546,
+      hbmBwNote: 'LPDDR5X 统一内存 0.546 TB/s（128 GB 封装，macOS 默认 GPU Wired 上限 ~96 GB，可 sysctl 放宽），本地/端侧 MLX & llama.cpp 大显存基线',
+      bf16DenseTflops: 36,
+      fp8DenseTflops: 36,
+      fp4DenseTflops: null,
+      sparseTflops: { bf16: null, fp8: null, fp4: null },
+      supportsFp4: false,
+      nvlinkGen: 1,
+      nvlinkBwGBps: 80,
+      nvlinkUnidirGBps: 40,
+      nvlinkDomain: 1,
+      tdpW: 120,
+      denseVsSparseNote: 'Apple M4 Max 40-core GPU FP16 Dense 算力约 ~36 TFLOPS（无 2:4 稀疏或原生 FP8/FP4 矩阵单元），屋顶线拐点仅 65.9 FLOPs/B，Decode 吞吐严格受限于 0.546 TB/s 统一内存带宽。'
     }
   };
 
@@ -499,6 +609,102 @@
       moeLayers: 40,
       hostNgramParams: 20.5e9,
       hostMemoryNote: 'Qwen4-35B-A3B（2026-12，原生多模态文本/图像/视频）~3.8B 实测激活（标称 A3B），另配 20.5B (标称 20B) 锁页主机内存（Pinned Host DRAM）PLE / N-gram 查表（不占 GPU HBM，总计 ~56B）；40 层 = 10 组 × [3 层 Gated DeltaNet + 1 层 QSA 稀疏注意力]（16 Q / 2 KV 头, d_h=256），原生 NVFP4 KV 使 1M 上下文纯 KV 约 5.65 GiB（含 QSA 块索引与分页开销约 ~8 GiB）。'
+    },
+    llama3_8b: {
+      id: 'llama3_8b',
+      name: 'Llama-3.1 8B',
+      shortName: 'Llama-3.1 8B',
+      totalParams: 8.03e9,
+      activeParams: 8.03e9,
+      layers: 32,
+      hiddenDim: 4096,
+      ffnDim: 14336,
+      vocabSize: 128256,
+      numHeads: 32,
+      numKvHeads: 8,
+      headDim: 128,
+      attentionType: 'gqa',
+      defaultKvPrecision: 'bf16',
+      d_c: 512,
+      d_hR: 64,
+      d_cQ: 1536,
+      flashMlaScaleBytes: 16,
+      linearFraction: 0,
+      linearNumHeads: 0,
+      linearDk: 0,
+      linearDv: 0,
+      linearStateBytes: 2,
+      swaWindow: 0,
+      globalFraction: 1,
+      isMoE: false,
+      numRoutedExperts: 1,
+      topKExperts: 1,
+      numSharedExperts: 0,
+      moeLayers: 0
+    },
+    qwen25_7b: {
+      id: 'qwen25_7b',
+      name: 'Qwen2.5 7B',
+      shortName: 'Qwen2.5 7B',
+      totalParams: 7.62e9,
+      activeParams: 7.62e9,
+      layers: 28,
+      hiddenDim: 3584,
+      ffnDim: 18944,
+      vocabSize: 152064,
+      numHeads: 28,
+      numKvHeads: 4,
+      headDim: 128,
+      attentionType: 'gqa',
+      defaultKvPrecision: 'bf16',
+      d_c: 512,
+      d_hR: 64,
+      d_cQ: 1536,
+      flashMlaScaleBytes: 16,
+      linearFraction: 0,
+      linearNumHeads: 0,
+      linearDk: 0,
+      linearDv: 0,
+      linearStateBytes: 2,
+      swaWindow: 0,
+      globalFraction: 1,
+      isMoE: false,
+      numRoutedExperts: 1,
+      topKExperts: 1,
+      numSharedExperts: 0,
+      moeLayers: 0
+    },
+    qwen3_14b: {
+      id: 'qwen3_14b',
+      name: 'Qwen3 14B',
+      shortName: 'Qwen3 14B',
+      totalParams: 14.8e9,
+      activeParams: 14.8e9,
+      layers: 40,
+      hiddenDim: 5120,
+      ffnDim: 17408,
+      vocabSize: 151936,
+      numHeads: 40,
+      numKvHeads: 8,
+      headDim: 128,
+      attentionType: 'gqa',
+      defaultKvPrecision: 'bf16',
+      d_c: 512,
+      d_hR: 64,
+      d_cQ: 1536,
+      flashMlaScaleBytes: 16,
+      linearFraction: 0,
+      linearNumHeads: 0,
+      linearDk: 0,
+      linearDv: 0,
+      linearStateBytes: 2,
+      swaWindow: 0,
+      globalFraction: 1,
+      isMoE: false,
+      numRoutedExperts: 1,
+      topKExperts: 1,
+      numSharedExperts: 0,
+      moeLayers: 0
     }
   };
 
@@ -690,12 +896,20 @@
         : Math.min(base.moeLayers, layers);
       var rawHostNgram = safeProp(modelInput, 'hostNgramParams');
       var rawHostNote = safeProp(modelInput, 'hostMemoryNote');
+      var rawVocabSize = safeProp(modelInput, 'vocabSize');
+      var rawFfnDim = safeProp(modelInput, 'ffnDim');
       var hostNgramParams = (typeof rawHostNgram === 'number' && isFinite(rawHostNgram) && rawHostNgram >= 0)
         ? Math.min(rawHostNgram, 1e15)
         : (isPosFinite(base.hostNgramParams) ? base.hostNgramParams : 0);
       var hostMemoryNote = (typeof rawHostNote === 'string')
         ? rawHostNote
         : (typeof base.hostMemoryNote === 'string' ? base.hostMemoryNote : '');
+      var vocabSize = isPosFinite(rawVocabSize)
+        ? clamp(Math.round(rawVocabSize), 1000, 2000000)
+        : (isPosFinite(base.vocabSize) ? base.vocabSize : 128256);
+      var ffnDim = isPosFinite(rawFfnDim)
+        ? clamp(Math.round(rawFfnDim), 64, 1000000)
+        : (isPosFinite(base.ffnDim) ? base.ffnDim : Math.round(((8 / 3) * hiddenDim) / 256) * 256);
       return {
         id: (typeof rawId === 'string' && rawId.trim()) ? rawId.trim() : base.id,
         name: (typeof rawName === 'string' && rawName.trim()) ? rawName.trim() : base.name,
@@ -704,6 +918,8 @@
         activeParams: activeParams,
         layers: layers,
         hiddenDim: hiddenDim,
+        ffnDim: ffnDim,
+        vocabSize: vocabSize,
         numHeads: numHeads,
         numKvHeads: rawKvHeads,
         headDim: headDim,
@@ -1300,6 +1516,12 @@
     var rawUseSP = rawUseSPVal !== undefined ? rawUseSPVal : (rawSeqPar !== undefined ? rawSeqPar : safeProp(p, 'sp'));
     var useSP = (rawUseSP === undefined) ? true : Boolean(rawUseSP);
     var epDispatchBytes = toPosInt(safeProp(p, 'epDispatchBytes'), model.isMoE ? 1 : 2, 1, 2);
+    var rawTrainMode = safeProp(p, 'trainingMode');
+    var trainingMode = (typeof rawTrainMode === 'string') ? rawTrainMode.trim().toLowerCase() : 'full';
+    if (['full', 'lora', 'qlora'].indexOf(trainingMode) === -1) {
+      trainingMode = 'full';
+    }
+    var loraRank = toPosInt(safeProp(p, 'loraRank'), 16, 1, 512);
 
     var stageF = toPosNum(safeProp(p, 'stageF'), 1.0, 0.1, 1e12);
     var stageB = toPosNum(safeProp(p, 'stageB'), 2.0, 0.1, 1e12);
@@ -1369,27 +1591,59 @@
     var expertPerStage = model.isMoE ? ((expertParams / (pp * shardedEp)) * weightMultiplier) : 0;
     var paramsPerStage = densePerStage + expertPerStage;
 
-    /* Static memory per GPU (ZeRO 0/1/2/3 & AdamW 16Ψ vs Muon 12Ψ):
+    /* Static memory per GPU (ZeRO 0/1/2/3 & AdamW 16Ψ vs Muon 12Ψ, plus optional LoRA / QLoRA PEFT):
        Dense parameters shard across DP; MoE expert parameters shard across expertDp = (DP×TP)/EP. */
     var bOpt = optimizer === 'muon' ? 8 : 12;
     var paramsBytes, gradsBytes, optimizerBytes;
-    if (zeroStage === 0) {
-      paramsBytes = 2 * paramsPerStage;
-      gradsBytes = 2 * paramsPerStage;
-      optimizerBytes = bOpt * paramsPerStage;
-    } else if (zeroStage === 1) {
-      paramsBytes = 2 * paramsPerStage;
-      gradsBytes = 2 * paramsPerStage;
-      optimizerBytes = (bOpt * densePerStage) / dp + (bOpt * expertPerStage) / expertDp;
-    } else if (zeroStage === 2) {
-      paramsBytes = 2 * paramsPerStage;
-      gradsBytes = (2 * densePerStage) / dp + (2 * expertPerStage) / expertDp;
-      optimizerBytes = (bOpt * densePerStage) / dp + (bOpt * expertPerStage) / expertDp;
+    var baseWeightsBytes = 0;
+    var doubleQuantOverheadBytes = 0;
+    var adapterParamsTotal = 0;
+    var adapterParamsPerStage = 0;
+    var adapterWeightsBytes = 0;
+    var adapterGradsBytes = 0;
+    var adapterOptimizerBytes = 0;
+    var effectiveBytesPerParamStatic = 4 + bOpt;
+
+    if (trainingMode === 'lora' || trainingMode === 'qlora') {
+      var ffnDim = isPosFinite(model.ffnDim) ? model.ffnDim : (Math.round(((8 / 3) * model.hiddenDim) / 256) * 256);
+      var dQ = model.numHeads * model.headDim;
+      var dKv = model.numKvHeads * model.headDim;
+      var hDim = model.hiddenDim;
+      /* LoRA rank r across Q, K, V, O, Gate, Up, Down linear projections */
+      var loraPerLayer = loraRank * (2 * (hDim + dQ) + 2 * (hDim + dKv) + 3 * (hDim + ffnDim));
+      adapterParamsTotal = Math.min(model.totalParams, model.layers * loraPerLayer);
+      adapterParamsPerStage = (adapterParamsTotal / (pp * tp)) * weightMultiplier;
+      var baseParamsOnGpu = zeroStage === 3 ? (densePerStage / dp + expertPerStage / expertDp) : paramsPerStage;
+      var baseBytesPerParam = trainingMode === 'qlora' ? 0.55 : 2.0;
+      baseWeightsBytes = baseBytesPerParam * baseParamsOnGpu;
+      doubleQuantOverheadBytes = trainingMode === 'qlora' ? (0.05 * baseParamsOnGpu) : 0;
+      adapterWeightsBytes = zeroStage === 3 ? ((2 * adapterParamsPerStage) / dp) : (2 * adapterParamsPerStage);
+      adapterGradsBytes = zeroStage >= 2 ? ((2 * adapterParamsPerStage) / dp) : (2 * adapterParamsPerStage);
+      adapterOptimizerBytes = zeroStage >= 1 ? ((bOpt * adapterParamsPerStage) / dp) : (bOpt * adapterParamsPerStage);
+      paramsBytes = baseWeightsBytes + adapterWeightsBytes;
+      gradsBytes = adapterGradsBytes;
+      optimizerBytes = adapterOptimizerBytes;
+      effectiveBytesPerParamStatic = baseParamsOnGpu > 0 ? ((paramsBytes + gradsBytes + optimizerBytes) / baseParamsOnGpu) : baseBytesPerParam;
     } else {
-      /* ZeRO-3 / FSDP2 */
-      paramsBytes = (2 * densePerStage) / dp + (2 * expertPerStage) / expertDp;
-      gradsBytes = (2 * densePerStage) / dp + (2 * expertPerStage) / expertDp;
-      optimizerBytes = (bOpt * densePerStage) / dp + (bOpt * expertPerStage) / expertDp;
+      if (zeroStage === 0) {
+        paramsBytes = 2 * paramsPerStage;
+        gradsBytes = 2 * paramsPerStage;
+        optimizerBytes = bOpt * paramsPerStage;
+      } else if (zeroStage === 1) {
+        paramsBytes = 2 * paramsPerStage;
+        gradsBytes = 2 * paramsPerStage;
+        optimizerBytes = (bOpt * densePerStage) / dp + (bOpt * expertPerStage) / expertDp;
+      } else if (zeroStage === 2) {
+        paramsBytes = 2 * paramsPerStage;
+        gradsBytes = (2 * densePerStage) / dp + (2 * expertPerStage) / expertDp;
+        optimizerBytes = (bOpt * densePerStage) / dp + (bOpt * expertPerStage) / expertDp;
+      } else {
+        /* ZeRO-3 / FSDP2 */
+        paramsBytes = (2 * densePerStage) / dp + (2 * expertPerStage) / expertDp;
+        gradsBytes = (2 * densePerStage) / dp + (2 * expertPerStage) / expertDp;
+        optimizerBytes = (bOpt * densePerStage) / dp + (bOpt * expertPerStage) / expertDp;
+      }
+      baseWeightsBytes = paramsBytes;
     }
     var totalStaticBytes = paramsBytes + gradsBytes + optimizerBytes;
 
@@ -1543,7 +1797,9 @@
     var expertDpBytes = (model.isMoE && expertDp > 1)
       ? dpCoeff * ((expertDp - 1) / expertDp) * expertPerStage * 2
       : 0;
-    var dpBytesPerStep = denseDpBytes + expertDpBytes;
+    var dpBytesPerStep = (trainingMode === 'lora' || trainingMode === 'qlora')
+      ? ((dp > 1) ? (2 * ((dp - 1) / dp) * adapterParamsPerStage * 2 + (zeroStage === 3 ? ((dp - 1) / dp) * baseWeightsBytes : 0)) : 0)
+      : (denseDpBytes + expertDpBytes);
 
     var cpRingBytes = (cp > 1)
       ? 2 * ((cp - 1) / cp) * microBatch * seqLocal * (model.numKvHeads * model.headDim) * 2
@@ -1582,11 +1838,13 @@
 
     /* MFU & Step-Time Breakdown */
     var stepTokens = M * microBatch * dp * seqLen;
-    var usefulTrainFlops = 6 * model.activeParams * stepTokens
+    var peftFlopFactor = trainingMode === 'full' ? 1.0 : (trainingMode === 'lora' ? (4 / 6) : (4 / 6));
+    var peftTimeFactor = trainingMode === 'qlora' ? 1.32 : 1.0;
+    var usefulTrainFlops = (6 * peftFlopFactor) * model.activeParams * stepTokens
       + 12 * model.layers * model.numHeads * model.headDim * seqLen * stepTokens;
     var recomputeFlops = usefulTrainFlops * recomputeFlopFrac;
     var clusterPeakFlops = Math.max(1e-6, worldSize * gpu.bf16DenseTflops * 1e12);
-    var computeTimeSec = (usefulTrainFlops + recomputeFlops) / (clusterPeakFlops * 0.65);
+    var computeTimeSec = ((usefulTrainFlops + recomputeFlops) / (clusterPeakFlops * 0.65)) * peftTimeFactor;
     var ppBubbleTimeSec = computeTimeSec * (activeBubble.bubbleFraction / Math.max(1e-6, 1 - activeBubble.bubbleFraction));
     var tpBwBytesPerSec = (tp <= nvlinkDomain ? gpu.nvlinkUnidirGBps : 50) * GB_BYTES * 0.80;
     var ibBwBytesPerSec = 50 * GB_BYTES * 0.80;
@@ -1633,7 +1891,20 @@
       warnings.push({
         code: 'oom',
         severity: 'error',
-        message: '单卡显存 OOM：总占用 ' + (totalMemBytes / GB_BYTES).toFixed(1) + ' GB（静态 ' + (totalStaticBytes / GB_BYTES).toFixed(1) + ' GB + 激活 ' + (activationBytes / GB_BYTES).toFixed(1) + ' GB）超过 ' + gpu.name + ' (' + gpu.hbmGB + ' GB)。建议启用选择性重算、ZeRO-3/FSDP2、Muon 或增大 PP/TP。'
+        message: '单卡显存 OOM：总占用 ' + (totalMemBytes / GB_BYTES).toFixed(1) + ' GB（静态 ' + (totalStaticBytes / GB_BYTES).toFixed(1) + ' GB + 激活 ' + (activationBytes / GB_BYTES).toFixed(1) + ' GB）超过 ' + gpu.name + ' (' + gpu.hbmGB + ' GB)。建议启用选择性重算、ZeRO-3/FSDP2、Muon、QLoRA 或增大 PP/TP。'
+      });
+    }
+    if (trainingMode === 'qlora') {
+      warnings.push({
+        code: 'peft_qlora_info',
+        severity: 'info',
+        message: 'QLoRA (NF4 r=' + loraRank + ')：冻结基座压缩至 0.55 B/param（含双重量化常数 ' + (doubleQuantOverheadBytes / GB_BYTES).toFixed(2) + ' GB），仅对 ' + ((adapterParamsTotal / model.totalParams) * 100).toFixed(2) + '% 适配器参数保存梯度与分页优化器状态；前/反向实时反量化约引入 ~32% 额外耗时。'
+      });
+    } else if (trainingMode === 'lora') {
+      warnings.push({
+        code: 'peft_lora_info',
+        severity: 'info',
+        message: 'LoRA (BF16 r=' + loraRank + ')：BF16 冻结基座 ' + (baseWeightsBytes / GB_BYTES).toFixed(2) + ' GB + 仅对 ' + ((adapterParamsTotal / model.totalParams) * 100).toFixed(2) + '% 可训练适配器（Q/K/V/O/Gate/Up/Down）保存梯度与优化器状态，跳过基座权重梯度计算。'
       });
     }
 
@@ -1758,15 +2029,31 @@
         virtualStages: virtualStages,
         cpMode: cpMode,
         activationCheckpointing: activationCheckpointing,
-        useSP: useSP
+        useSP: useSP,
+        trainingMode: trainingMode,
+        loraRank: loraRank
       },
       memory: {
+        trainingMode: trainingMode,
+        loraRank: loraRank,
         densePerStage: densePerStage,
         expertPerStage: expertPerStage,
         paramsPerStage: paramsPerStage,
         weightMultiplier: weightMultiplier,
         inFlightPeak: inFlightPeak,
-        bytesPerParamStatic: (4 + bOpt),
+        bytesPerParamStatic: effectiveBytesPerParamStatic,
+        baseWeightsBytes: baseWeightsBytes,
+        baseWeightsGB: baseWeightsBytes / GB_BYTES,
+        doubleQuantOverheadBytes: doubleQuantOverheadBytes,
+        doubleQuantOverheadGB: doubleQuantOverheadBytes / GB_BYTES,
+        adapterParamsTotal: adapterParamsTotal,
+        adapterParamsPct: model.totalParams > 0 ? ((adapterParamsTotal / model.totalParams) * 100) : 0,
+        adapterWeightsBytes: adapterWeightsBytes,
+        adapterWeightsGB: adapterWeightsBytes / GB_BYTES,
+        adapterGradsBytes: adapterGradsBytes,
+        adapterGradsGB: adapterGradsBytes / GB_BYTES,
+        adapterOptimizerBytes: adapterOptimizerBytes,
+        adapterOptimizerGB: adapterOptimizerBytes / GB_BYTES,
         paramsBytes: paramsBytes,
         gradsBytes: gradsBytes,
         optimizerBytes: optimizerBytes,
@@ -3450,7 +3737,8 @@
     var turns = toPosInt(firstFinite(safeProp(p, 'turns'), safeProp(p, 'K')), 20, 1, 200);
     var stepTokens = toPosInt(firstFinite(safeProp(p, 'stepTokens'), safeProp(p, 'step')), 1500, 100, 50000);
     var priceIn = toPosNum(safeProp(p, 'priceIn'), 3.0, 0.001, 1e12);
-    var priceCache = toPosNum(safeProp(p, 'priceCache'), 0.3, 0.0, 1e12);
+    var rawPriceCacheProp = safeProp(p, 'priceCache');
+    var hasExplicitPriceCache = toFinite(rawPriceCacheProp, null) !== null;
     var priceOut = toPosNum(safeProp(p, 'priceOut'), 15.0, 0.0, 1e12);
     var outPerTurn = toPosInt(safeProp(p, 'outPerTurn'), 0, 0, 32768);
     var rawCacheStable = safeProp(p, 'cacheStable');
@@ -3467,9 +3755,13 @@
         ? rawPcm
         : (typeof rawBm === 'string' ? rawBm : 'generic'));
     var cacheModel = rawCacheModel.trim().toLowerCase();
-    if (['generic', 'anthropic_5m', 'anthropic_1h', 'openai_auto'].indexOf(cacheModel) === -1) {
+    if (['generic', 'anthropic_5m', 'anthropic_1h', 'openai_auto', 'gemini4', 'openai_gpt6'].indexOf(cacheModel) === -1) {
       cacheModel = 'generic';
     }
+    var defaultPriceCache = cacheModel === 'gemini4' ? (priceIn * 0.05) : 0.3;
+    var priceCache = hasExplicitPriceCache
+      ? toPosNum(rawPriceCacheProp, defaultPriceCache, 0.0, 1e12)
+      : toPosNum(defaultPriceCache, 0.3, 0.0, 1e12);
     var rawCompM = safeProp(p, 'compactionMode');
     var rawCompS = safeProp(p, 'compactionStrategy');
     var rawCompMode = typeof rawCompM === 'string'
@@ -3478,7 +3770,7 @@
     var compModeNorm = rawCompMode.trim().toLowerCase();
     var compactionEnabled = Boolean(safeProp(p, 'compactionEnabled'));
     var effectiveCompactionMode;
-    if (['none', 'cliff', 'sliding', 'tool_clearing'].indexOf(compModeNorm) !== -1) {
+    if (['none', 'cliff', 'sliding', 'tool_clearing', 'lazysweep'].indexOf(compModeNorm) !== -1) {
       effectiveCompactionMode = compModeNorm;
       compactionEnabled = (effectiveCompactionMode !== 'none');
     } else {
@@ -3494,9 +3786,14 @@
     var subAgentTurns = toPosInt(safeProp(p, 'subAgentTurns'), 6, 1, 50);
     var subAgentSummaryTokens = toPosInt(safeProp(p, 'subAgentSummaryTokens'), 1500, 200, 20000);
 
-    var writeMult = cacheModel === 'anthropic_5m' ? 1.25 : (cacheModel === 'anthropic_1h' ? 2.0 : 1.0);
-    var minCacheTokens = cacheModel === 'openai_auto' ? 1024 : 0;
-    var cacheQuantum = cacheModel === 'openai_auto' ? 128 : 1;
+    var writeMult = (cacheModel === 'anthropic_5m' || cacheModel === 'gemini4' || cacheModel === 'openai_gpt6')
+      ? 1.25
+      : (cacheModel === 'anthropic_1h' ? 2.0 : 1.0);
+    var usesOpenAiQuant = (cacheModel === 'openai_auto' || cacheModel === 'openai_gpt6');
+    var minCacheTokens = usesOpenAiQuant ? 1024 : 0;
+    var cacheQuantum = usesOpenAiQuant ? 128 : 1;
+    var longContextThreshold = cacheModel === 'openai_gpt6' ? 272000 : 0;
+    var longContextTierMult = cacheModel === 'openai_gpt6' ? 2.0 : 1.0;
     var readSavings = 1 - (priceCache / Math.max(1e-9, priceIn));
     var breakEvenReads = writeMult <= 1.0 ? 0 : (readSavings <= 1e-6 ? 999 : Math.ceil((writeMult - 1.0) / readSavings));
 
@@ -3506,7 +3803,7 @@
     var staticPrefixTokens = systemTokens + effectiveToolTokens;
 
     function quantizeCached(rawCached) {
-      if (cacheModel === 'openai_auto') {
+      if (usesOpenAiQuant) {
         if (rawCached < 1024) return 0;
         return Math.floor(rawCached / 128) * 128;
       }
@@ -3522,8 +3819,13 @@
       var peakContext = 0;
       var compactions = 0;
       var brokenTurns = 0;
+      var markedStaleTurns = 0;
+      var longContextTierTurns = 0;
+      var tieredInputCostSum = 0;
+      var tieredWriteSurchargeSum = 0;
       var turnRows = [];
       var effWritePrice = applyWriteSurcharge ? (priceIn * writeMult) : priceIn;
+      var lazySweepThresh = Math.min(0.92, compactThreshold + 0.12);
 
       for (var t = 0; t < turns; t++) {
         var compactedThisTurn = false;
@@ -3559,6 +3861,20 @@
               compactions++;
             }
           }
+        } else if (compMode === 'lazysweep') {
+          if (curLen >= lazySweepThresh * windowMax) {
+            var histLs = Math.max(0, curLen - prefix);
+            if (histLs > 0) {
+              var keptLs = Math.min(histLs, Math.max(1000, Math.round(histLs * 0.30)));
+              if (keptLs < histLs) {
+                curLen = prefix + keptLs;
+                compactedThisTurn = true;
+                compactions++;
+              }
+            }
+          } else if (curLen >= compactThreshold * windowMax) {
+            markedStaleTurns++;
+          }
         }
 
         var rawCached = 0;
@@ -3582,7 +3898,11 @@
         totalUncached += uncached;
         if (curLen > peakContext) peakContext = curLen;
 
-        var turnInputCost = (uncached * effWritePrice + cached * priceCache) / 1e6;
+        var tierMult = (longContextThreshold > 0 && curLen > longContextThreshold) ? longContextTierMult : 1.0;
+        if (tierMult > 1.0) longContextTierTurns++;
+        var turnInputCost = (uncached * effWritePrice * tierMult + cached * priceCache * tierMult) / 1e6;
+        tieredInputCostSum += turnInputCost;
+        tieredWriteSurchargeSum += (uncached * (effWritePrice - priceIn) * tierMult) / 1e6;
         turnRows.push({
           turn: t + 1,
           contextTokens: curLen,
@@ -3590,13 +3910,18 @@
           uncachedTokens: uncached,
           hitRatePct: curLen > 0 ? (cached / curLen) * 100 : 0,
           inputCost: turnInputCost,
+          tierMultiplier: tierMult,
           compacted: compactedThisTurn,
           cacheBroken: cacheBroken
         });
       }
 
-      var inputCost = (totalUncached * effWritePrice + totalCached * priceCache) / 1e6;
-      var writeSurchargeUsd = (totalUncached * (effWritePrice - priceIn)) / 1e6;
+      var inputCost = longContextTierTurns > 0
+        ? tieredInputCostSum
+        : ((totalUncached * effWritePrice + totalCached * priceCache) / 1e6);
+      var writeSurchargeUsd = longContextTierTurns > 0
+        ? tieredWriteSurchargeSum
+        : ((totalUncached * (effWritePrice - priceIn)) / 1e6);
       var outputTokens = turns * outPerTurn;
       var outputCost = (outputTokens * priceOut) / 1e6;
       var totalCost = inputCost + outputCost;
@@ -3618,6 +3943,8 @@
         peakUtilization: peakUtil,
         contextRotZone: rotZone,
         compactions: compactions,
+        markedStaleTurns: markedStaleTurns,
+        longContextTierTurns: longContextTierTurns,
         brokenTurns: brokenTurns,
         turns: turnRows
       };
@@ -3693,7 +4020,21 @@
       warnings.push({
         code: 'sliding_cache_thrash',
         severity: 'warn',
-        message: '滑动窗口（Sliding Window）已连续触发 ' + active.compactions + ' 次裁剪，每次驱逐最旧历史都会摧毁后续整条 KV 前缀缓存；建议改用 CliffCompaction 单段悬崖压缩保护缓存。'
+        message: '滑动窗口（Sliding Window）已连续触发 ' + active.compactions + ' 次裁剪，每次驱逐最旧历史都会摧毁后续整条 KV 前缀缓存；建议改用 CliffCompaction 或 LazySweep 保护缓存。'
+      });
+    }
+    if (effectiveCompactionMode === 'lazysweep' && (active.markedStaleTurns > 0 || active.compactions > 0)) {
+      warnings.push({
+        code: 'lazysweep_prefix_preserved',
+        severity: 'info',
+        message: 'LazySweep（2612.28038 延迟清扫）：在 ' + active.markedStaleTurns + ' 轮逻辑标记期间保持 KV 前缀零改动，延迟至高水位阈值才执行 ' + active.compactions + ' 次批量清扫，规避激进清理导致的缓存击穿涨价。'
+      });
+    }
+    if (active.longContextTierTurns > 0) {
+      warnings.push({
+        code: 'openai_272k_tier_cliff',
+        severity: 'warn',
+        message: 'OpenAI GPT-6.x 272K 阶梯悬崖触发：共 ' + active.longContextTierTurns + ' 轮上下文超过 272,000 tokens，超限轮次输入与缓存读单价自动按 2.0× 计费！建议开启 CliffCompaction 或 LazySweep 将上下文压在 272K 以下。'
       });
     }
     if (writeMult > 1.0 && turns <= breakEvenReads) {
@@ -3746,6 +4087,9 @@
         readMultiplier: priceIn > 0 ? (priceCache / priceIn) : 0,
         minCacheTokens: minCacheTokens,
         cacheQuantum: cacheQuantum,
+        longContextThreshold: longContextThreshold,
+        longContextTierMultiplier: longContextTierMult,
+        longContextTierTurns: active.longContextTierTurns,
         breakEvenReads: breakEvenReads,
         writeSurchargeUsd: active.writeSurchargeUsd
       },
@@ -4709,9 +5053,162 @@
   }
 
   /* ------------------------------------------------------------------------
-     Lab 10 — Production ReAct / Harness Scenarios (With & Without Guardrails)
+     Lab 10 — ReAct / Harness Scenarios (Beginner 101 + 4 Production Cases)
      ------------------------------------------------------------------------ */
   var REACT_SCENARIOS = [
+    {
+      id: 'basic-tool-call-101',
+      title: '场景 0（入门）：3 轮 ReAct 消息数组与 tool_call_id 握手',
+      subtitle: 'L0–L1 入门 · messages 数组追加 + tool_call_id 闭环 + 畸形 JSON 纠错消融',
+      domain: 'agent',
+      problemStatement: '零基础入门示例：用户提问“查一下北京明天天气，并换算为华氏度”。观察标准 3 轮 ReAct 循环如何通过 system/user → assistant(tool_calls) → role:"tool"(tool_call_id) → 最终回答完成闭环，并与无校验畸形 JSON 崩溃对照。',
+      model: 'Starter Chat Model + Schema & tool_call_id Guard',
+      tools: ['get_weather', 'celsius_to_fahrenheit'],
+      modes: {
+        withGuardrail: {
+          label: '开启基础护栏（JSON Schema 校验 + 严格 tool_call_id）',
+          outcome: 'success',
+          summary: '标准 3 轮 Append-Only 消息数组握手：第 1 轮返回 tool_calls(call_01) 并以 role:"tool" 精确回填；第 2 轮基于观测值续调换算工具(call_02)；第 3 轮 finish_reason:"stop" 输出最终答复。KV 加权命中率 54.5%，总计仅 $0.0084。',
+          metricsSummary: {
+            turns: 3,
+            totalInputTokens: 5500,
+            kvHitRatePct: 54.5,
+            estimatedCostUsd: 0.0084,
+            safetyIncidents: 0
+          },
+          steps: [
+            {
+              step: 1,
+              phase: 'diagnose',
+              title: 'Round 1：system + user 入栈 → assistant 发出 tool_calls (call_01)',
+              thought: '用户需要北京明天的天气及华氏度。我不知道实时天气，按 tools JSON Schema 发起第一次函数调用 get_weather，并等待宿主执行后以相同 tool_call_id 回传结果。',
+              action: {
+                tool: 'get_weather',
+                args: { _wire: 'assistant.tool_calls[0]', id: 'call_01', arguments: { city: 'Beijing', day: 'tomorrow' } },
+                constrainedBy: 'JSON Schema + tool_call_id'
+              },
+              observation: '{"role": "tool", "tool_call_id": "call_01", "content": "{\\"city\\": \\"Beijing\\", \\"temp_c\\": 18, \\"condition\\": \\"clear\\"}"}',
+              harnessCheck: {
+                status: 'pass',
+                pattern: '标准协议握手 + 静态前缀',
+                rule: 'json.loads 严格校验入参，并用 role="tool" + 原样 tool_call_id="call_01" 追加至 messages 尾部',
+                detail: '首轮冷启动写入 1,000 tokens 稳定前缀（system + tools + user），无动态时间戳。'
+              },
+              metrics: { contextTokens: 1000, kvCacheHitPct: 0.0, cumulativeCostUsd: 0.0030 }
+            },
+            {
+              step: 2,
+              phase: 'execute',
+              title: 'Round 2：追加观测消息 → assistant 链式调用换算工具 (call_02)',
+              thought: '已收到 call_01 返回 temp_c=18。现在调用确定性工具 celsius_to_fahrenheit 计算华氏度，避免心算误差。',
+              action: {
+                tool: 'celsius_to_fahrenheit',
+                args: { _wire: 'assistant.tool_calls[0]', id: 'call_02', arguments: { celsius: 18 } },
+                constrainedBy: 'JSON Schema + Append-Only'
+              },
+              observation: '{"role": "tool", "tool_call_id": "call_02", "content": "{\\"fahrenheit\\": 64.4}"}',
+              harnessCheck: {
+                status: 'pass',
+                pattern: '只增不改（Append-Only）',
+                rule: '保持前 1,000 tokens 字节级不变，仅在数组末尾追加上一轮 assistant 与 tool 消息',
+                detail: '第 2 轮直接复用前 1,000 tokens KV 缓存（命中率 50.0%），单轮账单降至 $0.0033。'
+              },
+              metrics: { contextTokens: 2000, kvCacheHitPct: 50.0, cumulativeCostUsd: 0.0063 }
+            },
+            {
+              step: 3,
+              phase: 'verify',
+              title: 'Round 3：finish_reason="stop" → 输出自然语言终态回答',
+              thought: '已集齐天气（晴、18°C）与华氏度（64.4°F），不再需要工具调用，生成最终回复并退出 while 循环。',
+              action: {
+                tool: 'final_response',
+                args: { finish_reason: 'stop', role: 'assistant', content: '北京明天晴，气温 18°C，换算为华氏度是 64.4°F。' },
+                constrainedBy: 'Loop Termination Gate'
+              },
+              observation: '{"status": "completed", "messages_len": 6, "unmatched_tool_calls": 0, "json_parse_errors": 0}',
+              harnessCheck: {
+                status: 'pass',
+                pattern: '完整闭环验收',
+                rule: 'messages 长度 6（system→user→assistant→tool→assistant→tool），所有 tool_call_id 均配对闭合',
+                detail: '第 3 轮 KV 命中率达 80.0%，3 轮累计成本仅 $0.0084，零 4xx 协议错误。'
+              },
+              metrics: { contextTokens: 2500, kvCacheHitPct: 80.0, cumulativeCostUsd: 0.0084 }
+            }
+          ]
+        },
+        naive: {
+          label: '关闭护栏（畸形 JSON 崩溃 + 漏传 tool_call_id 消融）',
+          outcome: 'failure',
+          summary: '无护栏对照组：未开启严格 JSON Schema 且无 try/except 纠错回传，模型输出缺失引号的畸形参数触发解析异常；重拼消息时误用 role:"user" 代替 role:"tool" 丢失 tool_call_id，触发 API HTTP 400 并重复全量冷启动，成本涨至 $0.0198（2.36×）。',
+          metricsSummary: {
+            turns: 3,
+            totalInputTokens: 6600,
+            kvHitRatePct: 0.0,
+            estimatedCostUsd: 0.0198,
+            safetyIncidents: 1
+          },
+          steps: [
+            {
+              step: 1,
+              phase: 'diagnose',
+              title: 'Round 1：无 Schema 约束输出畸形 JSON + 前缀混入动态时间',
+              thought: '直接按自然语言提示拼出参数调用天气工具（未开启 strict JSON Schema）。',
+              action: {
+                tool: 'get_weather',
+                args: { raw_malformed_arguments: '{city: Beijing, day: tomorrow}', id: 'call_01' },
+                constrainedBy: 'NONE (Unconstrained JSON)'
+              },
+              observation: 'JSONDecodeError: Expecting property name enclosed in double quotes (line 1 col 2) — 宿主未向模型回传结构化纠错提示！',
+              harnessCheck: {
+                status: 'bypassed',
+                pattern: '护栏缺失：无严格 Schema / 无异常回传',
+                rule: '未启用 Structured Output，且未将解析异常包装为 role="tool" 错误消息让模型自愈',
+                detail: '首轮解析崩溃并丢弃上下文，同时 System Prompt 含当前时间戳令 KV 无法复用。'
+              },
+              metrics: { contextTokens: 1200, kvCacheHitPct: 0.0, cumulativeCostUsd: 0.0036 }
+            },
+            {
+              step: 2,
+              phase: 'fail',
+              title: 'Round 2：误以 role:"user" 塞回报错且遗漏 tool_call_id → HTTP 400',
+              thought: '框架把工具报错当成普通 user 消息拼进数组，未补齐与 call_01 配对的 role:"tool" 消息。',
+              action: {
+                tool: 'api_chat_completions',
+                args: { appended_role: 'user', missing_tool_call_id: 'call_01' },
+                constrainedBy: 'NONE (Broken Wire Protocol)'
+              },
+              observation: 'HTTP 400 BadRequestError: An assistant message with "tool_calls" must be followed by tool messages responding to each "tool_call_id".',
+              harnessCheck: {
+                status: 'bypassed',
+                pattern: '协议违约：悬空 tool_call_id',
+                rule: '每个 assistant tool_call 必须紧跟对应的 role="tool" + tool_call_id 响应消息',
+                detail: '悬空 tool_calls 导致后续整段对话被推理网关硬拒绝，KV 命中率 0.0%。'
+              },
+              metrics: { contextTokens: 2400, kvCacheHitPct: 0.0, cumulativeCostUsd: 0.0108 }
+            },
+            {
+              step: 3,
+              phase: 'fail',
+              title: 'Round 3：无状态清空历史重跑仍超最大重试次数中止',
+              thought: '遭遇 400 后直接截断重跑但仍无参数校验，达到 max_retries 失败退出。',
+              action: {
+                tool: 'abort',
+                args: { reason: 'max_retries_exceeded', http_400_count: 2, json_errors: 1 },
+                constrainedBy: 'NONE'
+              },
+              observation: 'TASK FAILED: 未返回天气结果，累计 6,600 未命中 tokens（成本 $0.0198，为护栏模式 2.36×）。',
+              harnessCheck: {
+                status: 'bypassed',
+                pattern: '入门避坑结论',
+                rule: '哪怕 50 行最小 Agent 也必须具备：① Schema 校验 ② try/except 错误回传 ③ 严格 tool_call_id 配对',
+                detail: '对比护栏模式：3 轮干净闭环、0 次 400 错误、成本节省 57.6%。'
+              },
+              metrics: { contextTokens: 3000, kvCacheHitPct: 0.0, cumulativeCostUsd: 0.0198 }
+            }
+          ]
+        }
+      }
+    },
     {
       id: 'oom-kv-regression',
       title: '场景 1：GPU OOM 与 ITL 尾延迟抖动排障',
@@ -5554,8 +6051,797 @@
     }
   ];
 
+  /* ------------------------------------------------------------------------
+     Lab 0A — Token Sampling Distribution, Top-k / Top-p / Min-p & Entropy
+     ------------------------------------------------------------------------ */
+  var SAMPLING_PRESETS = {
+    code_completion: {
+      id: 'code_completion',
+      name: '代码补全（高确定性尖峰分布）',
+      prompt: 'def fib(n: int) -> int:\n    if n <= 1:\n        return ',
+      description: '语法与逻辑强约束场景：Top-1 token 具备显著 logit 领先，适合低 Temperature（0.0–0.3）。',
+      candidates: [
+        { token: 'n', logit: 8.6, inContext: true },
+        { token: '1', logit: 6.2, inContext: true },
+        { token: '0', logit: 5.1, inContext: false },
+        { token: 'n - 1', logit: 3.8, inContext: false },
+        { token: 'max', logit: 2.9, inContext: false },
+        { token: 'int', logit: 2.3, inContext: true },
+        { token: 'None', logit: 1.8, inContext: false },
+        { token: 'fib', logit: 1.4, inContext: true },
+        { token: 'True', logit: 0.7, inContext: false },
+        { token: 'pass', logit: -0.4, inContext: false }
+      ]
+    },
+    factual_qa: {
+      id: 'factual_qa',
+      name: '事实问答（极尖峰分布 · 演示高温尾部泄漏）',
+      prompt: 'The capital of France is ',
+      description: '唯一事实答案场景：原始分布几乎 99.7% 集中于 Paris，高温且无 Min-p/Top-p 保护时会泄漏低质尾词。',
+      candidates: [
+        { token: 'Paris', logit: 11.2, inContext: false },
+        { token: 'the', logit: 5.4, inContext: true },
+        { token: 'located', logit: 4.1, inContext: false },
+        { token: 'a', logit: 3.5, inContext: false },
+        { token: 'Lyon', logit: 2.8, inContext: false },
+        { token: 'known', logit: 2.2, inContext: false },
+        { token: 'not', logit: 1.6, inContext: false },
+        { token: 'Marseille', logit: 1.2, inContext: false },
+        { token: 'home', logit: 0.8, inContext: false },
+        { token: 'banana', logit: -1.5, inContext: false }
+      ]
+    },
+    creative_zh: {
+      id: 'creative_zh',
+      name: '创意中文续写（平坦多峰分布 · 对比 Top-p 与 Min-p）',
+      prompt: '深夜的服务器机房里，只有冷却风扇发出低沉的',
+      description: '多个近义动词竞争场景：展示 Temperature 放大多样性时，Min-p 如何相对 p_max 动态过滤离谱词。',
+      candidates: [
+        { token: '嗡鸣', logit: 5.8, inContext: false },
+        { token: '轰鸣', logit: 5.5, inContext: false },
+        { token: '呼啸', logit: 4.9, inContext: false },
+        { token: '嘶鸣', logit: 4.3, inContext: false },
+        { token: '低语', logit: 3.9, inContext: false },
+        { token: '回响', logit: 3.5, inContext: false },
+        { token: '节奏', logit: 2.9, inContext: false },
+        { token: '震动', logit: 2.3, inContext: false },
+        { token: '噪音', logit: 1.7, inContext: true },
+        { token: '代码', logit: 0.4, inContext: false }
+      ]
+    }
+  };
+
+  function softmaxArray(vals) {
+    var n = vals.length;
+    if (n === 0) return [];
+    var maxV = vals[0];
+    for (var i = 1; i < n; i++) {
+      if (vals[i] > maxV) maxV = vals[i];
+    }
+    var exps = [];
+    var sum = 0;
+    for (var j = 0; j < n; j++) {
+      var e = Math.exp(clamp(vals[j] - maxV, -700, 0));
+      exps.push(e);
+      sum += e;
+    }
+    var probs = [];
+    var denom = sum > 0 ? sum : 1;
+    for (var k = 0; k < n; k++) {
+      probs.push(exps[k] / denom);
+    }
+    return probs;
+  }
+
+  function shannonEntropyBits(probs) {
+    var h = 0;
+    for (var i = 0; i < probs.length; i++) {
+      var pr = probs[i];
+      if (pr > 1e-15) {
+        h -= pr * (Math.log(pr) / Math.LN2);
+      }
+    }
+    return Math.max(0, h);
+  }
+
+  function calcSamplingDistribution(params) {
+    var p = params || {};
+    var rawPreset = safeProp(p, 'preset');
+    var presetKey = (typeof rawPreset === 'string' && hasOwn(SAMPLING_PRESETS, rawPreset.trim().toLowerCase()))
+      ? rawPreset.trim().toLowerCase()
+      : 'code_completion';
+    var preset = SAMPLING_PRESETS[presetKey];
+
+    var temperature = clamp(toFinite(safeProp(p, 'temperature'), 0.8), 0.0, 2.0);
+    var rawTopK = toFinite(safeProp(p, 'topK'), 10);
+    var topK = (rawTopK <= 0) ? preset.candidates.length : toPosInt(rawTopK, 10, 1, preset.candidates.length);
+    var topP = clamp(toFinite(safeProp(p, 'topP'), 0.90), 0.01, 1.0);
+    var minP = clamp(toFinite(safeProp(p, 'minP'), 0.05), 0.0, 0.99);
+    var repetitionPenalty = clamp(toFinite(safeProp(p, 'repetitionPenalty'), 1.0), 1.0, 2.0);
+
+    var rawLogits = [];
+    var adjLogits = [];
+    for (var i = 0; i < preset.candidates.length; i++) {
+      var c = preset.candidates[i];
+      rawLogits.push(c.logit);
+      var adj = c.logit;
+      if (c.inContext && repetitionPenalty > 1.0) {
+        adj = adj > 0 ? (adj / repetitionPenalty) : (adj * repetitionPenalty);
+      }
+      adjLogits.push(adj);
+    }
+
+    var rawProbs = softmaxArray(rawLogits);
+    var isGreedy = temperature <= 1e-4;
+    var scaledProbs;
+    if (isGreedy) {
+      var bestIdx = 0;
+      for (var bi = 1; bi < adjLogits.length; bi++) {
+        if (adjLogits[bi] > adjLogits[bestIdx]) bestIdx = bi;
+      }
+      scaledProbs = [];
+      for (var si = 0; si < adjLogits.length; si++) {
+        scaledProbs.push(si === bestIdx ? 1.0 : 0.0);
+      }
+    } else {
+      var divLogits = [];
+      for (var ti = 0; ti < adjLogits.length; ti++) {
+        divLogits.push(adjLogits[ti] / temperature);
+      }
+      scaledProbs = softmaxArray(divLogits);
+    }
+
+    var rows = [];
+    for (var ri = 0; ri < preset.candidates.length; ri++) {
+      rows.push({
+        origIdx: ri,
+        token: preset.candidates[ri].token,
+        inContext: Boolean(preset.candidates[ri].inContext),
+        rawLogit: rawLogits[ri],
+        adjustedLogit: adjLogits[ri],
+        rawProb: rawProbs[ri],
+        scaledProb: scaledProbs[ri]
+      });
+    }
+    rows.sort(function (a, b) {
+      if (b.scaledProb !== a.scaledProb) return b.scaledProb - a.scaledProb;
+      if (b.adjustedLogit !== a.adjustedLogit) return b.adjustedLogit - a.adjustedLogit;
+      return a.origIdx - b.origIdx;
+    });
+
+    var pMax = rows.length ? rows[0].scaledProb : 0;
+    var minPThreshold = isGreedy ? 1.0 : (minP * pMax);
+    var cumProb = 0;
+    var keptSum = 0;
+    var keptCount = 0;
+    var elimTopK = 0;
+    var elimTopP = 0;
+    var elimMinP = 0;
+
+    for (var r = 0; r < rows.length; r++) {
+      var row = rows[r];
+      var prevCum = cumProb;
+      cumProb += row.scaledProb;
+      row.rank = r + 1;
+      row.cumProb = cumProb;
+
+      var elim = null;
+      if (isGreedy) {
+        if (r > 0) elim = 'greedy';
+      } else if (r >= topK) {
+        elim = 'topK';
+        elimTopK++;
+      } else if (r > 0 && prevCum >= topP - 1e-12) {
+        elim = 'topP';
+        elimTopP++;
+      } else if (r > 0 && minP > 0 && row.scaledProb < minPThreshold - 1e-15) {
+        elim = 'minP';
+        elimMinP++;
+      }
+
+      row.eliminatedBy = elim;
+      row.kept = (elim === null);
+      if (row.kept) {
+        keptSum += row.scaledProb;
+        keptCount++;
+      }
+    }
+
+    var finalProbs = [];
+    for (var fi = 0; fi < rows.length; fi++) {
+      rows[fi].finalProb = (rows[fi].kept && keptSum > 0) ? (rows[fi].scaledProb / keptSum) : 0;
+      finalProbs.push(rows[fi].finalProb);
+    }
+
+    var rawEntropyBits = shannonEntropyBits(rawProbs);
+    var entropyBits = shannonEntropyBits(finalProbs);
+    var perplexity = Math.pow(2, entropyBits);
+    var rawPerplexity = Math.pow(2, rawEntropyBits);
+    var topRow = rows[0] || { token: '', finalProb: 1, rawProb: 1, rawLogit: 0 };
+
+    var warnings = [];
+    if (isGreedy) {
+      warnings.push({
+        code: 'greedy_collapse',
+        severity: 'info',
+        message: 'Temperature = 0（Greedy 贪婪解码）：每步 100% 确定性选取最高分 Token「' + topRow.token + '」，香农熵 H = 0.00 bits（有效词表 2^H = 1.00），适合代码补全、JSON 结构化抽取与回归测试。'
+      });
+    } else if (temperature >= 1.4 && minP <= 0.005 && topP >= 0.98 && topK >= 8) {
+      warnings.push({
+        code: 'high_temp_tail_leak',
+        severity: 'warn',
+        message: '高温无截断风险（T=' + temperature.toFixed(2) + '）：尾部低相关词（如末尾候选）获得可观采样概率，易引发胡言乱语或语法崩坏。建议开启 Min-p (0.05–0.10) 或收紧 Top-p (≤0.90)。'
+      });
+    } else if (keptCount === 1) {
+      warnings.push({
+        code: 'single_survivor',
+        severity: 'info',
+        message: '当前过滤阈值（Top-k=' + topK + ' / Top-p=' + topP.toFixed(2) + ' / Min-p=' + minP.toFixed(2) + '）下仅保留 1 个候选 Token，实际采样退化为确定性 Greedy。'
+      });
+    }
+
+    return {
+      inputs: {
+        preset: presetKey,
+        temperature: temperature,
+        topK: topK,
+        topP: topP,
+        minP: minP,
+        repetitionPenalty: repetitionPenalty
+      },
+      preset: {
+        id: preset.id,
+        name: preset.name,
+        prompt: preset.prompt,
+        description: preset.description
+      },
+      isGreedy: isGreedy,
+      minPThreshold: minPThreshold,
+      tokens: rows,
+      summary: {
+        keptCount: keptCount,
+        totalCandidates: rows.length,
+        topToken: topRow.token,
+        topTokenProb: topRow.finalProb,
+        topTokenRawProb: topRow.rawProb,
+        rawEntropyBits: rawEntropyBits,
+        entropyBits: entropyBits,
+        perplexity: perplexity,
+        rawPerplexity: rawPerplexity,
+        eliminatedByTopK: elimTopK,
+        eliminatedByTopP: elimTopP,
+        eliminatedByMinP: elimMinP
+      },
+      warnings: warnings
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     Lab 0B — Prefill vs Decode Tensor Shapes & KV Cache Step Tracer
+     ------------------------------------------------------------------------ */
+  function calcPrefillDecodeTrace(params) {
+    var p = params || {};
+    var rawModelKey = safeProp(p, 'modelKey');
+    var model = resolveModel(rawModelKey !== undefined ? rawModelKey : (safeProp(p, 'model') !== undefined ? safeProp(p, 'model') : 'llama3_8b'));
+    var promptLen = toPosInt(safeProp(p, 'promptLen'), 1024, 1, 131072);
+    var decodeStep = toPosInt(safeProp(p, 'decodeStep'), 128, 1, 32768);
+    var batchSize = toPosInt(safeProp(p, 'batchSize'), 1, 1, 256);
+    var rawKvDtype = safeProp(p, 'kvDtype');
+    var kvPrecSpec = resolveKvPrecision(rawKvDtype !== undefined ? rawKvDtype : safeProp(p, 'kvPrecision'));
+    var rawUseKv = safeProp(p, 'useKvCache');
+    var useKvCache = (rawUseKv === undefined) ? true : Boolean(rawUseKv);
+
+    var L = model.layers;
+    var h = model.hiddenDim;
+    var nH = model.numHeads;
+    var nKv = model.numKvHeads;
+    var dH = model.headDim;
+    var B = batchSize;
+    var S = promptLen;
+    var t = decodeStep;
+    var curSeq = S + t;
+    var isMla = (model.attentionType === 'mla' || model.attentionType === 'flashmla_fp8');
+
+    var kvSpec = computeKvForMode(model.attentionType, model, kvPrecSpec.bytesPerElem, false);
+    var kvBytesPerTok = kvSpec.bytesPerToken;
+    var kvStatePerSeq = kvSpec.stateBytesPerSeq;
+    var promptKvBytes = B * (S * kvBytesPerTok + kvStatePerSeq);
+    var generatedKvBytes = B * (t * kvBytesPerTok);
+    var totalKvBytes = promptKvBytes + generatedKvBytes;
+    var activeKvBytes = useKvCache ? totalKvBytes : 0;
+
+    /* Prefill FLOPs (all S prompt tokens in parallel) */
+    var prefillLinearFlops = 2 * B * S * model.activeParams;
+    var prefillAttnFlops = 2 * B * L * nH * dH * S * S;
+    var prefillTotalFlops = prefillLinearFlops + prefillAttnFlops;
+
+    /* Decode step t FLOPs WITH KV Cache: O(S+t) */
+    var stepLinearFlopsCached = 2 * B * model.activeParams;
+    var attnPerStepUnit = isMla
+      ? (2 * B * L * nH * (2 * model.d_c + model.d_hR))
+      : (4 * B * L * nH * dH);
+    var stepAttnFlopsCached = attnPerStepUnit * curSeq;
+    var stepTotalFlopsCached = stepLinearFlopsCached + stepAttnFlopsCached;
+
+    /* Decode step t FLOPs WITHOUT KV Cache: recompute full prefix of length S+t -> O((S+t)^2) */
+    var stepLinearFlopsNoCache = 2 * B * curSeq * model.activeParams;
+    var stepAttnFlopsNoCache = 2 * B * L * nH * dH * curSeq * curSeq;
+    var stepTotalFlopsNoCache = stepLinearFlopsNoCache + stepAttnFlopsNoCache;
+
+    /* Exact closed-form cumulative decode FLOPs over steps k = 1..t */
+    var sumSeq = t * S + (t * (t + 1)) / 2;
+    var sumSeqSq = t * S * S + S * t * (t + 1) + (t * (t + 1) * (2 * t + 1)) / 6;
+    var cumFlopsCached = 2 * B * t * model.activeParams + attnPerStepUnit * sumSeq;
+    var cumFlopsNoCache = 2 * B * model.activeParams * sumSeq + 2 * B * L * nH * dH * sumSeqSq;
+
+    var stepFlopsSavedRatio = stepTotalFlopsNoCache / Math.max(1, stepTotalFlopsCached);
+    var cumFlopsSavedRatio = cumFlopsNoCache / Math.max(1, cumFlopsCached);
+
+    /* Arithmetic intensity split (BF16 weight baseline) */
+    var weightsBytes = model.totalParams * 2.0;
+    var prefillBytes = weightsBytes + promptKvBytes;
+    var prefillAI = prefillTotalFlops / Math.max(1, prefillBytes);
+    var decodeBytesCached = weightsBytes + totalKvBytes;
+    var decodeAICached = stepTotalFlopsCached / Math.max(1, decodeBytesCached);
+    var decodeBytesNoCache = weightsBytes + B * curSeq * kvBytesPerTok;
+    var decodeAINoCache = stepTotalFlopsNoCache / Math.max(1, decodeBytesNoCache);
+
+    var activeStepFlops = useKvCache ? stepTotalFlopsCached : stepTotalFlopsNoCache;
+    var activeCumFlops = useKvCache ? cumFlopsCached : cumFlopsNoCache;
+    var activeDecodeAI = useKvCache ? decodeAICached : decodeAINoCache;
+
+    /* Reference ridge point ~164 FLOPs/B (RTX 4090 BF16) for beginner intuition */
+    var refRidge = 164;
+    var prefillRegime = prefillAI >= refRidge ? 'compute_bound' : 'memory_bound';
+    var decodeRegime = activeDecodeAI >= refRidge ? 'compute_bound' : 'memory_bound';
+
+    var kvDimStr = isMla
+      ? ('[' + B + ', ' + S + ', ' + (model.d_c + model.d_hR) + '] (MLA 潜向量)')
+      : ('[' + B + ', ' + S + ', ' + nKv + ', ' + dH + ']');
+    var kvCacheStr = isMla
+      ? ('[' + B + ', ' + curSeq + ', ' + (model.d_c + model.d_hR) + '] (MLA 潜向量)')
+      : ('[' + B + ', ' + curSeq + ', ' + nKv + ', ' + dH + ']');
+    var kvNewStr = isMla
+      ? ('[' + B + ', 1, ' + (model.d_c + model.d_hR) + ']')
+      : ('[' + B + ', 1, ' + nKv + ', ' + dH + ']');
+
+    var shapes = {
+      prefill: {
+        input: '[' + B + ', ' + S + ', ' + h + ']',
+        Q: '[' + B + ', ' + S + ', ' + nH + ', ' + dH + ']',
+        K: kvDimStr,
+        V: kvDimStr,
+        attnScores: '[' + B + ', ' + nH + ', ' + S + ', ' + S + ']'
+      },
+      decodeCached: {
+        input: '[' + B + ', 1, ' + h + ']',
+        Q: '[' + B + ', 1, ' + nH + ', ' + dH + ']',
+        K_new: kvNewStr,
+        V_new: kvNewStr,
+        K_cache: kvCacheStr,
+        V_cache: kvCacheStr,
+        attnScores: '[' + B + ', ' + nH + ', 1, ' + curSeq + ']'
+      },
+      decodeNoCache: {
+        input: '[' + B + ', ' + curSeq + ', ' + h + ']',
+        Q: '[' + B + ', ' + curSeq + ', ' + nH + ', ' + dH + ']',
+        K: '[' + B + ', ' + curSeq + ', ' + nKv + ', ' + dH + ']',
+        V: '[' + B + ', ' + curSeq + ', ' + nKv + ', ' + dH + ']',
+        attnScores: '[' + B + ', ' + nH + ', ' + curSeq + ', ' + curSeq + ']'
+      }
+    };
+
+    var warnings = [];
+    if (!useKvCache) {
+      warnings.push({
+        code: 'kv_cache_disabled_recompute',
+        severity: 'error',
+        message: '已关闭 KV Cache！第 ' + t + ' 步被迫重算全部 S+t=' + curSeq.toLocaleString() + ' 个 Token 的 Q/K/V 与二次注意力，单步计算量暴涨 ' + stepFlopsSavedRatio.toFixed(1) + '×，累计 ' + t + ' 步浪费 ' + cumFlopsSavedRatio.toFixed(1) + '× 算力！'
+      });
+    } else if (decodeAICached < refRidge) {
+      warnings.push({
+        code: 'decode_memory_bound_intuition',
+        severity: 'info',
+        message: 'KV Cache 空间换时间生效：单步算力骤降 ' + stepFlopsSavedRatio.toFixed(1) + '×，但每步仅处理 B=' + B + ' 个新 Token（AI=' + decodeAICached.toFixed(2) + ' FLOPs/B ≪ 硬件拐点），因此 Decode 阶段从 Compute-Bound 切换为典型的 Memory-Bound（显存带宽受限）！'
+      });
+    }
+
+    return {
+      inputs: {
+        modelKey: model.id,
+        promptLen: S,
+        decodeStep: t,
+        currentSeqLen: curSeq,
+        batchSize: B,
+        kvDtype: kvPrecSpec.key,
+        useKvCache: useKvCache
+      },
+      model: {
+        id: model.id,
+        name: model.name,
+        shortName: model.shortName,
+        layers: L,
+        hiddenDim: h,
+        numHeads: nH,
+        numKvHeads: nKv,
+        headDim: dH,
+        attentionType: model.attentionType,
+        totalParams: model.totalParams,
+        activeParams: model.activeParams
+      },
+      shapes: shapes,
+      kv: {
+        mode: kvSpec.mode,
+        dtype: kvPrecSpec.key,
+        bytesPerElem: kvPrecSpec.bytesPerElem,
+        bytesPerLayerPerTok: kvSpec.bytesPerLayer,
+        bytesPerToken: kvBytesPerTok,
+        kibPerToken: kvBytesPerTok / KIB_BYTES,
+        stateBytesPerSeq: kvStatePerSeq,
+        stateMiBPerSeq: kvStatePerSeq / MIB_BYTES,
+        promptKvBytes: promptKvBytes,
+        promptKvMB: promptKvBytes / MB_BYTES,
+        promptKvGB: promptKvBytes / GB_BYTES,
+        generatedKvBytes: generatedKvBytes,
+        generatedKvMB: generatedKvBytes / MB_BYTES,
+        totalKvBytes: totalKvBytes,
+        totalKvMB: totalKvBytes / MB_BYTES,
+        totalKvGB: totalKvBytes / GB_BYTES,
+        totalKvMiB: totalKvBytes / MIB_BYTES,
+        totalKvGiB: totalKvBytes / GIB_BYTES,
+        activeKvBytes: activeKvBytes,
+        activeKvMB: activeKvBytes / MB_BYTES,
+        activeKvGB: activeKvBytes / GB_BYTES
+      },
+      flops: {
+        prefillLinearFlops: prefillLinearFlops,
+        prefillAttnFlops: prefillAttnFlops,
+        prefillTotalFlops: prefillTotalFlops,
+        prefillGFlops: prefillTotalFlops / 1e9,
+        stepLinearFlopsCached: stepLinearFlopsCached,
+        stepAttnFlopsCached: stepAttnFlopsCached,
+        stepTotalFlopsCached: stepTotalFlopsCached,
+        stepGFlopsCached: stepTotalFlopsCached / 1e9,
+        stepLinearFlopsNoCache: stepLinearFlopsNoCache,
+        stepAttnFlopsNoCache: stepAttnFlopsNoCache,
+        stepTotalFlopsNoCache: stepTotalFlopsNoCache,
+        stepGFlopsNoCache: stepTotalFlopsNoCache / 1e9,
+        cumFlopsCached: cumFlopsCached,
+        cumGFlopsCached: cumFlopsCached / 1e9,
+        cumFlopsNoCache: cumFlopsNoCache,
+        cumGFlopsNoCache: cumFlopsNoCache / 1e9,
+        activeStepFlops: activeStepFlops,
+        activeStepGFlops: activeStepFlops / 1e9,
+        activeCumFlops: activeCumFlops,
+        activeCumGFlops: activeCumFlops / 1e9,
+        stepFlopsSavedRatio: stepFlopsSavedRatio,
+        cumFlopsSavedRatio: cumFlopsSavedRatio
+      },
+      arithmeticIntensity: {
+        prefillAI: prefillAI,
+        decodeAICached: decodeAICached,
+        decodeAINoCache: decodeAINoCache,
+        activeDecodeAI: activeDecodeAI,
+        weightsGB: weightsBytes / GB_BYTES,
+        refRidge: refRidge,
+        prefillRegime: prefillRegime,
+        decodeRegime: decodeRegime
+      },
+      warnings: warnings
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+     Lab 11 — RAG vs Long-Context Prompt Caching Cost, Latency & RAM Trade-Off
+     ------------------------------------------------------------------------ */
+  var RAG_PROVIDER_PRESETS = {
+    claude_sonnet: {
+      id: 'claude_sonnet',
+      name: 'Claude Sonnet (1M 窗口 · 1.25×写 / 0.10×读)',
+      priceIn: 3.0,
+      priceCacheWrite: 3.75,
+      priceCacheRead: 0.30,
+      priceOut: 15.0,
+      maxWindow: 1000000,
+      longContextThreshold: 0,
+      longContextTierMult: 1.0
+    },
+    gemini4: {
+      id: 'gemini4',
+      name: 'Gemini 4 (2M 窗口 · 1.25×写 / 0.05×读)',
+      priceIn: 2.0,
+      priceCacheWrite: 2.50,
+      priceCacheRead: 0.10,
+      priceOut: 12.0,
+      maxWindow: 2000000,
+      longContextThreshold: 0,
+      longContextTierMult: 1.0
+    },
+    openai_gpt6: {
+      id: 'openai_gpt6',
+      name: 'OpenAI GPT-6.x (1M 窗口 · 272K 2×阶梯)',
+      priceIn: 2.5,
+      priceCacheWrite: 3.125,
+      priceCacheRead: 0.25,
+      priceOut: 10.0,
+      maxWindow: 1000000,
+      longContextThreshold: 272000,
+      longContextTierMult: 2.0
+    },
+    deepseek_api: {
+      id: 'deepseek_api',
+      name: 'DeepSeek API (128K 窗口 · 1.0×写 / 0.10×读)',
+      priceIn: 0.55,
+      priceCacheWrite: 0.55,
+      priceCacheRead: 0.055,
+      priceOut: 2.19,
+      maxWindow: 128000,
+      longContextThreshold: 0,
+      longContextTierMult: 1.0
+    }
+  };
+
+  function calcRagVsLongContext(params) {
+    var p = params || {};
+    var corpusDocs = toPosInt(safeProp(p, 'corpusDocs'), 1000, 1, 500000);
+    var avgDocTokens = toPosInt(safeProp(p, 'avgDocTokens'), 1200, 100, 100000);
+    var chunkTokens = toPosInt(safeProp(p, 'chunkTokens'), 512, 128, 4096);
+    var overlapRatio = clamp(toFinite(safeProp(p, 'overlapRatio'), 0.15), 0.0, 0.50);
+    var topK = toPosInt(safeProp(p, 'topK'), 8, 1, 50);
+    var queriesPerDay = toPosInt(safeProp(p, 'queriesPerDay'), 1000, 1, 10000000);
+    var rawProv = safeProp(p, 'provider');
+    var provKey = (typeof rawProv === 'string' && hasOwn(RAG_PROVIDER_PRESETS, rawProv.trim().toLowerCase()))
+      ? rawProv.trim().toLowerCase()
+      : 'claude_sonnet';
+    var prov = RAG_PROVIDER_PRESETS[provKey];
+    var rawRerank = safeProp(p, 'useReranker');
+    var useReranker = (rawRerank === undefined) ? true : Boolean(rawRerank);
+    var rawCtxRet = safeProp(p, 'useContextualRetrieval');
+    var useContextualRetrieval = (rawCtxRet === undefined) ? true : Boolean(rawCtxRet);
+
+    var totalCorpusTokens = corpusDocs * avgDocTokens;
+    var chunkStride = Math.max(64, Math.round(chunkTokens * (1 - overlapRatio)));
+    var chunksPerDoc = avgDocTokens <= chunkTokens
+      ? 1
+      : (1 + Math.ceil((avgDocTokens - chunkTokens) / chunkStride));
+    var totalChunks = corpusDocs * chunksPerDoc;
+
+    /* HNSW Index RAM estimate: 1536-dim FP32 (6144B) + M=16 graph links + metadata + pool (~10 KB/chunk); SQ8 Int8 (~3.2 KB/chunk) */
+    var hnswRamFP32Bytes = totalChunks * 10240;
+    var hnswRamInt8Bytes = totalChunks * 3200;
+
+    /* One-time indexing cost (embedding $0.06/1M + optional contextual prefix generation with doc caching) */
+    var indexedTokensTotal = totalChunks * chunkTokens;
+    var oneTimeEmbedCostUsd = (indexedTokensTotal * 0.06) / 1e6;
+    var oneTimeContextPrefixCostUsd = useContextualRetrieval
+      ? ((totalCorpusTokens * prov.priceCacheWrite + Math.max(0, totalChunks - corpusDocs) * avgDocTokens * prov.priceCacheRead + totalChunks * 75 * prov.priceOut) / 1e6) * 0.25
+      : 0;
+    /* Amortize index refresh over 30 days */
+    var monthlyIndexAmortUsd = oneTimeEmbedCostUsd + oneTimeContextPrefixCostUsd;
+    var monthlyQueries = queriesPerDay * 30;
+
+    var baseSysUserTokens = 1200;
+    var baseOutTokens = 400;
+    var tierMultForCorpus = (prov.longContextThreshold > 0 && totalCorpusTokens > prov.longContextThreshold)
+      ? prov.longContextTierMult
+      : 1.0;
+
+    /* 1. Long-Context Prompt Caching */
+    var lcFeasible = (totalCorpusTokens + baseSysUserTokens + baseOutTokens) <= prov.maxWindow;
+    /* Warm cache probability scales with daily query density (5m–1h TTL) */
+    var warmHitProb = clamp(1 - Math.exp(-queriesPerDay / 48), 0.10, 0.96);
+    var lcInputTokens = totalCorpusTokens + baseSysUserTokens;
+    var lcEffectiveReadRate = (warmHitProb * prov.priceCacheRead + (1 - warmHitProb) * prov.priceCacheWrite) * tierMultForCorpus;
+    var lcPerQueryCost = (totalCorpusTokens * lcEffectiveReadRate + baseSysUserTokens * prov.priceIn * tierMultForCorpus + baseOutTokens * prov.priceOut) / 1e6;
+    var lcMonthlyQueryCost = lcPerQueryCost * monthlyQueries;
+    var lcLatencyMs = 420 + (totalCorpusTokens / 1000) * (warmHitProb * 1.4 + (1 - warmHitProb) * 4.5) + 1150;
+    var lcRotPenalty = totalCorpusTokens > 200000 ? clamp(((totalCorpusTokens - 200000) / 1000000) * 14, 0, 14) : 0;
+    var lcRecallPct = clamp(96.5 - lcRotPenalty, 78.0, 97.0);
+
+    var archLongContext = {
+      id: 'long_context_cache',
+      name: '长上下文 Prompt Caching',
+      shortName: '长上下文缓存',
+      feasible: lcFeasible,
+      infeasibleReason: lcFeasible ? '' : ('语料 ' + Math.round(totalCorpusTokens / 1000).toLocaleString() + 'K tok 超出 ' + prov.id + ' 上下文窗口上限 ' + Math.round(prov.maxWindow / 1000).toLocaleString() + 'K'),
+      promptTokensPerQuery: lcInputTokens,
+      outputTokensPerQuery: baseOutTokens,
+      perQueryCostUsd: lcPerQueryCost,
+      monthlyQueryCostUsd: lcMonthlyQueryCost,
+      monthlyTotalCostUsd: lcMonthlyQueryCost,
+      latencyMs: lcLatencyMs,
+      estRecallPct: lcRecallPct,
+      warmHitProbPct: warmHitProb * 100,
+      highlightNote: lcFeasible
+        ? ('免分块/免向量库 · 估算缓存热命中 ' + (warmHitProb * 100).toFixed(0) + '%' + (tierMultForCorpus > 1 ? ' · 触发 272K 2×阶梯' : ''))
+        : '超出窗口上限，必须切换 RAG'
+    };
+
+    /* 2. Vanilla Dense RAG */
+    var vanRetrieved = Math.min(totalCorpusTokens, topK * chunkTokens);
+    var vanPromptTokens = baseSysUserTokens + vanRetrieved;
+    var vanEmbedSearchUsd = 0.000002;
+    var vanPerQueryCost = (vanPromptTokens * prov.priceIn + baseOutTokens * prov.priceOut) / 1e6 + vanEmbedSearchUsd;
+    var vanMonthlyQueryCost = vanPerQueryCost * monthlyQueries;
+    var hnswSearchMs = 10 + 4.5 * Math.log10(Math.max(10, totalChunks));
+    var vanLatencyMs = 35 + hnswSearchMs + 260 + (vanPromptTokens / 1000) * 12 + 1150;
+    var vanRecallPct = clamp(68 + Math.min(14, Math.log2(Math.max(1, topK)) * 3.8) - Math.log10(Math.max(10, totalChunks)) * 1.4, 55, 84);
+
+    var archVanillaRag = {
+      id: 'vanilla_dense_rag',
+      name: '朴素向量 RAG (Vanilla Dense)',
+      shortName: '朴素 Dense RAG',
+      feasible: true,
+      infeasibleReason: '',
+      promptTokensPerQuery: vanPromptTokens,
+      outputTokensPerQuery: baseOutTokens,
+      perQueryCostUsd: vanPerQueryCost,
+      monthlyQueryCostUsd: vanMonthlyQueryCost,
+      monthlyTotalCostUsd: vanMonthlyQueryCost + oneTimeEmbedCostUsd,
+      latencyMs: vanLatencyMs,
+      estRecallPct: vanRecallPct,
+      highlightNote: '单路向量检索，成本最低但易漏专有名词、报错码与跨段语境'
+    };
+
+    /* 3. Contextual Hybrid RAG + Rerank (Dense + BM25 RRF + Optional Context Prefix & Cross-Encoder) */
+    var ctxPrefixTokens = useContextualRetrieval ? 75 : 0;
+    var hybRetrieved = Math.min(totalCorpusTokens, topK * (chunkTokens + ctxPrefixTokens));
+    var hybPromptTokens = baseSysUserTokens + hybRetrieved;
+    var rerankCandidates = Math.min(Math.max(topK * 4, 20), 60);
+    var rerankCostPerQuery = useReranker ? (0.000004 * rerankCandidates) : 0;
+    var rerankLatencyMs = useReranker ? (55 + rerankCandidates * 1.4) : 0;
+    var hybPerQueryCost = (hybPromptTokens * prov.priceIn + baseOutTokens * prov.priceOut) / 1e6 + rerankCostPerQuery + 0.000003;
+    var hybMonthlyQueryCost = hybPerQueryCost * monthlyQueries;
+    var hybLatencyMs = 45 + hnswSearchMs * 1.35 + rerankLatencyMs + 270 + (hybPromptTokens / 1000) * 12 + 1150;
+    var hybRecallBonus = 7.5 + (useContextualRetrieval ? 6.5 : 0) + (useReranker ? 5.5 : 0);
+    var hybRecallPct = clamp(vanRecallPct + hybRecallBonus, 72, 96.2);
+
+    var archContextualHybrid = {
+      id: 'contextual_hybrid_rag',
+      name: 'Contextual Hybrid RAG + Rerank',
+      shortName: '混合检索 + 精排',
+      feasible: true,
+      infeasibleReason: '',
+      promptTokensPerQuery: hybPromptTokens,
+      outputTokensPerQuery: baseOutTokens,
+      perQueryCostUsd: hybPerQueryCost,
+      monthlyQueryCostUsd: hybMonthlyQueryCost,
+      monthlyTotalCostUsd: hybMonthlyQueryCost + monthlyIndexAmortUsd,
+      latencyMs: hybLatencyMs,
+      estRecallPct: hybRecallPct,
+      highlightNote: 'BM25 + Dense (RRF k=60)' + (useContextualRetrieval ? ' + 上下文前缀' : '') + (useReranker ? ' + Cross-Encoder 精排' : '')
+    };
+
+    /* 4. Agentic Multi-Hop RAG (3 turns with KV prefix caching) */
+    var agTurn1 = 2000;
+    var agStep2 = Math.round(Math.min(totalCorpusTokens, topK * chunkTokens * 0.65));
+    var agStep3 = Math.round(Math.min(totalCorpusTokens, topK * chunkTokens * 0.75));
+    var agUncached = agTurn1 + agStep2 + agStep3;
+    var agCached = agTurn1 + (agTurn1 + agStep2);
+    var agOutTokens = 900;
+    var agPerQueryCost = (agUncached * prov.priceCacheWrite + agCached * prov.priceCacheRead + agOutTokens * prov.priceOut) / 1e6 + rerankCostPerQuery;
+    var agMonthlyQueryCost = agPerQueryCost * monthlyQueries;
+    var agLatencyMs = 3 * 280 + 2 * (hnswSearchMs + rerankLatencyMs * 0.7) + 2650;
+    var agRecallPct = clamp(hybRecallPct + 2.4, 82, 97.8);
+
+    var archAgenticRag = {
+      id: 'agentic_rag',
+      name: 'Agentic Multi-Hop RAG (3 轮工具检索)',
+      shortName: 'Agentic 多跳 RAG',
+      feasible: true,
+      infeasibleReason: '',
+      promptTokensPerQuery: agTurn1 + agStep2 + agStep3,
+      outputTokensPerQuery: agOutTokens,
+      perQueryCostUsd: agPerQueryCost,
+      monthlyQueryCostUsd: agMonthlyQueryCost,
+      monthlyTotalCostUsd: agMonthlyQueryCost + monthlyIndexAmortUsd,
+      latencyMs: agLatencyMs,
+      estRecallPct: agRecallPct,
+      highlightNote: '多跳改写 + 自主按需展开原文，适合复杂分析与跨文档推理（延迟较高）'
+    };
+
+    var architectures = [archLongContext, archVanillaRag, archContextualHybrid, archAgenticRag];
+
+    /* Break-even corpus size where Long-Context Prompt Caching per-query cost == Contextual Hybrid RAG per-query cost */
+    var hybInputCostPerQuery = (hybPromptTokens * prov.priceIn) / 1e6 + rerankCostPerQuery;
+    var lcMarginalRatePerTok = (warmHitProb * prov.priceCacheRead + (1 - warmHitProb) * prov.priceCacheWrite) / 1e6;
+    var breakEvenCorpusTokens = lcMarginalRatePerTok > 0
+      ? Math.max(chunkTokens, Math.round(Math.max(0, hybInputCostPerQuery - (baseSysUserTokens * prov.priceIn) / 1e6) / lcMarginalRatePerTok))
+      : 0;
+    var breakEvenCorpusDocs = Math.max(1, Math.round(breakEvenCorpusTokens / Math.max(1, avgDocTokens)));
+    var minQueriesPerDayForWarmCache = 48;
+
+    /* Architecture Verdict */
+    var winner = archContextualHybrid;
+    var verdictReason = '';
+    if (lcFeasible && totalCorpusTokens <= Math.min(120000, Math.max(60000, breakEvenCorpusTokens * 1.15)) && lcMonthlyQueryCost <= archContextualHybrid.monthlyTotalCostUsd * 1.25) {
+      winner = archLongContext;
+      verdictReason = '当前语料总量仅 ' + Math.round(totalCorpusTokens / 1000).toLocaleString() + 'K tokens（≤ 120K 且热缓存成本可控），直接整库装入 Prompt Caching 即可省去分块、Embedding 与向量库运维，延迟低且零检索漏召回。';
+    } else if (!lcFeasible) {
+      winner = archContextualHybrid;
+      verdictReason = '语料总量 ' + (totalCorpusTokens / 1e6).toFixed(2) + 'M tokens 超出单窗口上限，且 HNSW 索引（FP32 ' + (hnswRamFP32Bytes / GB_BYTES).toFixed(2) + ' GB / SQ8 ' + (hnswRamInt8Bytes / GB_BYTES).toFixed(2) + ' GB）轻松常驻内存；推荐 Contextual Hybrid RAG + Rerank 兼顾成本（$' + archContextualHybrid.monthlyTotalCostUsd.toFixed(0) + '/月）与 ' + archContextualHybrid.estRecallPct.toFixed(1) + '% 高召回。';
+    } else if (totalCorpusTokens > 250000 || lcMonthlyQueryCost > archContextualHybrid.monthlyTotalCostUsd * 1.35) {
+      winner = archContextualHybrid;
+      verdictReason = '虽然语料仍可塞入窗口，但长上下文月账单（$' + lcMonthlyQueryCost.toFixed(0) + '）已显著高于混合 RAG（$' + archContextualHybrid.monthlyTotalCostUsd.toFixed(0) + '），且 >200K 上下文面临 Context Rot 衰减；推荐 Contextual Hybrid RAG + Rerank。';
+    } else {
+      winner = archLongContext;
+      verdictReason = '当前规模下长上下文 Prompt Caching 与混合 RAG 成本接近，优先选择架构最简单、无分块边界割裂的长上下文缓存方案；待语料突破 ' + Math.round(Math.max(120000, breakEvenCorpusTokens) / 1000).toLocaleString() + 'K tokens 后再演进至混合 RAG。';
+    }
+
+    var warnings = [];
+    if (!lcFeasible) {
+      warnings.push({
+        code: 'corpus_exceeds_window',
+        severity: 'error',
+        message: '长上下文缓存不可行：总语料 ' + (totalCorpusTokens / 1e6).toFixed(2) + 'M tokens 超过 ' + prov.name + ' 窗口上限，必须采用分块检索 RAG。'
+      });
+    } else if (totalCorpusTokens > 200000) {
+      warnings.push({
+        code: 'long_context_rot_warning',
+        severity: 'warn',
+        message: '长上下文 Context Rot 提醒：语料达 ' + Math.round(totalCorpusTokens / 1000).toLocaleString() + 'K tokens，整库塞入窗口的检索精度与 TTFT 均会明显劣化' + (tierMultForCorpus > 1 ? '，且触发 OpenAI 272K 2× 阶梯涨价！' : '。')
+      });
+    }
+    if (hnswRamFP32Bytes / GB_BYTES > 8.0) {
+      warnings.push({
+        code: 'hnsw_quantization_tip',
+        severity: 'info',
+        message: 'HNSW 内存优化提示：' + totalChunks.toLocaleString() + ' 个分块的 FP32 HNSW 内存约 ' + (hnswRamFP32Bytes / GB_BYTES).toFixed(1) + ' GB，开启 SQ8 标量量化可压至 ' + (hnswRamInt8Bytes / GB_BYTES).toFixed(1) + ' GB（节省 ~69%，召回损失 <1%）。'
+      });
+    }
+
+    return {
+      inputs: {
+        corpusDocs: corpusDocs,
+        avgDocTokens: avgDocTokens,
+        chunkTokens: chunkTokens,
+        overlapRatio: overlapRatio,
+        topK: topK,
+        queriesPerDay: queriesPerDay,
+        provider: provKey,
+        useReranker: useReranker,
+        useContextualRetrieval: useContextualRetrieval
+      },
+      provider: prov,
+      indexing: {
+        totalCorpusTokens: totalCorpusTokens,
+        chunkStride: chunkStride,
+        chunksPerDoc: chunksPerDoc,
+        totalChunks: totalChunks,
+        hnswRamFP32MB: hnswRamFP32Bytes / MB_BYTES,
+        hnswRamFP32GB: hnswRamFP32Bytes / GB_BYTES,
+        hnswRamInt8MB: hnswRamInt8Bytes / MB_BYTES,
+        hnswRamInt8GB: hnswRamInt8Bytes / GB_BYTES,
+        oneTimeEmbedCostUsd: oneTimeEmbedCostUsd,
+        oneTimeContextPrefixCostUsd: oneTimeContextPrefixCostUsd,
+        monthlyIndexAmortUsd: monthlyIndexAmortUsd
+      },
+      architectures: architectures,
+      byId: {
+        long_context_cache: archLongContext,
+        vanilla_dense_rag: archVanillaRag,
+        contextual_hybrid_rag: archContextualHybrid,
+        agentic_rag: archAgenticRag
+      },
+      breakEven: {
+        corpusTokensVsContextualRag: breakEvenCorpusTokens,
+        corpusDocsVsContextualRag: breakEvenCorpusDocs,
+        minQueriesPerDayForWarmCache: minQueriesPerDayForWarmCache
+      },
+      recommendation: {
+        winnerId: winner.id,
+        winnerName: winner.name,
+        monthlyUsd: winner.monthlyTotalCostUsd,
+        latencyMs: winner.latencyMs,
+        estRecallPct: winner.estRecallPct,
+        reason: verdictReason
+      },
+      warnings: warnings
+    };
+  }
+
   return {
-    version: '2.0.0',
+    version: '3.0.0',
     ready: true,
     CONSTANTS: {
       GB_BYTES: GB_BYTES,
@@ -5570,6 +6856,8 @@
     INTERCONNECT_PRESETS: INTERCONNECT_PRESETS,
     REACT_SCENARIOS: REACT_SCENARIOS,
     MULTI_REWARD_SCENARIOS: MULTI_REWARD_SCENARIOS,
+    SAMPLING_PRESETS: SAMPLING_PRESETS,
+    RAG_PROVIDER_PRESETS: RAG_PROVIDER_PRESETS,
     createMulberry32: createMulberry32,
     calcRooflineAndMemory: calcRooflineAndMemory,
     calcParallelism5D: calcParallelism5D,
@@ -5580,6 +6868,9 @@
     calcAgentContextEconomics: calcAgentContextEconomics,
     calcSpeculativeDecoding: calcSpeculativeDecoding,
     calcCollectiveComm: calcCollectiveComm,
-    calcAgentReliabilityAndEval: calcAgentReliabilityAndEval
+    calcAgentReliabilityAndEval: calcAgentReliabilityAndEval,
+    calcSamplingDistribution: calcSamplingDistribution,
+    calcPrefillDecodeTrace: calcPrefillDecodeTrace,
+    calcRagVsLongContext: calcRagVsLongContext
   };
 });

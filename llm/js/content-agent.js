@@ -21,6 +21,18 @@
     '  </ul>',
     '</div>',
 
+    '<details class="optional-primer">',
+    '  <summary><span class="primer-badge">前置补课</span> 还没手写过 50 行原生工具调用循环或还不熟解码采样？先补这两站再进入 Harness 工程</summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>本章直接切入多厂商思考块签名、约束解码内核与 Saga 持久执行等生产深水区。如果你尚未亲手写过不依赖框架的 Tool-Calling 循环，建议先花 20 分钟补齐以下两站：</p>',
+    '    <ul>',
+    '      <li><a class="cross-link" href="#f1">↗ F1 · 分词、Chat Template 与解码采样</a>：建立 <code>messages</code> 模板、停用词与 <code>temperature / top_p / min_p</code> 的直觉。</li>',
+    '      <li><a class="cross-link" href="#c7">↗ C7 · LLM API 协议、55 行零框架 Agent 与 RAG 入门</a>：跑通完整 <code>system / user / assistant(tool_calls) / tool(tool_call_id)</code> 握手、SSE 分片拼接与 <a class="cross-link" href="#labs/react-stepper">↗ Lab 10 Scenario 0</a>。</li>',
+    '    </ul>',
+    '    <p>若你已在线上维护过裸 SDK 工具循环，可直接跳过本框，继续下方开篇生产事故解剖。</p>',
+    '  </div>',
+    '</details>',
+
     '<div class="problem-opener">',
     '  <div class="problem-opener-label">OPENING ENGINEERING PUZZLE · 一周内的三起生产事故与 40&times; 账单悬崖</div>',
     '  <p><strong>现场故障：</strong>某金融对账与云运维团队上线了一套 15 步工具调用 Agent，底层接入当时最强的旗舰推理模型，却在一周内连续撞上三类完全不同的生产事故——且同一套业务在两个不同工程团队的脚手架下跑完同样 300 条评测轨迹，Token 总成本竟然相差近 <strong><code>40&times;</code></strong>，而最终任务通过率仅差不到 <code>8</code> 个百分点：</p>',
@@ -1439,6 +1451,12 @@
     '</ol>',
 
     '<h3 id="c2-agentic-rag">Agentic Hybrid RAG：BM25 + Dense + Graph + RRF (k=60) + Rerank</h3>',
+    '<details class="optional-primer">',
+    '  <summary><span class="primer-badge">前置补课</span> 需要端到端 RAG 流水线（PDF 版面解析、分块、HNSW、ACL 预过滤与 RAGAS）？详见 C7</summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>本节聚焦将混合检索升级为 Agent 自主改写与双时态图谱闭环；若你需要系统搭建生产级 RAG 底座——包括 Docling/MinerU 版面表格解析、父子与 AST 分块、Pre-filtering 选择率陷阱、MRL/ColBERT/HNSW 内存预算、文档级多租户 ACL 强过滤、解耦双端评测（<code>Recall@K / MRR / RAGAS</code>）以及长上下文 vs RAG 定量选型——请前往 <a class="cross-link" href="#c7/c7-production-rag">↗ C7 · 生产级 RAG 端到端流水线</a> 与 <a class="cross-link" href="#labs/lab-rag">↗ Lab 11 权衡计算器</a>。</p>',
+    '  </div>',
+    '</details>',
     '<p>在企业代码库、日志与文档检索中，传统“单次 Dense 向量检索 Top-K 塞入提示词”之所以频频失灵，是因为纯向量检索对精确符号（如错误码 <code>ERR_409_CONFLICT</code>、函数名 <code>settle_invoice_v2</code>、协议号 <code>SEP-2322</code>）不敏感，而单纯 BM25 关键词检索又抓不住语义改写，且静态单轮检索无法在首次召回不足时主动纠偏。2025–2026 年的生产标准是 <strong>Agentic Hybrid RAG</strong>：把检索从被动前置管道升级为智能体可自主调用、自主改写与自我判停的工具闭环——模型先根据问题复杂度将模糊查询拆分为若干子查询并附带精确的 <code>tenant_id</code> / 时间区间过滤条件；底层并行调度 <strong>BM25（精确词法）+ Dense（稠密语义）+ Graph（双时态多跳关系）</strong> 三路召回，用 <strong>倒数秩融合（RRF, <code>k = 60</code>）</strong> 无需量纲校准地统一排序，最后由 <strong>Cross-Encoder 精排器</strong> 将 <code>Top-50</code> 候选剪裁为高信噪比的 <code>Top-5</code> 注入工作记忆；若精排最高分仍低于置信阈值，Agent 主动改写查询或切换词法检索路径二次取证，而非把满是语义干扰物的低分片段强塞进注意力预算。</p>',
     '<div class="data-table-wrap">',
     '  <table class="data-table">',
@@ -2160,6 +2178,11 @@
     '  <li><strong>弃用动态客户端注册 DCR（RFC 7591）并转向 Client ID Metadata Documents（<code>SEP-991</code>）与企业托管授权（EMA）：</strong>传统 RFC 7591 动态注册允许匿名端点反复创建新客户端记录，在开放 MCP 生态中极易被滥用于授权库垃圾记录泛洪、凭据清理失控与伪造回调 URI（<code>2026-07-28</code> 正式将其标记弃用并设定移除下限——<strong>不早于 2027 年 7 月移除</strong>）；现代规范转向以 HTTPS URL 作为 <code>client_id</code>、通过公开静态 JSON 元数据文档校验客户端身份与重定向白名单的 <code>SEP-991</code> 机制，以及面向企业 IdP 集中管控的 <strong>Enterprise Managed Authorization（EMA）</strong> 扩展。同时，MCP Server <strong>严禁实施令牌透传（Token Passthrough）</strong>——收到上游用户发给自己的 Access Token 后，绝不能原样转发给下游数据库或另一个第三方 API，否则将直接击穿最小权限与受众隔离契约。</li>',
     '</ol>',
 
+    '<div class="callout callout-info">',
+    '  <div class="callout-title">延伸衔接：全栈多租户场景下的 RFC 8693 OBO 用户态身份传播</div>',
+    '  <p>既然 MCP Server 严禁“直接透传上游令牌”，也不允许使用“上帝服务账号”，全栈 Web/App Agent 后端在代表终端用户调用多个下游工具或跨代理服务时，应通过 <strong>RFC 8693 OAuth 2.0 Token Exchange（On-Behalf-Of / OBO）</strong> 向 IdP 换取绑定单一受众且权限收束为 <code>User_Perm &cap; Agent_Scope</code> 的短效令牌（含 <code>sub + act</code> 审计链）——完整端到端落地架构见 <a class="cross-link" href="#c8/c8-rfc8693-obo">↗ C8 · 零信任 OBO 用户身份传播与护栏</a>。</p>',
+    '</div>',
+
     '<div class="formula-card">',
     '  <div class="formula-header">',
     '    <span>协议适配收敛模型与 RFC 8707 受众绑定爆炸半径收缩</span>',
@@ -2786,8 +2809,9 @@
       readMinutes: 28,
       roles: ['Agent 系统工程师', 'AI Infra / 系统工程师'],
       prerequisites: [
-        '熟悉 HTTP JSON API 与多轮对话消息结构（system / user / assistant / tool）',
-        '建议配合阅读 A3 推理引擎解码与前缀缓存机制'
+        { label: 'C7 · LLM API 与 50 行 Agent 入门', href: '#c7' },
+        { label: 'F1 · 分词、Chat Template 与采样', href: '#f1' },
+        { label: 'A3 · 推理引擎解码与前缀缓存', href: '#a3' }
       ],
       keyTakeaways: [
         '生产级智能体遵循 Agent = Model + Harness，五大设计模式贯穿全轨；Scaffold Effect（arXiv:2607.22585，40×）、11 脚手架源码解剖（arXiv:2609.00006）与 HarnessTax（arXiv:2612.05657，最高 5.1× 成本差）共同证实 Harness 是决定成本与稳定性的头号杠杆',

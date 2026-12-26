@@ -23,6 +23,19 @@
     '  </ul>',
     '</div>',
 
+    '<details class="optional-primer">',
+    '  <summary><span>首次接触 GPU 硬件与 Roofline？先花 3 分钟补齐 SM / Warp / 2MNK / IEEE-754 底座（直达 F3）</span><span class="primer-badge">前置补课 · F3 桥接</span></summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>如果你平时主要写后端、分布式或 PyTorch 上层代码，尚未系统学过 GPU 微架构与浮点位宽，建议先精读 <a class="cross-link" href="#f3">F3 · GPU、2MNK 与浮点基础</a>，或快速复核以下四条硬概念后再进入本章屋顶线推导：</p>',
+    '    <ul>',
+    '      <li><strong>SM 与 Warp（32 线程锁步）</strong>：GPU 由上百个流多处理器（SM，如 H100 为 132 个）组成，每 <code>32</code> 条线程绑定为一个 <strong>Warp</strong> 同步发射指令；片上 SRAM 极快但仅百 KB 级，片外 HBM 容量大但访存贵 1–2 个数量级。</li>',
+    '      <li><strong>矩阵乘法 <code>2MNK</code> 运算账本</strong>：计算 <code>[M, K] &times; [K, N]</code> 需做 <code>M &middot; N &middot; K</code> 次乘加（FMA），即 <strong><code>2MNK</code> FLOPs</strong>，需读写 <code>(MK + KN + MN) &middot; b</code> 字节——比值 <code>I = FLOPs / Bytes</code> 决定你是被算力卡住还是被显存带宽卡住。</li>',
+    '      <li><strong>IEEE-754 与 ML 浮点速记</strong>：<code>FP32</code>（<code>4 B</code>，1-8-23）、<code>FP16</code>（<code>2 B</code>，1-5-10，极易 <code>65,504</code> 溢出）、<code>BF16</code>（<code>2 B</code>，1-8-7，同 FP32 范围免 GradScaler）、<code>FP8 E4M3</code>（<code>1 B</code>，最大 448）、<code>NVFP4</code>（<code>0.5625 B</code> 含微缩放）；70B 参数在 BF16 占 <code>141 GB</code>，FP8 占 <code>70.6 GB</code>。</li>',
+    '      <li><strong>十进制 GB vs 二进制 GiB</strong>：<code>1 GiB = 1.0737 GB</code>（相差 <code>7.37%</code>），本章所有显存账本均严格区分口径防止隐性 OOM。</li>',
+    '    </ul>',
+    '  </div>',
+    '</details>',
+
     '<div class="problem-opener">',
     '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 开篇三个硬件与运行时谜题</p>',
     '  <p>在写下第一行自定义算子或调整推理引擎并发参数之前，先直面三个在生产集群中反复让资深工程师踩坑的真实物理反常：</p>',
@@ -926,6 +939,18 @@
     '  </ul>',
     '</div>',
 
+    '<details class="optional-primer">',
+    '  <summary><span>首次手写 GPU 算子？先爬完三阶入门阶梯（vector_add &rarr; fused_softmax &rarr; tiled GEMM）再进 FA-4 / PDL</span><span class="primer-badge">前置补课 · 算子三阶梯</span></summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>从 PyTorch 跨越到 FlashAttention-4 与 CUDA PDL 跨度极陡。如果你尚未亲手写过 Triton/CUDA 核，建议先在 <a class="cross-link" href="#f3">F3 · GPU 与 Triton 入门实战</a> 跑通前两阶基础核，再带着以下三阶心智地图精读本章：</p>',
+    '    <ol>',
+    '      <li><strong>第一阶 · <code>vector_add</code>（地址偏移与边界掩码）</strong>：理解 <code>pid = tl.program_id(0)</code> 如何把大数组切成固定块 <code>BLOCK_SIZE</code>、用 <code>offs = pid * BLOCK + tl.arange(0, BLOCK)</code> 生成连续合并访存坐标，并用 <code>mask = offs &lt; N</code> 防止尾部越界写坏显存。</li>',
+    '      <li><strong>第二阶 · <code>fused_softmax</code>（片上 SRAM 融合消往返）</strong>：PyTorch Eager 执行 Softmax 要把整行读写 HBM 3 遍（算 <code>max</code> &rarr; 算 <code>exp</code> &rarr; 除 <code>sum</code>）；融合核一次 <code>tl.load</code> 把整行拉进片上 SRAM，在片上完成全部规约后只写回 1 次 HBM——这正是 <strong>Online Softmax 与 FlashAttention</strong> 的直接前身（详见下文第四节前的入门心智模型）。</li>',
+    '      <li><strong>第三阶 · <code>tiled GEMM</code>（二维分块与 K 维累加）</strong>：把 <code>[M, K] &times; [K, N]</code> 切为 <code>BM &times; BN</code> 输出块，沿 <code>K</code> 维以步长 <code>BK</code> 循环加载 <code>A_tile / B_tile</code> 至共享内存反复复用并累加进 <code>acc</code>（FP32）——理解了这一步，就瞬间看透了 32-Bank XOR Swizzle、TMA 软件流水与 Blackwell TMEM 存在的全部意义！</li>',
+    '    </ol>',
+    '  </div>',
+    '</details>',
+
     '<div class="problem-opener">',
     '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 算子与微架构的三次正面碰撞</p>',
     '  <p>当你从 <a class="cross-link" href="#a1">A1</a> 拿到屋顶线物理下界，准备亲手把模型压榨到极限时，会在 GPU 算子层连续撞上三面反直觉的高墙：</p>',
@@ -1389,6 +1414,23 @@
     '<h2 id="a2-kernel-code">四、核心机制骨架：Triton Online Softmax、FlexAttention/Helion 与 CUDA PDL 实战代码</h2>',
     '<p>下面通过三标签页并排展示 2026 年 GPU 算子栈的三个代表性工程层级：（1）可直接上机调优的 <code>@triton.jit</code> 分块 Online Softmax + 条件重缩放内核；（2）用 PyTorch <code>flex_attention</code>（FA-4 后端）与 <code>@helion.kernel</code> 实现复杂掩码与自动 Tile 调优；（3）基于 Hopper/Blackwell 硬件原语的 CUDA C++ <strong>PDL 程序化依赖发射</strong>主机与设备骨架：</p>',
 
+    '<details class="optional-primer">',
+    '  <summary><span>读 FA-4 核前先热身：10 行 Triton fused_softmax 心智模型（单次 SRAM 读写如何演化为 Online Softmax）</span><span class="primer-badge">入门阶梯 · fused_softmax</span></summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>把下方 10 行 <code>fused_softmax</code> 与紧随其后的 <code>flash_attn_fwd_kernel</code> 对照阅读，你会瞬间打通任督二脉：<code>fused_softmax</code> 一次把整行 <code>x</code> 载入 SRAM，原地做 <code>max &rarr; exp &rarr; sum &rarr; div</code> 再写回一次；当序列长到整行装不下 SRAM 时，只需把单行 <code>tl.load</code> 拆成沿 <code>K/V</code> 块推进的 <code>for start_n</code> 循环，并维护递推量 <code>(m_i, l_i, acc)</code> 随时按 <code>exp2(m_old &minus; m_new)</code> 校正历史累加器，就自然生长成了 <strong>FlashAttention Online Softmax</strong>！</p>',
+    '    <pre class="code-block" data-title="starter_fused_softmax_triton.py"><code data-lang="triton">@triton.jit\n' +
+    'def fused_softmax_kernel(out_ptr, in_ptr, row_stride, n_cols, BLOCK: tl.constexpr):\n' +
+    '    row = tl.program_id(0)                               # 每个 Program 独占一行\n' +
+    '    cols = tl.arange(0, BLOCK)                           # 连续合并访存偏移\n' +
+    '    mask = cols &lt; n_cols                                 # 越界保护掩码\n' +
+    '    x = tl.load(in_ptr + row * row_stride + cols, mask=mask, other=-float("inf"))\n' +
+    '    x_shift = x - tl.max(x, axis=0)                      # 片上减最大值防 exp 溢出\n' +
+    '    num = tl.exp(x_shift)\n' +
+    '    den = tl.sum(num, axis=0)\n' +
+    '    tl.store(out_ptr + row * row_stride + cols, num / den, mask=mask)  # 全程仅 1 读 1 写 HBM</code></pre>',
+    '  </div>',
+    '</details>',
+
     '<div class="code-tabs" data-code-tabs>',
     '  <div class="code-tablist" role="tablist" aria-label="Triton FlashAttention、FlexAttention/Helion 与 CUDA PDL 三层内核实现">',
     '    <button type="button" role="tab" aria-selected="true">Triton Online Softmax 内核 (triton)</button>',
@@ -1756,6 +1798,25 @@
     '    <li><strong>本章主线</strong>：先用算术强度与饱和批 <code>B*</code> 量化 Prefill（TTFT）与 Decode（TPOT/ITL）的物理分裂，建立覆盖 <strong>MHA / GQA / DeepSeek MLA / Qwen3-Next GDN / Gemma 3 5:1 SWA / Kimi Linear 3:1 KDA</strong> 的精确 KV 显存账本；随后拆解 PagedAttention、Continuous Batching、Unified Chunked Prefill 与 RadixAttention 四大原语，深度剖析 <strong>vLLM V1（多进程 EngineCore）、SGLang（零开销 1-Step-Ahead 调度器）与 TensorRT-LLM</strong> 的内部引擎架构，最后展开 2025–2026 最前沿的<strong>四级分层 KV 卸载（LMCache / Mooncake Store / SGLang HiCache / NVIDIA Dynamo KVBM + NIXL）</strong>与 32K 前缀回灌延迟精算。</li>',
     '  </ul>',
     '</div>',
+
+    '<details class="optional-primer">',
+    '  <summary><span>首次部署推理引擎？3 分钟单卡 8B vllm serve + curl SSE + /metrics 极速上手（衔接 F2 / A7 / A8）</span><span class="primer-badge">前置补课 · 单卡上手</span></summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>如果对 Prefill/Decode 张量流与 KV Cache 基本概念还不熟悉，建议先读 <a class="cross-link" href="#f2">F2 · Transformer 与 KV Cache 第一课</a>。若你在 24 GB+ 单卡（如 RTX 4090 / L40S / A100）上想先亲手跑通一个开放 API 端点再深究引擎内核，只需下面三条命令：</p>',
+    '    <pre class="code-block" data-title="quickstart_vllm_8b.sh"><code data-lang="bash"># 1. 启动单卡 8B 推理服务（开启前缀缓存与分块预填充）\n' +
+    'vllm serve meta-llama/Llama-3.1-8B-Instruct \\\n' +
+    '  --port 8000 --max-model-len 8192 --enable-prefix-caching --enable-chunked-prefill\n' +
+    '\n' +
+    '# 2. 发起流式 SSE 对话请求（注意 -N 禁用 curl 本地缓冲以实时观察 TTFT/ITL）\n' +
+    'curl -N http://localhost:8000/v1/chat/completions \\\n' +
+    '  -H "Content-Type: application/json" \\\n' +
+    '  -d \'{"model":"meta-llama/Llama-3.1-8B-Instruct","stream":true,"messages":[{"role":"user","content":"用三句话解释 PagedAttention"}]}\'\n' +
+    '\n' +
+    '# 3. 实时查看引擎内部 KV 显存水位、排队深度与前缀命中率\n' +
+    'curl -s http://localhost:8000/metrics | grep -E "gpu_cache_usage_perc|num_requests_waiting|prefix_cache_hits|time_to_first_token"</code></pre>',
+    '    <p>单卡跑通后：想进阶 <strong>K8s 集群编排、EPP 路由、冷启动、API 网关与开环压测</strong> 请读 <a class="cross-link" href="#a7">A7 · 生产推理平台工程</a>；想做 <strong>消费级显卡 / Mac MLX 本地部署、量化选型与多模态 VLM 服务</strong> 请读 <a class="cross-link" href="#a8">A8 · 本地部署、量化与多模态推理</a>。</p>',
+    '  </div>',
+    '</details>',
 
     '<div class="problem-opener">',
     '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 线上推理值班台的三通急警</p>',
@@ -2564,8 +2625,8 @@
       readMinutes: 26,
       roles: ['AI Infra / 系统工程师', '架构 / 预训练工程师'],
       prerequisites: [
-        '理解矩阵乘法（GEMM）的 FLOPs 与字节搬移核算',
-        '了解 GPU 显存层级与基础并行计算概念'
+        { label: 'F3 · GPU、2MNK 与浮点基础', href: '#f3' },
+        '理解矩阵乘法（GEMM）的 FLOPs 与字节搬移核算'
       ],
       keyTakeaways: [
         '以“数据搬移五问”绑定硬件计数器定位瓶颈，所有量化账本严守 Dense 稠密算力（警惕 GB300 1.33× 与 Vera Rubin 1.43× 稀疏陷阱）与 GB/GiB 7.37% 换算红线',
