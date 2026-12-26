@@ -17,6 +17,7 @@ from typing import Any
 
 from e2e.common import (
     CANONICAL_ROUTES,
+    DEFAULT_HUB_LAB_ID,
     REQUIRED_LAB_IDS,
     REQUIRED_LLM_JS_FILES,
     PageTelemetry,
@@ -212,7 +213,7 @@ def t5_02_search_modal_focus_trap_and_scroll_lock(session: TestSession) -> None:
         # Repeated forward Tab (populated state) stays strictly inside .search-dialog
         visited_ids: set[str] = set()
         visited_chips: set[str] = set()
-        for step in range(28):
+        for step in range(34):
             page.keyboard.press("Tab")
             info = page.evaluate(
                 """() => {
@@ -236,11 +237,11 @@ def t5_02_search_modal_focus_trap_and_scroll_lock(session: TestSession) -> None:
         assert {"search-input", "search-close"}.issubset(visited_ids), (
             f"Tab cycle did not wrap cleanly across input & close: visited={visited_ids}"
         )
-        assert len(visited_chips) >= 7, (
+        assert len(visited_chips) >= 9, (
             f"Populated Tab cycle skipped track filter chips: visited_chips={visited_chips}"
         )
 
-        # 0-result empty state focus trap (v2: last focusable in .search-dialog is references chip)
+        # 0-result empty state focus trap (v3: last focusable in .search-dialog is glossary chip)
         page.locator("#search-input").fill("zzzznonexistent_t5_query_999")
         page.wait_for_selector("#search-results .search-empty", timeout=3000)
         page.locator("#search-input").focus()
@@ -257,12 +258,12 @@ def t5_02_search_modal_focus_trap_and_scroll_lock(session: TestSession) -> None:
                 };
             }"""
         )
-        assert zero_shift["inDialog"] and zero_shift["isChip"] and zero_shift["track"] == "references", (
-            f"In 0-result state, Shift+Tab from #search-input must wrap to .search-filter-chip[data-track='references']: {zero_shift}"
+        assert zero_shift["inDialog"] and zero_shift["isChip"] and zero_shift["track"] == "glossary", (
+            f"In 0-result state, Shift+Tab from #search-input must wrap to .search-filter-chip[data-track='glossary']: {zero_shift}"
         )
         zero_visited_ids: set[str] = set()
         zero_visited_chips: set[str] = set()
-        for step in range(12):
+        for step in range(14):
             page.keyboard.press("Tab")
             z_info = page.evaluate(
                 """() => {
@@ -285,7 +286,7 @@ def t5_02_search_modal_focus_trap_and_scroll_lock(session: TestSession) -> None:
         assert {"search-input", "search-close"}.issubset(zero_visited_ids), (
             f"0-result Tab cycle did not wrap cleanly across input & close: {zero_visited_ids}"
         )
-        assert len(zero_visited_chips) >= 7, (
+        assert len(zero_visited_chips) >= 9, (
             f"0-result Tab cycle missed track filter chips: {zero_visited_chips}"
         )
 
@@ -1158,7 +1159,7 @@ def t5_15_localstorage_quota_and_hostile_json_resilience(session: TestSession) -
         assert initial_mastery["completedIds"] == ["a1", "a5"], (
             f"Hostile completedChapters not sanitized/deduplicated cleanly: {initial_mastery}"
         )
-        assert initial_mastery["infraBadge"] == "2/6", f"Unexpected infra badge: {initial_mastery}"
+        assert initial_mastery["infraBadge"] == "2/8", f"Unexpected infra badge: {initial_mastery}"
         assert not initial_mastery["polluted"], f"Prototype polluted by hostile completedChapters: {initial_mastery}"
 
         # Click .chapter-mastery-btn under QuotaExceededError -> toggles cleanly in memory & sidebar
@@ -1166,7 +1167,7 @@ def t5_15_localstorage_quota_and_hostile_json_resilience(session: TestSession) -
         assert mastery_btn.get_attribute("aria-pressed") == "false"
         mastery_btn.click()
         assert mastery_btn.get_attribute("aria-pressed") == "true"
-        assert page.locator('.nav-track-count[data-track-count="infra"]').inner_text().strip() == "3/6"
+        assert page.locator('.nav-track-count[data-track-count="infra"]').inner_text().strip() == "3/8"
 
         page.locator("#theme-toggle").click()
         page.locator(".nav-group-toggle").first.click()
@@ -1244,12 +1245,16 @@ ctx.globalThis = ctx.window;
 for (const fname of [
   'data-registry.js',
   'content-overview.js',
+  'content-foundations.js',
   'content-infra.js',
   'content-infra-2.js',
+  'content-infra-3.js',
   'content-training.js',
   'content-training-2.js',
+  'content-training-3.js',
   'content-agent.js',
   'content-agent-2.js',
+  'content-agent-3.js',
 ]) {
   vm.runInNewContext(fs.readFileSync(path.join(jsDir, fname), 'utf8'), ctx, { filename: fname });
 }
@@ -1302,8 +1307,8 @@ process.stdout.write(JSON.stringify({
 }));
 """
     res = _node_eval_json(session.root_dir, script)
-    assert res["chapterCount"] == 20, f"Expected all 20 content chapters loaded, got {res['chapterCount']}"
-    assert res["totalLinks"] >= 500, f"Unexpectedly few internal links across 20 chapters: {res['totalLinks']}"
+    assert res["chapterCount"] == 29, f"Expected all 29 content chapters loaded, got {res['chapterCount']}"
+    assert res["totalLinks"] >= 900, f"Unexpectedly few internal links across 29 chapters: {res['totalLinks']}"
     assert res["broken"] == [], f"Broken internal chapter/deep-link anchors: {res['broken']}"
 
     # Verify ALL unique deep links plus the 4 real non-heading deep links in live browser with header clearance
@@ -1485,8 +1490,8 @@ def t5_19_sw_offline_canonical_redirects_and_ignore_search(session: TestSession)
         assert page.locator("h1").count() == 1 and page.locator("a.nav-chapter").count() == expected_nav_count
         assert failed_assets == [], f"Offline /llm/#c1 (ignoreSearch) failed asset requests: {failed_assets}"
 
-        # 3b2. Split v2 -2.js chapters + labs-v2.js work completely offline (/llm#a5 & /llm#c6)
-        for v2_chap, v2_lab in (("a5", "calc-8"), ("c6", "calc-9")):
+        # 3b2. Split v2/v3 chapters + labs-v2.js/labs-v3.js work completely offline
+        for v2_chap, v2_lab in (("f1", "lab-sampling"), ("a5", "calc-8"), ("c6", "calc-9"), ("c7", "lab-rag")):
             page.goto(f"{sw_base}/llm#{v2_chap}", wait_until="load")
             wait_for_route_settled(page, expected_chapter=v2_chap)
             v2_info = page.evaluate(
@@ -2122,8 +2127,9 @@ for (const sc of CE.REACT_SCENARIOS) {
 process.stdout.write(JSON.stringify(report));
 """
     scenarios = _node_eval_json(session.root_dir, script)
-    assert len(scenarios) == 4, f"Expected all 4 v2 REACT_SCENARIOS, got {len(scenarios)}"
+    assert len(scenarios) == 5, f"Expected all 5 v3 REACT_SCENARIOS, got {len(scenarios)}"
     expected_scenario_ids = {
+        "basic-tool-call-101",
         "oom-kv-regression",
         "pr-prompt-injection",
         "mcp-rugpull-saga",
@@ -2170,10 +2176,18 @@ process.stdout.write(JSON.stringify(report));
                 ctx = nv["stepChecks"][idx]["ctx"]
                 assert ctx > 40000, f"Scenario 1 naive Step {idx + 1} dropped below Context Rot threshold: {ctx}"
 
-    # Live Chromium verification on #c1: Scenario 1 naive Steps 1..4 all render red is-danger Context Rot
+    # Live Chromium verification on #c1: Scenario 0 default renders 3 steps, then Scenario 1 naive Steps 1..4 render red is-danger Context Rot
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "c1")
         card = page.locator('[data-lab-widget="react-stepper"]')
+        page.wait_for_function(
+            """() => {
+                const el = document.querySelector('[data-lab-widget="react-stepper"] [data-metric="react-step"]');
+                return !!el && el.textContent.includes('Step 1 / 3');
+            }""",
+            timeout=3000,
+        )
+        card.locator('[data-scenario="1"]').click()
         card.locator('[data-ablation="naive"]').click()
         page.wait_for_function(
             """() => document.querySelector('[data-lab-widget="react-stepper"] [data-ablation="naive"]')?.getAttribute('aria-pressed') === 'true'""",
@@ -2426,10 +2440,11 @@ process.stdout.write(JSON.stringify(out));
 
 
 def t5_30_labs_hub_browser_back_to_bare_labs_restores_calc1(session: TestSession) -> None:
+    default_lab = DEFAULT_HUB_LAB_ID
     with session.isolated_page(reduced_motion="reduce") as (page, tel):
         goto_llm(page, session.base_url, "labs")
-        page.wait_for_selector('#hub-tab-calc-1[aria-selected="true"]', timeout=3000)
-        assert page.locator('[data-lab-widget="calc-1"]').count() == 1
+        page.wait_for_selector(f'#hub-tab-{default_lab}[aria-selected="true"]', timeout=3000)
+        assert page.locator(f'[data-lab-widget="{default_lab}"]').count() == 1
 
         # Open Search, navigate to #labs/calc-5 (pushes a new history entry from #labs -> #labs/calc-5)
         page.keyboard.press("/")
@@ -2444,27 +2459,29 @@ def t5_30_labs_hub_browser_back_to_bare_labs_restores_calc1(session: TestSession
             timeout=3000,
         )
 
-        # Browser Back -> #labs MUST restore #hub-tab-calc-1 and mount calc-1 (no stale calc-5!)
+        # Browser Back -> #labs MUST restore #hub-tab-<default_lab> and mount <default_lab> (no stale calc-5!)
         page.go_back()
         page.wait_for_function(
-            """() => window.location.hash === '#labs'
-                && document.getElementById('hub-tab-calc-1')?.getAttribute('aria-selected') === 'true'
-                && !!document.querySelector('[data-lab-widget="calc-1"]')""",
+            """(defId) => window.location.hash === '#labs'
+                && document.getElementById('hub-tab-' + defId)?.getAttribute('aria-selected') === 'true'
+                && !!document.querySelector('[data-lab-widget="' + defId + '"]')""",
+            arg=default_lab,
             timeout=3000,
         )
         back_state = page.evaluate(
-            """() => ({
+            """(defId) => ({
                 hash: window.location.hash,
-                c1Sel: document.getElementById('hub-tab-calc-1')?.getAttribute('aria-selected'),
+                defSel: document.getElementById('hub-tab-' + defId)?.getAttribute('aria-selected'),
                 c5Sel: document.getElementById('hub-tab-calc-5')?.getAttribute('aria-selected'),
                 mounted: Array.from(document.querySelectorAll('#hub-panel-stage [data-lab-widget]')).map(e => e.getAttribute('data-lab-widget')),
-            })"""
+            })""",
+            default_lab,
         )
         assert back_state == {
             "hash": "#labs",
-            "c1Sel": "true",
+            "defSel": "true",
             "c5Sel": "false",
-            "mounted": ["calc-1"],
+            "mounted": [default_lab],
         }, f"Browser Back from #labs/calc-5 to #labs left stale lab state: {back_state}"
 
         # Browser Forward -> #labs/calc-5 restores calc-5 cleanly
@@ -4094,9 +4111,9 @@ def t5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity(session: 
                 )
                 tested_interaction = True
 
-        assert total_groups == 21, f"Expected all 21 .code-tabs groups across 21 routes, found {total_groups}"
+        assert total_groups == 30, f"Expected all 30 .code-tabs groups across 30 routes, found {total_groups}"
         assert tested_interaction
-        assert_clean_page(tel, "T5_42:code-tabs-21-groups")
+        assert_clean_page(tel, "T5_42:code-tabs-30-groups")
 
 
 def t5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress(session: TestSession) -> None:
@@ -4305,9 +4322,9 @@ def t5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry(sessio
             total_svgs += res["count"]
             for iss in res["issues"]:
                 svg_issues.append({"route": route, **iss})
-        assert total_svgs == 51, f"Expected all 51 authored chapter SVGs, found {total_svgs}"
+        assert total_svgs == 69, f"Expected all 69 authored chapter SVGs across 29 chapters, found {total_svgs}"
         assert svg_issues == [], f"Chapter SVG geometry issues found: {svg_issues[:10]}"
-        assert_clean_page(tel, "T5_44:51-chapter-svgs")
+        assert_clean_page(tel, "T5_44:69-chapter-svgs")
 
 
 def t5_45_calc8_preset_immutability_a2a_physics_rocev2_and_step_validity(session: TestSession) -> None:
@@ -4699,10 +4716,14 @@ const calcs = [
   'calcPDDisaggregation',
   'calcAttentionRoPEMoE',
   'calcReasoningRL',
+  'calcMultiRewardGDPO',
   'calcAgentContextEconomics',
   'calcSpeculativeDecoding',
   'calcCollectiveComm',
   'calcAgentReliabilityAndEval',
+  'calcSamplingDistribution',
+  'calcPrefillDecodeTrace',
+  'calcRagVsLongContext',
 ];
 
 const nullProtoObj = Object.create(null);
@@ -4819,7 +4840,7 @@ process.stdout.write(JSON.stringify({
 }));
 """
     d = _node_eval_json(session.root_dir, script)
-    assert d["totalCalls"] >= 9 * 20, f"Unexpectedly few fuzz calls: {d['totalCalls']}"
+    assert d["totalCalls"] >= 13 * 20, f"Unexpectedly few fuzz calls: {d['totalCalls']}"
     assert d["failures"] == [], f"CalcEngine hostile fuzz failures: {d['failures'][:8]}"
     assert not d["presetsMutated"], "Hostile fuzzing mutated CalcEngine preset singletons!"
     assert not d["protoPolluted"], "Hostile fuzzing polluted Object.prototype!"
@@ -5272,6 +5293,8 @@ def t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search(session: TestS
 
         for track in ("all", "labs"):
             for query, expected_href in (
+                ("LAB 0A", "#labs/lab-sampling"),
+                ("LAB 0B", "#labs/lab-kv-trace"),
                 ("LAB 1", "#labs/calc-1"),
                 ("LAB 2", "#labs/calc-2"),
                 ("LAB 3", "#labs/calc-3"),
@@ -5282,6 +5305,7 @@ def t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search(session: TestS
                 ("LAB 8", "#labs/calc-8"),
                 ("LAB 9", "#labs/calc-9"),
                 ("LAB 10", "#labs/react-stepper"),
+                ("LAB 11", "#labs/lab-rag"),
             ):
                 hrefs = query_top_href(query, track)
                 assert hrefs and hrefs[0] == expected_href, (
@@ -5289,7 +5313,7 @@ def t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search(session: TestS
                 )
 
         # Ensure existing chapter/keyword/calc queries retain exact top ranking
-        for query, expected_prefix in (("a2", "#a2"), ("C3", "#c3"), ("Calc 7", "#labs/calc-7")):
+        for query, expected_prefix in (("a2", "#a2"), ("C3", "#c3"), ("F1", "#f1"), ("Calc 7", "#labs/calc-7")):
             hrefs = query_top_href(query, "all")
             assert hrefs and (hrefs[0] == expected_prefix or hrefs[0].startswith(expected_prefix + "/")), (
                 f"GAP-G2-03 regression on {query!r}: got {hrefs[:5]}"
@@ -5321,7 +5345,7 @@ def t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search(session: TestS
 def get_tier5_tests() -> list[TestCase]:
     return [
         make_test(5, "T5_01_skip_link_preserves_chapter_and_focus", "GAP-A1/C2-A3: Skip-link preserves chapter, focuses #main-content & keeps 0px meta-bar occlusion when scrolled", t5_01_skip_link_preserves_chapter_and_focus),
-        make_test(5, "T5_02_search_modal_focus_trap_and_scroll_lock", "GAP-A2/C2-A2: #search-modal traps Tab/Shift+Tab across input/close/7 filter chips, locks html wheel scroll & keeps sticky header", t5_02_search_modal_focus_trap_and_scroll_lock),
+        make_test(5, "T5_02_search_modal_focus_trap_and_scroll_lock", "GAP-A2/C2-A2: #search-modal traps Tab/Shift+Tab across input/close/9 filter chips, locks html wheel scroll & keeps sticky header", t5_02_search_modal_focus_trap_and_scroll_lock),
         make_test(5, "T5_03_search_modal_slash_preserves_focus_restore", "GAP-A2: Pressing '/' inside open #search-modal preserves #search-trigger focus restoration on Esc", t5_03_search_modal_slash_preserves_focus_restore),
         make_test(5, "T5_04_mobile_drawer_focus_trap_scroll_lock_and_restore", "GAP-A3/C2-A2: Mobile drawer & search lock html wheel scroll (0px leak), keep sticky header, trap Tab & restore focus", t5_04_mobile_drawer_focus_trap_scroll_lock_and_restore),
         make_test(5, "T5_05_copy_code_sync_throw_fallback", "GAP-A4/C2-A6: Sync writeText throw falls back to execCommand, preserves button focus & 0 pageerrors", t5_05_copy_code_sync_throw_fallback),
@@ -5336,9 +5360,9 @@ def get_tier5_tests() -> list[TestCase]:
         make_test(5, "T5_14_localstorage_security_error_resilience", "Hardening: Pre-boot localStorage SecurityError yields zero errors & working UI", t5_14_localstorage_security_error_resilience),
         make_test(5, "T5_15_localstorage_quota_and_hostile_json_resilience", "Hardening: localStorage QuotaExceededError + hostile JSON/completedChapters (proto/null/50K spam) & mastery toggle degrade cleanly", t5_15_localstorage_quota_and_hostile_json_resilience),
         make_test(5, "T5_16_prototype_key_hash_routes_safe", "Hardening: Prototype-key hash routes (#__proto__, #constructor, #labs/toString) stay safe", t5_16_prototype_key_hash_routes_safe),
-        make_test(5, "T5_17_all_internal_chapter_and_deeplink_anchors_resolve", "Hardening: All internal #chapter/slug anchors across all 20 content chapters (21 routes) resolve statically & live with header clearance", t5_17_all_internal_chapter_and_deeplink_anchors_resolve),
+        make_test(5, "T5_17_all_internal_chapter_and_deeplink_anchors_resolve", "Hardening: All internal #chapter/slug anchors across all 29 content chapters (30 routes) resolve statically & live with header clearance", t5_17_all_internal_chapter_and_deeplink_anchors_resolve),
         make_test(5, "T5_18_mobile_focus_mode_drawer_and_search_resize_resilience", "Hardening: Mobile 375px focusMode drawer + search modal 375<->1280 resize resilience", t5_18_mobile_focus_mode_drawer_and_search_resize_resilience),
-        make_test(5, "T5_19_sw_offline_canonical_redirects_and_ignore_search", "GAP-C2-A1: SW offline 12-script cache, 21-route shell, /llm#b2, /llm#a5, /llm#c6, /llm/foo/bar, /trending redirects & ignoreSearch", t5_19_sw_offline_canonical_redirects_and_ignore_search),
+        make_test(5, "T5_19_sw_offline_canonical_redirects_and_ignore_search", "GAP-C2-A1: SW offline 17-script cache, 30-route shell, /llm#f1, /llm#b2, /llm#a5, /llm#c6, /llm#c7, /llm/foo/bar & /trending redirects", t5_19_sw_offline_canonical_redirects_and_ignore_search),
         make_test(5, "T5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore", "GAP-C2-A4: Browser Back closes search modal, mobile drawer & #diagram-lightbox; hidden/detached triggers restore focus safely", t5_20_hashchange_overlay_dismissal_and_hidden_trigger_focus_restore),
         make_test(5, "T5_21_labs_same_hash_search_jump_scrolls_to_workspace", "GAP-C2-A5: Same-hash #labs/calc-5 search jump when scrolled down scrolls back to #labs-workspace", t5_21_labs_same_hash_search_jump_scrolls_to_workspace),
         make_test(5, "T5_22_copy_code_async_race_and_fallback_focus_preserve", "GAP-C2-A6: Copy-code async double-click race ignores stale fail; keyboard fallback preserves button focus", t5_22_copy_code_async_race_and_fallback_focus_preserve),
@@ -5346,10 +5370,10 @@ def get_tier5_tests() -> list[TestCase]:
         make_test(5, "T5_24_calc1_hybrid_gdn_override_node_and_ui", "GAP-C2-1: Calc 1 hybrid_gdn override computes 60.00 / 45.75 MiB/seq & decode FLOPs accurately (Node + #a3 UI)", t5_24_calc1_hybrid_gdn_override_node_and_ui),
         make_test(5, "T5_25_calc4_flashmla_fp8_scale_bytes_scaling_node_and_ui", "GAP-C2-2: Calc 4 FlashMLA FP8 scale bytes scale dynamically with d_c (1184/392/656 B/layer, Node + #b1 UI)", t5_25_calc4_flashmla_fp8_scale_bytes_scaling_node_and_ui),
         make_test(5, "T5_26_calc1_qwen_h200_fp8_preset_fits_without_oom", "GAP-C3-B1: Calc 1 qwen_h200 preset uses FP8 (80 GB) & fits 1xH200 with 0 OOM warnings & B_max >= 14", t5_26_calc1_qwen_h200_fp8_preset_fits_without_oom),
-        make_test(5, "T5_27_react_scenarios_exact_accounting_and_live_context_rot", "GAP-C3-B2: Lab 10 REACT_SCENARIOS (4 scenarios) exact accounting in Node + live #c1 Scenario 1 naive red is-danger Context Rot", t5_27_react_scenarios_exact_accounting_and_live_context_rot),
+        make_test(5, "T5_27_react_scenarios_exact_accounting_and_live_context_rot", "GAP-C3-B2: Lab 10 REACT_SCENARIOS (5 scenarios) exact accounting in Node + live #c1 Scenario 0 & Scenario 1 naive Context Rot", t5_27_react_scenarios_exact_accounting_and_live_context_rot),
         make_test(5, "T5_28_calc6_periodic_mutation_compaction_and_table_sync", "GAP-C3-B3: Calc 6 periodic compaction preserves prefix in Node + live #c2 table row matches KPIs & preserves mutateEvery", t5_28_calc6_periodic_mutation_compaction_and_table_sync),
         make_test(5, "T5_29_calc3_decode_pool_full_horizon_and_svg_geometry", "GAP-C3-B4: Calc 3 Decode pool spans >=95% horizon, renders Req #1+#2 across all 3 presets with 0 SVG overlaps/clips", t5_29_calc3_decode_pool_full_horizon_and_svg_geometry),
-        make_test(5, "T5_30_labs_hub_browser_back_to_bare_labs_restores_calc1", "GAP-C3-B5: #labs hub Browser Back from #labs/calc-5 to bare #labs restores #hub-tab-calc-1 & mounts calc-1", t5_30_labs_hub_browser_back_to_bare_labs_restores_calc1),
+        make_test(5, "T5_30_labs_hub_browser_back_to_bare_labs_restores_calc1", "GAP-C3-B5: #labs hub Browser Back from #labs/calc-5 to bare #labs restores default #hub-tab-lab-sampling & mounts lab-sampling", t5_30_labs_hub_browser_back_to_bare_labs_restores_calc1),
         make_test(5, "T5_31_calc5_token_max_ratio_and_o4_outliers_ui_sync", "GAP-C3-B6: Calc 5 tokenMaxRatio equals outlierRatio when outlierCount>=length in Node + live #b4 o4Outliers UI sync", t5_31_calc5_token_max_ratio_and_o4_outliers_ui_sync),
         make_test(5, "T5_32_calc5_reward_toggle_keyboard_focus_retention", "GAP-C4-A1: Calc 5 [data-toggle-reward] keyboard Space x2 & Enter x2 on #b4 & #labs/calc-5 preserve focus & scrollY", t5_32_calc5_reward_toggle_keyboard_focus_retention),
         make_test(5, "T5_33_calc3_gantt_left_lane_clearance_and_zero_collision", "GAP-C4-B1: Calc 3 Gantt SVG left lane labels keep >=4px clearance & 0 overlaps/clips across C=512, C=4096 & extreme", t5_33_calc3_gantt_left_lane_clearance_and_zero_collision),
@@ -5361,14 +5385,14 @@ def get_tier5_tests() -> list[TestCase]:
         make_test(5, "T5_39_syntax_highlighter_12lang_escaping_and_linear_redos_guard", "BUG-A2/C2-A3: All 12 LANG_SPEC highlighters escape XSS, round-trip 100%, reject YAML URL keys & stay <150ms on 30KB ReDoS incl. escaped quotes & block comments", t5_39_syntax_highlighter_12lang_escaping_and_linear_redos_guard, needs_browser=False),
         make_test(5, "T5_40_svg_lightbox_id_rewriting_mobile_zoom_and_modal_cross_transitions", "BUG-A3/A4/C2-A1: Lightbox ID rewriting, mobile >=720px zoom, scrollLeft/scrollTop reset across diagrams, keyboard Tab+ArrowRight pan & modal cross-transitions", t5_40_svg_lightbox_id_rewriting_mobile_zoom_and_modal_cross_transitions),
         make_test(5, "T5_41_search_burst_debounce_race_filter_chip_keys_and_editable_guards", "BUG-A5: Search burst debounce Enter flush, filter chip click/ArrowDown keyboard nav & editable '/' + Ctrl+K guards", t5_41_search_burst_debounce_race_filter_chip_keys_and_editable_guards),
-        make_test(5, "T5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity", "v2 CodeTabs: All 21 .code-tabs groups pass ARIA/tabindex integrity & active-panel copy matches exact tab raw code", t5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity),
+        make_test(5, "T5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity", "v3 CodeTabs: All 30 .code-tabs groups pass ARIA/tabindex integrity & active-panel copy matches exact tab raw code", t5_42_code_tabs_active_panel_copy_and_all_21_groups_aria_integrity),
         make_test(5, "T5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress", "BUG-A6a/b: Scrollspy skips hidden first heading, #toggle-deep-dives syncs both buttons & maxScroll===0 reports 100%", t5_43_scrollspy_hidden_heading_guard_deep_dive_sync_and_short_page_progress),
-        make_test(5, "T5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry", "v2 Mobile & SVGs: All 21 routes expanded + last code-tab have 0px overflow at 375px/380px & all 51 chapter SVGs have 0 overlaps/clips", t5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry),
+        make_test(5, "T5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry", "v3 Mobile & SVGs: All 30 routes expanded + last code-tab have 0px overflow at 375px/380px & all 69 chapter SVGs have 0 overlaps/clips", t5_44_expanded_375px_mobile_overflow_and_all_51_chapter_svgs_geometry),
         make_test(5, "T5_45_calc8_preset_immutability_a2a_physics_rocev2_and_step_validity", "GAP-M6B-01/04/05 & GAP-C2B-01: Calc 8 interconnect clone, N<=8 zero BW, N>8 A2A BusBW <= link ceiling (39.83 GB/s @ N=16), RoCEv2 ECMP & step=any", t5_45_calc8_preset_immutability_a2a_physics_rocev2_and_step_validity),
         make_test(5, "T5_46_calc9_preset_keyboard_focus_and_xgrammar_logspace_lift", "GAP-M6B-02/03 & GAP-C2B-03: Calc 9 all 5 presets keep keyboard focus, log-space XGrammar lift monotonic, live caption interpolation & warning isolation", t5_46_calc9_preset_keyboard_focus_and_xgrammar_logspace_lift),
         make_test(5, "T5_47_calc3_swa_hybrid_prefix_reload_and_calc7_hopper_fp4_warning", "GAP-M6B-06/07: Calc 3 SWA/hybrid prefixReloadBytes accounting, Calc 7 Hopper FP4 warning + regime-tag & MoE break-even batch invariance", t5_47_calc3_swa_hybrid_prefix_reload_and_calc7_hopper_fp4_warning),
-        make_test(5, "T5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing", "Hardening: All 9 CalcEngine calculators survive hostile Proxy/getters/NaN/±Inf/subnormal/null-proto fuzzing with 0 NaN & 0 preset mutation", t5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing, needs_browser=False),
-        make_test(5, "T5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation", "v2 Lifecycle: ReAct AutoPlay setInterval cleanup, 10-tab rapid remount 0 listener leaks & #a4 calc-3+calc-7 dual-lab isolation", t5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation),
-        make_test(5, "T5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge", "GAP-C2B-02 & Polish B: All 10 labs pass HTML5 checkValidity across initial + all presets, Calc 5 ArrowUp & Calc 6 decimals valid, Calc 1 FlashMLA FP8 badge truthful", t5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge),
-        make_test(5, "T5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search", "Cycle 3 G2: Calc 1 KV SVG bbox clearance (>2px both sides), Calc 8 N=1/N=2/alltoall crossover regimes & LAB 1/8/10 search ranking + nav", t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search),
+        make_test(5, "T5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing", "Hardening: All 13 CalcEngine calculators survive hostile Proxy/getters/NaN/±Inf/subnormal/null-proto fuzzing with 0 NaN & 0 preset mutation", t5_48_calc_engine_all9_hostile_proxy_and_subnormal_fuzzing, needs_browser=False),
+        make_test(5, "T5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation", "v3 Lifecycle: ReAct AutoPlay setInterval cleanup, 13-tab rapid remount 0 listener leaks & #a4 calc-3+calc-7 dual-lab isolation", t5_49_v2_labs_autoplay_timer_cleanup_listener_leak_and_a4_dual_lab_isolation),
+        make_test(5, "T5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge", "GAP-C2B-02 & Polish B: All 13 labs pass HTML5 checkValidity across initial + all presets, Calc 5 ArrowUp & Calc 6 decimals valid, Calc 1 FlashMLA FP8 badge truthful", t5_50_all_10_labs_html5_input_validity_presets_and_calc1_flashmla_badge),
+        make_test(5, "T5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search", "Cycle 3 G2: Calc 1 KV SVG bbox clearance (>2px both sides), Calc 8 N=1/N=2/alltoall crossover regimes & LAB 0A..11 search ranking + nav", t5_51_calc1_svg_clearance_calc8_crossover_and_lab_code_search),
     ]

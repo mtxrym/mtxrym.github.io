@@ -82,6 +82,7 @@ from .common import (
     get_mobile_toc_state,
     get_visible_lab_mount,
     goto_llm,
+    lab_mount_selector,
     make_test,
     mutate_lab_and_assert_reactive,
     normalize_bytes_from_path,
@@ -453,7 +454,7 @@ def t4_06_labs_hub_power_user_workflow(session: TestSession) -> None:
         goto_llm(page, session.base_url, "labs")
         tabs = get_hub_lab_tabs(page)
         cnt = tabs.count()
-        assert cnt >= len(REQUIRED_LAB_IDS), f"T4_06 expected >= 10 tabs in #labs, got {cnt}"
+        assert cnt >= len(REQUIRED_LAB_IDS), f"T4_06 expected >= {len(REQUIRED_LAB_IDS)} tabs in #labs, got {cnt}"
         seen_lids: set[str] = set()
 
         # Light mode: mutate first 5 tabs
@@ -477,7 +478,7 @@ def t4_06_labs_hub_power_user_workflow(session: TestSession) -> None:
             label="T4_06:dark",
         )
 
-        # Dark mode: mutate remaining 5 tabs
+        # Dark mode: mutate remaining tabs
         for idx in range(5, cnt):
             tab = tabs.nth(idx)
             tab.click()
@@ -578,8 +579,8 @@ def t4_08_keyboard_only_a11y_and_search_workflow(session: TestSession) -> None:
 
 def t4_09_repo_ci_hygiene_and_regression_workflow(session: TestSession) -> None:
     root = session.root_dir
-    assert len(REQUIRED_LLM_JS_FILES) == 12
-    # 1. node --check on root JS (if present) and all 12 llm/js/*.js (15 JS total)
+    assert len(REQUIRED_LLM_JS_FILES) == 17
+    # 1. node --check on root JS (if present) and all 17 llm/js/*.js (20 JS total)
     for rel in ("app.js", "sw.js", "trending/trending.js"):
         p = root / rel
         if p.is_file():
@@ -591,7 +592,7 @@ def t4_09_repo_ci_hygiene_and_regression_workflow(session: TestSession) -> None:
         rc, _o, err = run_node_check(p)
         assert rc == 0 and not err, f"T4_09 node --check failed on {p}: {err}"
 
-    # 2. CI workflow genuinely gates all 15 JS files (comment-stripped, root-anchored, no bare glob)
+    # 2. CI workflow genuinely gates all 20 JS files (comment-stripped, root-anchored, no bare glob)
     ci_text = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert_ci_gates_all_js(ci_text, REQUIRED_LLM_JS_FILES)
 
@@ -943,8 +944,50 @@ def t4_14_mobile_375_long_form_power_reader_journey(session: TestSession) -> Non
         assert_clean_page(tel, "T4_14")
 
 
+def t4_15_v3_zero_to_one_beginner_curriculum_journey(session: TestSession) -> None:
+    """0->1 Beginner Journey: #overview -> starter-0-to-1 route -> F1 Lab 0A -> F2 Lab 0B -> F3 Calc 1 starter -> C7 Lab 11 -> B7 Calc 2 PEFT -> Dark anti-purple."""
+    with session.isolated_page(viewport={"width": 1280, "height": 800}, color_scheme="light") as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        # 1. Activate starter-0-to-1 route from #overview -> lands on #f1
+        page.locator('#chapter-content [data-activate-route="starter-0-to-1"]').first.click()
+        wait_for_route_settled(page, expected_chapter="f1")
+        assert page.locator("#chapter-content .route-banner").is_visible()
+        m_f1 = assert_lab_mounted(page, lab_mount_selector("lab-sampling"), "lab-sampling")
+        mutate_lab_and_assert_reactive(m_f1, "lab-sampling")
+
+        # 2. Pager Next -> #f2 (Lab 0B KV trace)
+        page.locator("#next-chapter-btn").click()
+        wait_for_route_settled(page, expected_chapter="f2")
+        m_f2 = assert_lab_mounted(page, lab_mount_selector("lab-kv-trace"), "lab-kv-trace")
+        mutate_lab_and_assert_reactive(m_f2, "lab-kv-trace")
+
+        # 3. Pager Next -> #f3 (Calc 1 starter: RTX 4090 + Llama-3.1 8B)
+        page.locator("#next-chapter-btn").click()
+        wait_for_route_settled(page, expected_chapter="f3")
+        m_f3 = assert_lab_mounted(page, lab_mount_selector("calc-1", "starter"), "calc-1")
+        mutate_lab_and_assert_reactive(m_f3, "calc-1")
+
+        # 4. Pager Next -> #c7 (Lab 11 RAG vs Long-Context)
+        page.locator("#next-chapter-btn").click()
+        wait_for_route_settled(page, expected_chapter="c7")
+        m_c7 = assert_lab_mounted(page, lab_mount_selector("lab-rag"), "lab-rag")
+        mutate_lab_and_assert_reactive(m_c7, "lab-rag")
+
+        # 5. Jump to #b7 (Calc 2 PEFT QLoRA/LoRA) + Dark mode anti-purple check on v3 components
+        goto_llm(page, session.base_url, "b7")
+        m_b7 = assert_lab_mounted(page, lab_mount_selector("calc-2", "peft"), "calc-2")
+        mutate_lab_and_assert_reactive(m_b7, "calc-2")
+        set_theme_mode(page, "dark")
+        check_elements_no_purple(
+            page,
+            [".route-banner", ".sidebar-route-panel", ".tldr-prereq-link", ".lab-guide-box"],
+            label="T4_15:dark-v3",
+        )
+        assert_clean_page(tel, "T4_15")
+
+
 # ---------------------------------------------------------------------------
-# Tier 4 Registry (Exact 14 Scenarios: T4_01 - T4_14)
+# Tier 4 Registry (Exact 15 Scenarios: T4_01 - T4_15)
 # ---------------------------------------------------------------------------
 
 def get_tier4_tests() -> list[TestCase]:
@@ -954,16 +997,18 @@ def get_tier4_tests() -> list[TestCase]:
         make_test(4, "T4_03_posttraining_rl_engineer_workflow", "Post-Training RL Engineer: '/' GSPO -> #b4 (calc-5 + Node golden) -> #b6 (RL Infra)", t4_03_posttraining_rl_engineer_workflow),
         make_test(4, "T4_04_agent_systems_engineer_workflow", "Agent Systems Engineer: #c1 -> #c2 (calc-6) -> #c3 -> #c4 -> #c5 -> #c6 (calc-9)", t4_04_agent_systems_engineer_workflow),
         make_test(4, "T4_05_mobile_commuter_reader_workflow", "Mobile 375x812 Commuter: / -> /llm/ -> dark+Font L -> drawer -> diagrams -> resume", t4_05_mobile_commuter_reader_workflow),
-        make_test(4, "T4_06_labs_hub_power_user_workflow", "Workbench Power User: #labs all 10 tabs across light->dark->light with anti-purple", t4_06_labs_hub_power_user_workflow),
+        make_test(4, "T4_06_labs_hub_power_user_workflow", "Workbench Power User: #labs all 13 tabs across light->dark->light with anti-purple", t4_06_labs_hub_power_user_workflow),
         make_test(4, "T4_07_bojie_li_attribution_and_citation_workflow", "Tech Lead: #overview (4 tables + timeline) -> #references -> Bojie Li titles, URLs & BibTeX copy", t4_07_bojie_li_attribution_and_citation_workflow),
         make_test(4, "T4_08_keyboard_only_a11y_and_search_workflow", "Keyboard-Only User: / search Esc & Enter jump + keyboard focus/font + A11y", t4_08_keyboard_only_a11y_and_search_workflow),
-        make_test(4, "T4_09_repo_ci_hygiene_and_regression_workflow", "Release Engineer: node --check (15 JS), ci.yml, stdlib unittest & /, /trending/, /llm/ browse", t4_09_repo_ci_hygiene_and_regression_workflow),
+        make_test(4, "T4_09_repo_ci_hygiene_and_regression_workflow", "Release Engineer: node --check (20 JS), ci.yml, stdlib unittest & /, /trending/, /llm/ browse", t4_09_repo_ci_hygiene_and_regression_workflow),
         make_test(4, "T4_10_error_recovery_and_resilience_workflow", "Resilience Audit: bad/XSS hashes -> fallback -> #c2 calc-6 -> Back/Forward", t4_10_error_recovery_and_resilience_workflow),
         # Brand-new v2 practitioner journeys (4: T4_11 - T4_14)
         make_test(4, "T4_11_track_a_systems_networking_reliability_journey", "Track A Systems/Net/SRE: #a4 (calc-3+calc-7) -> #a5 (calc-8) -> #a6 (runbook + mastery reload)", t4_11_track_a_systems_networking_reliability_journey),
         make_test(4, "T4_12_track_b_scaling_rl_infra_tts_journey", "Track B Scaling/RL Infra/TTS: #b2 (Korthikanti/ZB2P) -> #b4 (CISPO/RLOO) -> #b5 -> #b6 (deep-dives)", t4_12_track_b_scaling_rl_infra_tts_journey),
         make_test(4, "T4_13_track_c_agentic_rl_eval_calibration_journey", "Track C Agentic RL & Eval: #c3 (.code-tabs) -> #c5 (GEPA/AgentFly) -> #c6 (calc-9 pass^k + Rogan-Gladen)", t4_13_track_c_agentic_rl_eval_calibration_journey),
         make_test(4, "T4_14_mobile_375_long_form_power_reader_journey", "Mobile 375x812 Power Reader: #mobile-toc -> SVG lightbox -> .code-tabs -> mastery reload + drawer", t4_14_mobile_375_long_form_power_reader_journey),
+        # Brand-new v3 0->1 beginner journey (1: T4_15)
+        make_test(4, "T4_15_v3_zero_to_one_beginner_curriculum_journey", "0->1 Beginner Journey: #overview starter-0-to-1 -> #f1 (Lab 0A) -> #f2 (Lab 0B) -> #f3 (Calc 1) -> #c7 (Lab 11) -> #b7 (PEFT) + Dark anti-purple", t4_15_v3_zero_to_one_beginner_curriculum_journey),
     ]
-    assert len(tests) == 14, f"Expected exactly 14 Tier 4 scenarios, got {len(tests)}"
+    assert len(tests) == 15, f"Expected exactly 15 Tier 4 scenarios, got {len(tests)}"
     return tests

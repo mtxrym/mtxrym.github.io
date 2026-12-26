@@ -1,8 +1,9 @@
 /* ==========================================================================
-   LLM Engineering Guide v2 — Reader Shell Application
-   Router, 2-Sidebar TOC + Inline Mobile TOC, Mastery Progress,
-   TL;DR & Deep-Dive Controls, Section-Level Bilingual CJK+EN Search,
-   Extended Single-Pass Syntax Highlighter, Code Tabs, SVG Zoom Lightbox
+   LLM Engineering Guide v3 — Reader Shell Application
+   Router, 2-Sidebar TOC + Inline Mobile TOC, Learning Routes & Mastery Progress,
+   TL;DR Clickable Prerequisites, Optional Primers & Deep-Dive Controls,
+   Section-Level Bilingual CJK+EN + Glossary Search, Single-Pass Highlighter,
+   Code Tabs, SVG Zoom Lightbox & 13-Lab Lifecycle
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -12,16 +13,17 @@
 
   var PREFS_KEY = 'llm-guide:prefs';
   var ROOT_PREFS_KEY = 'ai-coding-prefs';
-  var SITE_TITLE = '大模型工程教学 — AI Infra · 模型训练 · Agent 机制';
+  var SITE_TITLE = '大模型工程教学 — 基础前置 · AI Infra · 模型训练 · Agent 机制';
   var VALID_FONT_SIZES = ['s', 'm', 'l'];
   var FONT_LABELS = { s: '紧凑 S', m: '标准 M', l: '舒适 L' };
-  var QUICK_JUMP_IDS = ['overview', 'a1', 'b1', 'c1', 'labs', 'references'];
+  var QUICK_JUMP_IDS = ['overview', 'f1', 'f2', 'f3', 'a1', 'a7', 'b7', 'c7', 'labs'];
 
   var DEFAULT_PREFS = {
     theme: '',
     fontSize: 'm',
     focusMode: false,
     lastChapter: '',
+    activeRoute: 'all',
     collapsedTracks: [],
     completedChapters: []
   };
@@ -29,6 +31,7 @@
   var VALID_IDS = Object.create(null);
   var COLLAPSIBLE_TRACKS = Object.create(null);
   var CORE_TRACK_CHAPTERS = Object.create(null);
+  var VALID_ROUTES = Object.create(null);
   (function initLookupSets() {
     for (var j = 0; j < guide.tracks.length; j++) {
       if (guide.tracks[j].collapsible) {
@@ -42,6 +45,14 @@
         CORE_TRACK_CHAPTERS[m.id] = true;
       }
     }
+    if (Array.isArray(guide.learningRoutes)) {
+      for (var r = 0; r < guide.learningRoutes.length; r++) {
+        if (guide.learningRoutes[r] && typeof guide.learningRoutes[r].id === 'string') {
+          VALID_ROUTES[guide.learningRoutes[r].id] = true;
+        }
+      }
+    }
+    VALID_ROUTES.all = true;
   })();
 
   function $(id) {
@@ -84,6 +95,9 @@
     var lastChapter = (typeof raw.lastChapter === 'string' && VALID_IDS[raw.lastChapter] && raw.lastChapter !== 'overview')
       ? raw.lastChapter
       : DEFAULT_PREFS.lastChapter;
+    var activeRoute = (typeof raw.activeRoute === 'string' && VALID_ROUTES[raw.activeRoute])
+      ? raw.activeRoute
+      : DEFAULT_PREFS.activeRoute;
     var collapsedTracks = [];
     if (Array.isArray(raw.collapsedTracks)) {
       for (var i = 0; i < raw.collapsedTracks.length; i++) {
@@ -107,6 +121,7 @@
       fontSize: fontSize,
       focusMode: focusMode,
       lastChapter: lastChapter,
+      activeRoute: activeRoute,
       collapsedTracks: collapsedTracks,
       completedChapters: completedChapters
     };
@@ -183,7 +198,13 @@
     fontSizeToggle: $('font-size-toggle'),
     focusModeToggle: $('focus-mode-toggle'),
     themeToggle: $('theme-toggle'),
-    routeAnnouncer: $('route-announcer')
+    routeAnnouncer: $('route-announcer'),
+    sidebarRouteSelect: null,
+    sidebarRouteBadge: null,
+    sidebarProgressLabel: null,
+    sidebarProgressPct: null,
+    sidebarProgressBar: null,
+    sidebarProgressFill: null
   };
 
   var state = {
@@ -202,6 +223,8 @@
     searchLastKeydownAt: 0,
     searchIndex: null,
     searchIndexVersion: -1,
+    glossaryIndex: null,
+    glossaryIndexVersion: -1,
     searchResultsData: [],
     searchSelectedIdx: 0,
     lastFocusedBeforeModal: null,
@@ -209,7 +232,8 @@
     lastFocusedBeforeLightbox: null,
     codeTabSeq: 0,
     scrollRafPending: false,
-    colorSchemeMq: null
+    colorSchemeMq: null,
+    pendingRouteAnnouncement: ''
   };
 
   /* ========================================================================
@@ -542,6 +566,297 @@
       badge.classList.toggle('is-complete', totalCount > 0 && doneCount === totalCount);
       badge.setAttribute('title', '已掌握 ' + doneCount + ' / ' + totalCount + ' 章');
     }
+
+    var coreCounts = countCoreMastered();
+    var pct = coreCounts.total > 0 ? Math.round((coreCounts.done / coreCounts.total) * 100) : 0;
+    if (dom.sidebarProgressLabel) {
+      dom.sidebarProgressLabel.textContent = '已掌握 ' + coreCounts.done + ' / ' + coreCounts.total + ' 章';
+    }
+    if (dom.sidebarProgressPct) {
+      dom.sidebarProgressPct.textContent = pct + '%';
+    }
+    if (dom.sidebarProgressBar) {
+      dom.sidebarProgressBar.setAttribute('aria-valuemax', String(coreCounts.total));
+      dom.sidebarProgressBar.setAttribute('aria-valuenow', String(coreCounts.done));
+    }
+    if (dom.sidebarProgressFill) {
+      dom.sidebarProgressFill.style.width = pct + '%';
+    }
+  }
+
+  function getActiveRouteObj() {
+    var routeId = state.prefs.activeRoute || 'all';
+    if (typeof guide.getLearningRoute === 'function') {
+      return guide.getLearningRoute(routeId) || guide.getLearningRoute('all');
+    }
+    return null;
+  }
+
+  function expandTracksForRoute(routeObj) {
+    if (!dom.chapterNav || !routeObj || !Array.isArray(routeObj.chapters) || !routeObj.chapters.length) return;
+    var trackSet = Object.create(null);
+    for (var i = 0; i < routeObj.chapters.length; i++) {
+      var item = guide.getManifestItem(routeObj.chapters[i]);
+      if (item && COLLAPSIBLE_TRACKS[item.track]) {
+        trackSet[item.track] = true;
+      }
+    }
+    var changed = false;
+    var groups = dom.chapterNav.querySelectorAll('.nav-group[data-track]');
+    for (var g = 0; g < groups.length; g++) {
+      var tid = groups[g].getAttribute('data-track');
+      if (!trackSet[tid]) continue;
+      var toggleBtn = groups[g].querySelector('.nav-group-toggle');
+      var list = groups[g].querySelector('.nav-group-list');
+      if (toggleBtn && list && list.hidden) {
+        toggleBtn.setAttribute('aria-expanded', 'true');
+        list.hidden = false;
+        var idx = state.prefs.collapsedTracks.indexOf(tid);
+        if (idx >= 0) {
+          state.prefs.collapsedTracks.splice(idx, 1);
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      savePrefs(state.prefs);
+    }
+  }
+
+  function updateSidebarRouteState() {
+    if (!dom.chapterNav) return;
+    var routeId = state.prefs.activeRoute || 'all';
+    var routeObj = getActiveRouteObj();
+    var hasCustomRoute = !!(
+      routeId !== 'all' &&
+      routeObj &&
+      Array.isArray(routeObj.chapters) &&
+      routeObj.chapters.length > 0
+    );
+
+    if (dom.sidebarRouteSelect && dom.sidebarRouteSelect.value !== routeId) {
+      dom.sidebarRouteSelect.value = routeId;
+    }
+    if (dom.sidebarRouteBadge) {
+      dom.sidebarRouteBadge.textContent = routeObj ? (routeObj.badge || routeObj.shortName || '') : '';
+    }
+
+    var routeSet = Object.create(null);
+    if (hasCustomRoute) {
+      for (var i = 0; i < routeObj.chapters.length; i++) {
+        routeSet[routeObj.chapters[i]] = true;
+      }
+    }
+
+    var links = dom.chapterNav.querySelectorAll('.nav-chapter[data-chapter]');
+    for (var j = 0; j < links.length; j++) {
+      var link = links[j];
+      var cid = link.getAttribute('data-chapter');
+      if (hasCustomRoute) {
+        var inRoute = !!routeSet[cid];
+        link.classList.toggle('is-route-member', inRoute);
+        link.classList.toggle('is-route-dimmed', !inRoute);
+      } else {
+        link.classList.remove('is-route-member');
+        link.classList.remove('is-route-dimmed');
+      }
+    }
+  }
+
+  function updateRouteBanner(chapterId) {
+    if (!dom.chapterContent) return;
+    var existingBanners = dom.chapterContent.querySelectorAll('.route-banner');
+    for (var e = 0; e < existingBanners.length; e++) {
+      if (existingBanners[e].parentNode) {
+        existingBanners[e].parentNode.removeChild(existingBanners[e]);
+      }
+    }
+
+    var routeId = state.prefs.activeRoute || 'all';
+    if (routeId === 'all') return;
+    var routeObj = getActiveRouteObj();
+    if (!routeObj || !Array.isArray(routeObj.chapters) || !routeObj.chapters.length) return;
+
+    var rIdx = routeObj.chapters.indexOf(chapterId);
+    var stepText = rIdx >= 0
+      ? ('第 ' + (rIdx + 1) + ' / ' + routeObj.chapters.length + ' 步')
+      : ('路线外扩展阅读 · 共 ' + routeObj.chapters.length + ' 步');
+
+    var banner = document.createElement('div');
+    banner.className = 'route-banner';
+    banner.setAttribute('role', 'region');
+    banner.setAttribute('aria-label', '当前学习路线');
+    banner.setAttribute('data-route', routeObj.id);
+
+    var info = document.createElement('div');
+    info.className = 'route-banner-info';
+
+    var badge = document.createElement('span');
+    badge.className = 'route-banner-badge';
+    badge.textContent = '学习路线';
+
+    var title = document.createElement('span');
+    title.className = 'route-banner-title';
+    title.textContent = routeObj.name;
+
+    var meta = document.createElement('span');
+    meta.className = 'route-banner-meta';
+    meta.textContent = stepText;
+
+    info.appendChild(badge);
+    info.appendChild(title);
+    info.appendChild(meta);
+
+    var actions = document.createElement('div');
+    actions.className = 'route-banner-actions';
+
+    var clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'route-banner-clear';
+    clearBtn.setAttribute('data-clear-route', 'true');
+    clearBtn.textContent = '切回全部章节';
+
+    actions.appendChild(clearBtn);
+    banner.appendChild(info);
+    banner.appendChild(actions);
+
+    var headerEl = dom.chapterContent.querySelector('.chapter-header');
+    if (headerEl && headerEl.parentNode === dom.chapterContent) {
+      dom.chapterContent.insertBefore(banner, headerEl);
+    } else {
+      dom.chapterContent.insertBefore(banner, dom.chapterContent.firstChild);
+    }
+  }
+
+  function syncRouteActivateButtons(container) {
+    if (!container) return;
+    var routeId = state.prefs.activeRoute || 'all';
+    var btns = container.querySelectorAll('[data-activate-route]');
+    for (var i = 0; i < btns.length; i++) {
+      var btn = btns[i];
+      var target = (btn.getAttribute('data-activate-route') || '').trim().toLowerCase();
+      var isActive = target === routeId;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', String(isActive));
+    }
+  }
+
+  function setActiveRoute(routeId, opts) {
+    var options = opts || {};
+    var normalized = (typeof routeId === 'string' && VALID_ROUTES[routeId.trim().toLowerCase()])
+      ? routeId.trim().toLowerCase()
+      : 'all';
+
+    state.prefs.activeRoute = normalized;
+    savePrefs(state.prefs);
+
+    var routeObj = getActiveRouteObj();
+    if (options.expandRouteTracks && normalized !== 'all') {
+      expandTracksForRoute(routeObj);
+    }
+    updateSidebarRouteState();
+    if (state.activeChapterId) {
+      updateRouteBanner(state.activeChapterId);
+      updatePager(state.activeChapterId);
+    }
+    syncRouteActivateButtons(dom.chapterContent);
+    scheduleScrollUpdate();
+
+    var startChapter = (typeof options.startChapter === 'string' && VALID_IDS[options.startChapter])
+      ? options.startChapter
+      : '';
+    var routeLabel = routeObj ? routeObj.name : normalized;
+
+    if (startChapter) {
+      var startMeta = guide.getManifestItem(startChapter);
+      var navMsg = normalized === 'all'
+        ? ('已切回全部章节顺序' + (startMeta ? ('，正在前往 ' + startMeta.code + ' ' + startMeta.title) : ''))
+        : ('已启用学习路线：' + routeLabel + (startMeta ? ('，已切换至 ' + startMeta.code + ' ' + startMeta.title) : ''));
+      setDrawerOpen(false);
+      if (startChapter !== state.activeChapterId) {
+        state.pendingRouteAnnouncement = navMsg;
+        var targetHash = '#' + startChapter;
+        if (window.location.hash === targetHash) {
+          renderRoute(targetHash);
+        } else {
+          window.location.hash = targetHash;
+        }
+        return;
+      }
+      if (dom.routeAnnouncer) {
+        dom.routeAnnouncer.textContent = navMsg;
+      }
+      return;
+    }
+
+    if (options.announce && dom.routeAnnouncer) {
+      dom.routeAnnouncer.textContent = normalized === 'all'
+        ? '已切回全部章节顺序'
+        : ('已启用学习路线：' + routeLabel);
+    }
+  }
+
+  function bindChapterContentDelegates() {
+    if (!dom.chapterContent) return;
+    dom.chapterContent.addEventListener('click', function (ev) {
+      var clearBtn = ev.target && ev.target.closest ? ev.target.closest('.route-banner-clear, [data-clear-route]') : null;
+      if (clearBtn && dom.chapterContent.contains(clearBtn)) {
+        ev.preventDefault();
+        setActiveRoute('all', { announce: true });
+        return;
+      }
+
+      var activateEl = ev.target && ev.target.closest ? ev.target.closest('[data-activate-route]') : null;
+      if (activateEl && dom.chapterContent.contains(activateEl)) {
+        ev.preventDefault();
+        var rawRoute = (activateEl.getAttribute('data-activate-route') || '').trim().toLowerCase();
+        if (!VALID_ROUTES[rawRoute]) return;
+
+        var rawStart = (activateEl.getAttribute('data-start-chapter') || '').trim().replace(/^#/, '').toLowerCase();
+        var noNav = activateEl.getAttribute('data-no-navigate') === 'true';
+        var targetChapter = '';
+
+        if (!noNav) {
+          if (rawStart && VALID_IDS[rawStart]) {
+            targetChapter = rawStart;
+          } else if (rawRoute !== 'all') {
+            var rObj = typeof guide.getLearningRoute === 'function' ? guide.getLearningRoute(rawRoute) : null;
+            if (rObj && Array.isArray(rObj.chapters) && rObj.chapters.length > 0) {
+              for (var i = 0; i < rObj.chapters.length; i++) {
+                if (rObj.chapters[i] !== 'overview' && VALID_IDS[rObj.chapters[i]]) {
+                  targetChapter = rObj.chapters[i];
+                  break;
+                }
+              }
+              if (!targetChapter && VALID_IDS[rObj.chapters[0]]) {
+                targetChapter = rObj.chapters[0];
+              }
+            }
+            if (!targetChapter && VALID_IDS.f1) {
+              targetChapter = 'f1';
+            }
+          }
+        }
+
+        setActiveRoute(rawRoute, {
+          announce: true,
+          expandRouteTracks: rawRoute !== 'all',
+          startChapter: targetChapter
+        });
+        return;
+      }
+
+      if (!ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+        var anchorLink = ev.target && ev.target.closest ? ev.target.closest('a[href^="#"]') : null;
+        if (anchorLink && dom.chapterContent.contains(anchorLink)) {
+          var href = anchorLink.getAttribute('href') || '';
+          if (href && href.length > 1 && window.location.hash === href) {
+            ev.preventDefault();
+            renderRoute(href);
+          }
+        }
+      }
+    });
   }
 
   function refreshChapterMasteryUi(chapterId) {
@@ -608,6 +923,41 @@
     if (!dom.chapterNav) return;
     var esc = guide.escHtml;
     var html = [];
+    var coreCounts = countCoreMastered();
+    var routes = Array.isArray(guide.learningRoutes) ? guide.learningRoutes : [];
+    var activeRouteId = state.prefs.activeRoute || 'all';
+    var routeOptionsHtml = [];
+    for (var r = 0; r < routes.length; r++) {
+      var rt = routes[r];
+      var selectedAttr = rt.id === activeRouteId ? ' selected' : '';
+      routeOptionsHtml.push(
+        '<option value="' + esc(rt.id) + '"' + selectedAttr + '>' + esc(rt.name) + '</option>'
+      );
+    }
+    if (!routeOptionsHtml.length) {
+      routeOptionsHtml.push('<option value="all" selected>全部章节（完整目录顺序）</option>');
+    }
+
+    html.push(
+      '<div class="sidebar-route-panel" role="region" aria-label="学习路线与总进度">',
+      '  <div class="sidebar-global-progress">',
+      '    <div class="sidebar-progress-head">',
+      '      <span id="sidebar-progress-label">已掌握 ' + coreCounts.done + ' / ' + coreCounts.total + ' 章</span>',
+      '      <span id="sidebar-progress-pct">0%</span>',
+      '    </div>',
+      '    <div id="sidebar-progress-bar" class="sidebar-progress-track" role="progressbar" aria-label="全站核心章节掌握进度" aria-valuemin="0" aria-valuemax="' + coreCounts.total + '" aria-valuenow="' + coreCounts.done + '">',
+      '      <div id="sidebar-progress-fill" class="sidebar-progress-fill" style="width: 0%;"></div>',
+      '    </div>',
+      '  </div>',
+      '  <label class="sidebar-route-label" for="sidebar-route-select">',
+      '    <span>学习路线</span>',
+      '    <span id="sidebar-route-badge"></span>',
+      '  </label>',
+      '  <select id="sidebar-route-select" class="sidebar-route-select" aria-label="选择学习路线">',
+      routeOptionsHtml.join(''),
+      '  </select>',
+      '</div>'
+    );
 
     for (var i = 0; i < guide.tracks.length; i++) {
       var track = guide.tracks[i];
@@ -635,7 +985,7 @@
       for (var k = 0; k < items.length; k++) {
         var m = items[k];
         html.push(
-          '<li><a class="nav-chapter" data-chapter="' + esc(m.id) + '" href="#' + esc(m.id) + '">' +
+          '<li class="nav-item"><a class="nav-chapter" data-chapter="' + esc(m.id) + '" href="#' + esc(m.id) + '">' +
           '<span class="nav-code">' + esc(m.code) + '</span>' +
           '<span class="nav-title">' + esc(m.title) + '</span>' +
           '<span class="nav-mastery-mark" aria-hidden="true"></span>' +
@@ -646,7 +996,22 @@
     }
 
     dom.chapterNav.innerHTML = html.join('');
+    dom.sidebarRouteSelect = $('sidebar-route-select');
+    dom.sidebarRouteBadge = $('sidebar-route-badge');
+    dom.sidebarProgressLabel = $('sidebar-progress-label');
+    dom.sidebarProgressPct = $('sidebar-progress-pct');
+    dom.sidebarProgressBar = $('sidebar-progress-bar');
+    dom.sidebarProgressFill = $('sidebar-progress-fill');
+
+    if (dom.sidebarRouteSelect) {
+      dom.sidebarRouteSelect.value = activeRouteId;
+      dom.sidebarRouteSelect.addEventListener('change', function () {
+        setActiveRoute(dom.sidebarRouteSelect.value, { announce: true, expandRouteTracks: true });
+      });
+    }
+
     updateSidebarMastery();
+    updateSidebarRouteState();
 
     dom.chapterNav.addEventListener('click', function (ev) {
       var toggleBtn = ev.target && ev.target.closest ? ev.target.closest('.nav-group-toggle') : null;
@@ -1301,6 +1666,15 @@
       });
     }
 
+    var primers = container.querySelectorAll('details.optional-primer');
+    for (var p = 0; p < primers.length; p++) {
+      if (primers[p].dataset.primerBound === 'true') continue;
+      primers[p].dataset.primerBound = 'true';
+      primers[p].addEventListener('toggle', function () {
+        scheduleScrollUpdate();
+      });
+    }
+
     syncDeepDiveButtons();
   }
 
@@ -1338,8 +1712,9 @@
         : null;
       if (mountFn) {
         try {
+          var modeVal = (el.getAttribute('data-mode') || '').trim().toLowerCase();
           var cleanup = mountFn(el, {
-            mode: el.getAttribute('data-mode') || '',
+            mode: modeVal,
             chapterId: chapterId
           });
           if (typeof cleanup === 'function') {
@@ -1675,15 +2050,24 @@
      ======================================================================== */
 
   function updatePager(chapterId) {
-    var neighbors = guide.getNeighbors(chapterId);
+    var routeId = state.prefs.activeRoute || 'all';
+    var neighbors = guide.getNeighbors(chapterId, routeId);
     var esc = guide.escHtml;
+    var activeRouteObj = routeId !== 'all' ? getActiveRouteObj() : null;
+    var inActiveRoute = !!(
+      activeRouteObj &&
+      Array.isArray(activeRouteObj.chapters) &&
+      activeRouteObj.chapters.indexOf(chapterId) >= 0
+    );
+    var prevPrefix = inActiveRoute ? '← 路线上一章 · ' : '← 上一章 · ';
+    var nextPrefix = inActiveRoute ? '路线下一章 · ' : '下一章 · ';
 
     if (dom.prevBtn) {
       if (neighbors.prev) {
         dom.prevBtn.hidden = false;
         dom.prevBtn.setAttribute('href', '#' + neighbors.prev.id);
         dom.prevBtn.innerHTML =
-          '<span class="pager-dir">← 上一章 · ' + esc(neighbors.prev.code) + '</span>' +
+          '<span class="pager-dir">' + prevPrefix + esc(neighbors.prev.code) + '</span>' +
           '<span class="pager-label">' + esc(neighbors.prev.title) + '</span>';
       } else {
         dom.prevBtn.hidden = true;
@@ -1696,7 +2080,7 @@
         dom.nextBtn.hidden = false;
         dom.nextBtn.setAttribute('href', '#' + neighbors.next.id);
         dom.nextBtn.innerHTML =
-          '<span class="pager-dir">下一章 · ' + esc(neighbors.next.code) + ' →</span>' +
+          '<span class="pager-dir">' + nextPrefix + esc(neighbors.next.code) + ' →</span>' +
           '<span class="pager-label">' + esc(neighbors.next.title) + '</span>';
       } else {
         dom.nextBtn.hidden = true;
@@ -1775,6 +2159,67 @@
     return { chapterId: 'overview', slug: '', unknown: true, raw: rawHash };
   }
 
+  function isSafeInternalChapterHref(href) {
+    if (typeof href !== 'string') return '';
+    var trimmed = href.trim();
+    if (!trimmed) return '';
+    var match = /^#([a-z0-9_-]+)(?:\/([a-z0-9_%-]+))?$/i.exec(trimmed);
+    if (!match) return '';
+    var targetId = match[1].toLowerCase();
+    if (!VALID_IDS[targetId]) return '';
+    return match[2] ? ('#' + targetId + '/' + match[2]) : ('#' + targetId);
+  }
+
+  function linkifyChapterCodes(rawText) {
+    var esc = guide.escHtml;
+    var text = String(rawText || '');
+    var re = /(^|[^A-Za-z0-9_])(F[1-3]|[ABC][1-8])(?![A-Za-z0-9_])/g;
+    var out = [];
+    var lastIndex = 0;
+    var linked = false;
+    var match;
+
+    while ((match = re.exec(text)) !== null) {
+      var prefix = match[1];
+      var code = match[2];
+      var codeStart = match.index + prefix.length;
+      if (codeStart > lastIndex) {
+        out.push(esc(text.slice(lastIndex, codeStart)));
+      }
+      var targetId = code.toLowerCase();
+      if (VALID_IDS[targetId]) {
+        out.push('<a class="cross-link" href="#' + esc(targetId) + '">' + esc(code) + '</a>');
+        linked = true;
+      } else {
+        out.push(esc(code));
+      }
+      lastIndex = codeStart + code.length;
+    }
+
+    if (lastIndex < text.length) {
+      out.push(esc(text.slice(lastIndex)));
+    }
+    return { html: out.join(''), linked: linked };
+  }
+
+  function renderPrerequisiteChip(prereq) {
+    var esc = guide.escHtml;
+    if (prereq && typeof prereq === 'object' && !Array.isArray(prereq)) {
+      var label = typeof prereq.label === 'string' ? prereq.label.trim() : '';
+      if (!label) return '';
+      var safeHref = isSafeInternalChapterHref(prereq.href);
+      if (safeHref) {
+        return '<a class="tldr-prereq-chip tldr-prereq-link" href="' + esc(safeHref) + '">' + esc(label) + '</a>';
+      }
+      var objLinkified = linkifyChapterCodes(label);
+      return '<span class="tldr-prereq-chip">' + (objLinkified.linked ? ('<span>' + objLinkified.html + '</span>') : objLinkified.html) + '</span>';
+    }
+    var str = typeof prereq === 'string' ? prereq.trim() : '';
+    if (!str) return '';
+    var strLinkified = linkifyChapterCodes(str);
+    return '<span class="tldr-prereq-chip">' + (strLinkified.linked ? ('<span>' + strLinkified.html + '</span>') : strLinkified.html) + '</span>';
+  }
+
   function buildChapterHeaderHtml(item, chapter) {
     var esc = guide.escHtml;
     var trackObj = guide.getTrack(item.track);
@@ -1803,7 +2248,7 @@
 
     var takeaways = (chapter && Array.isArray(chapter.keyTakeaways)) ? chapter.keyTakeaways : [];
     var prereqs = (chapter && Array.isArray(chapter.prerequisites)) ? chapter.prerequisites : [];
-    if (takeaways.length > 0) {
+    if (takeaways.length > 0 || prereqs.length > 0) {
       var liHtml = [];
       for (var t = 0; t < takeaways.length; t++) {
         liHtml.push('<li>' + esc(takeaways[t]) + '</li>');
@@ -1812,13 +2257,16 @@
       if (prereqs.length > 0) {
         var chips = [];
         for (var p = 0; p < prereqs.length; p++) {
-          chips.push('<span class="tldr-prereq-chip">' + esc(prereqs[p]) + '</span>');
+          var chipHtml = renderPrerequisiteChip(prereqs[p]);
+          if (chipHtml) chips.push(chipHtml);
         }
-        prereqHtml =
-          '  <div class="tldr-prereqs">' +
-          '<span class="tldr-prereqs-label">前置知识：</span>' +
-          chips.join('') +
-          '</div>';
+        if (chips.length > 0) {
+          prereqHtml =
+            '  <div class="tldr-prereqs">' +
+            '<span class="tldr-prereqs-label">前置知识：</span>' +
+            chips.join('') +
+            '</div>';
+        }
       }
       out.push(
         '<section class="chapter-tldr" aria-label="本章核心要点">',
@@ -1826,7 +2274,7 @@
         '    <p class="chapter-tldr-label">TL;DR · 本章核心要点</p>',
         '    <button id="toggle-deep-dives" type="button" aria-pressed="false" hidden>展开全部深入块</button>',
         '  </div>',
-        '  <ul class="chapter-tldr-list">' + liHtml.join('') + '</ul>',
+        liHtml.length ? ('  <ul class="chapter-tldr-list">' + liHtml.join('') + '</ul>') : '',
         prereqHtml,
         '</section>'
       );
@@ -1870,12 +2318,12 @@
 
   function buildLabsPreviewBodyHtml() {
     var esc = guide.escHtml;
-    var totalLabs = Array.isArray(guide.labCatalog) ? guide.labCatalog.length : 10;
+    var totalLabs = Array.isArray(guide.labCatalog) ? guide.labCatalog.length : 13;
     var parts = [
       '<div class="chapter-body">',
       '  <div class="callout callout-info">',
       '    <p class="callout-title">纯前端确定性量化计算器与轨迹回放器总览</p>',
-      '    <p>以下 ' + totalLabs + ' 个工程实验基于第一性原理解析公式构建，覆盖 AI Infra、模型训练与 Agent 机制的核心边界条件。您也可以在对应章节阅读时直接内嵌体验。</p>',
+      '    <p>以下 ' + totalLabs + ' 个工程实验基于第一性原理解析公式构建，覆盖基础前置、AI Infra、模型训练与 Agent 机制的核心边界条件。您也可以在对应章节阅读时直接内嵌体验。</p>',
       '  </div>'
     ];
 
@@ -1967,7 +2415,7 @@
         if (chapterId === 'labs') {
           var bareHubRoot = document.getElementById('labs-hub-root');
           if (bareHubRoot && typeof bareHubRoot._syncLabFromRoute === 'function') {
-            bareHubRoot._syncLabFromRoute('calc-1');
+            bareHubRoot._syncLabFromRoute('');
           }
         }
         window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
@@ -1987,7 +2435,7 @@
       var hubRoot = document.getElementById('labs-hub-root');
       if (hubRoot) {
         try {
-          var hubCleanup = guide.renderLabsHub(hubRoot, { activeLab: parsed.slug || 'calc-1' });
+          var hubCleanup = guide.renderLabsHub(hubRoot, { activeLab: parsed.slug || '' });
           if (typeof hubCleanup === 'function') {
             hubRoot._labCleanup = hubCleanup;
           }
@@ -2004,6 +2452,7 @@
       dom.chapterContent.innerHTML = headerHtml + buildStubChapterBodyHtml(item);
     }
 
+    updateRouteBanner(chapterId);
     if (parsed.unknown) {
       insertRouteNotice(parsed.raw);
     }
@@ -2017,6 +2466,7 @@
     }
     wireDeepDiveControls(dom.chapterContent);
     injectMasteryControl(dom.chapterContent, chapterId);
+    syncRouteActivateButtons(dom.chapterContent);
     buildRightToc(dom.chapterContent, chapterId);
     updateSidebarActive(chapterId);
     updatePager(chapterId);
@@ -2025,7 +2475,12 @@
 
     document.title = item.code + ' · ' + item.title + ' — ' + SITE_TITLE;
     if (dom.routeAnnouncer) {
-      dom.routeAnnouncer.textContent = '已切换至 ' + item.code + ' ' + item.title;
+      if (state.pendingRouteAnnouncement) {
+        dom.routeAnnouncer.textContent = state.pendingRouteAnnouncement;
+        state.pendingRouteAnnouncement = '';
+      } else {
+        dom.routeAnnouncer.textContent = '已切换至 ' + item.code + ' ' + item.title;
+      }
     }
 
     if (parsed.slug) {
@@ -2177,7 +2632,7 @@
 
     for (var j = 0; j < guide.labCatalog.length; j++) {
       var lab = guide.labCatalog[j];
-      var labKw = lab.code + ' ' + lab.id + ' ' + lab.track + ' ' + lab.chapterId;
+      var labKw = lab.code + ' ' + lab.id + ' ' + lab.track + ' ' + lab.chapterId + (lab.tier ? (' ' + lab.tier) : '');
       var labSum = lab.summary || '';
       docs.push({
         id: 'labs',
@@ -2210,6 +2665,186 @@
     return docs;
   }
 
+  var GLOSSARY_LEVEL_RANK = Object.create(null);
+  GLOSSARY_LEVEL_RANK.L0 = 0;
+  GLOSSARY_LEVEL_RANK.L1 = 1;
+  GLOSSARY_LEVEL_RANK.L2 = 2;
+  GLOSSARY_LEVEL_RANK.L3 = 3;
+
+  function buildGlossaryAliases(termStr) {
+    var out = [];
+    var seen = Object.create(null);
+    function push(s) {
+      var clean = String(s || '').trim().toLowerCase();
+      if (!clean || seen[clean]) return;
+      seen[clean] = true;
+      out.push(clean);
+    }
+    push(termStr);
+    var withoutParens = String(termStr || '').replace(/\(([^)]+)\)/g, function (_, inner) {
+      var innerParts = inner.split(/[\/,，]/);
+      for (var ip = 0; ip < innerParts.length; ip++) push(innerParts[ip]);
+      return ' ';
+    });
+    push(withoutParens);
+    var slashParts = withoutParens.split(/[\/,，]/);
+    for (var sp = 0; sp < slashParts.length; sp++) {
+      push(slashParts[sp]);
+      var vsParts = slashParts[sp].split(/\bvs\.?\b/i);
+      for (var vp = 0; vp < vsParts.length; vp++) push(vsParts[vp]);
+    }
+    return out;
+  }
+
+  function ensureGlossaryIndex() {
+    if (state.glossaryIndex && state.glossaryIndexVersion === guide._chaptersVersion) {
+      return state.glossaryIndex;
+    }
+    var rawList = Array.isArray(guide.glossary) ? guide.glossary : [];
+    var items = [];
+    for (var i = 0; i < rawList.length; i++) {
+      var g = rawList[i];
+      if (!g || typeof g !== 'object') continue;
+      var chapterId = String(g.chapterId || '').trim().toLowerCase();
+      if (!chapterId || !VALID_IDS[chapterId]) continue;
+      var meta = guide.getManifestItem(chapterId);
+      var code = meta ? meta.code : chapterId.toUpperCase();
+      var anchor = String(g.anchor || '').trim();
+      var href = anchor ? ('#' + chapterId + '/' + encodeURIComponent(anchor)) : ('#' + chapterId);
+      var level = String(g.level || 'L1').trim().toUpperCase();
+      if (GLOSSARY_LEVEL_RANK[level] === undefined) level = 'L1';
+      var term = String(g.term || '').trim();
+      var zh = String(g.zh || '').trim();
+      var def = String(g.definition || '').trim();
+      if (!term && !zh) continue;
+      items.push({
+        idx: i,
+        term: term,
+        termL: term.toLowerCase(),
+        aliases: buildGlossaryAliases(term),
+        zh: zh,
+        zhL: zh.toLowerCase(),
+        level: level,
+        levelL: level.toLowerCase(),
+        levelRank: GLOSSARY_LEVEL_RANK[level],
+        track: String(g.track || '').trim().toLowerCase(),
+        chapterId: chapterId,
+        code: code,
+        codeL: code.toLowerCase(),
+        href: href,
+        definition: def,
+        defL: def.toLowerCase()
+      });
+    }
+    state.glossaryIndex = items;
+    state.glossaryIndexVersion = guide._chaptersVersion;
+    return items;
+  }
+
+  function searchGlossaryEntries(terms, fullQueryL, glossaryOnly) {
+    var items = ensureGlossaryIndex();
+    if (!items.length) return [];
+
+    if (!terms || !terms.length) {
+      var sortedAll = items.slice().sort(function (a, b) {
+        return (a.levelRank - b.levelRank) || (a.idx - b.idx);
+      });
+      var outAll = [];
+      for (var a = 0; a < sortedAll.length; a++) {
+        var entry = sortedAll[a];
+        outAll.push({
+          isGlossary: true,
+          href: entry.href,
+          code: entry.code,
+          level: entry.level,
+          title: entry.term,
+          zh: entry.zh,
+          sectionTitle: '',
+          excerpt: entry.definition,
+          terms: []
+        });
+      }
+      return outAll;
+    }
+
+    var hits = [];
+    for (var i = 0; i < items.length; i++) {
+      var g = items[i];
+      var allMatched = true;
+      var score = 0;
+      var matchedTermOrZh = false;
+
+      for (var t = 0; t < terms.length; t++) {
+        var term = terms[t];
+        var ts = 0;
+        if (g.termL === term || g.zhL === term || g.aliases.indexOf(term) >= 0) {
+          ts += 140;
+          matchedTermOrZh = true;
+        } else if (g.termL.indexOf(term) === 0) {
+          ts += 100;
+          matchedTermOrZh = true;
+        } else if (g.termL.indexOf(term) >= 0) {
+          ts += 75;
+          matchedTermOrZh = true;
+        }
+        if (g.zhL.indexOf(term) >= 0) {
+          ts += 75;
+          matchedTermOrZh = true;
+        }
+        if (g.defL.indexOf(term) >= 0) {
+          ts += 22;
+        }
+        if (glossaryOnly) {
+          if (g.levelL === term) ts += 90;
+          if (g.codeL === term || g.chapterId === term || g.track === term) ts += 80;
+        }
+        if (ts === 0) {
+          allMatched = false;
+          break;
+        }
+        score += ts;
+      }
+
+      if (!allMatched) continue;
+      var isExactFull = (
+        g.termL === fullQueryL ||
+        g.zhL === fullQueryL ||
+        g.aliases.indexOf(fullQueryL) >= 0
+      );
+      if (isExactFull) {
+        score += 130;
+      }
+      if (!glossaryOnly) {
+        if (!matchedTermOrZh && !isExactFull) {
+          score = Math.min(score, 40);
+        } else if (!isExactFull) {
+          score = Math.min(score, 180);
+        }
+      }
+
+      hits.push({
+        score: score,
+        levelRank: g.levelRank,
+        idx: g.idx,
+        isGlossary: true,
+        href: g.href,
+        code: g.code,
+        level: g.level,
+        title: g.term,
+        zh: g.zh,
+        sectionTitle: '',
+        excerpt: g.definition,
+        terms: terms
+      });
+    }
+
+    hits.sort(function (a, b) {
+      return (b.score - a.score) || (a.levelRank - b.levelRank) || (a.idx - b.idx);
+    });
+
+    return hits.slice(0, glossaryOnly ? 32 : 3);
+  }
+
   function buildExcerpt(text, terms) {
     if (!text) return '';
     var lower = text.toLowerCase();
@@ -2234,6 +2869,9 @@
     var trimmed = String(rawQuery || '').trim();
 
     if (!trimmed) {
+      if (filter === 'glossary') {
+        return searchGlossaryEntries([], '', true);
+      }
       var quick = [];
       if (filter === 'all') {
         for (var q = 0; q < QUICK_JUMP_IDS.length; q++) {
@@ -2268,6 +2906,10 @@
 
     var terms = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
     var fullQueryL = terms.join(' ');
+    if (filter === 'glossary') {
+      return searchGlossaryEntries(terms, fullQueryL, true);
+    }
+
     var scored = [];
     var seenHrefs = Object.create(null);
 
@@ -2399,6 +3041,13 @@
       }
     }
 
+    if (filter === 'all') {
+      var glossaryHits = searchGlossaryEntries(terms, fullQueryL, false);
+      for (var g = 0; g < glossaryHits.length; g++) {
+        scored.push(glossaryHits[g]);
+      }
+    }
+
     scored.sort(function (a, b) {
       return b.score - a.score;
     });
@@ -2462,9 +3111,13 @@
 
     if (dom.searchMeta) {
       if (!trimmed) {
-        dom.searchMeta.textContent = state.searchTrackFilter === 'all'
-          ? '推荐快速入口 · 输入中文或英文关键词检索全站章节与小节（↑↓ 选择 · Enter 跳转 · Esc 关闭）'
-          : ('当前轨道共 ' + results.length + ' 项 · 输入关键词进一步筛选（↑↓ 选择 · Enter 跳转 · Esc 关闭）');
+        if (state.searchTrackFilter === 'glossary') {
+          dom.searchMeta.textContent = '双语术语表共 ' + results.length + ' 条（按 L0→L3 排序）· 输入中英文术语或级别筛选（↑↓ 选择 · Enter 跳转 · Esc 关闭）';
+        } else if (state.searchTrackFilter === 'all') {
+          dom.searchMeta.textContent = '推荐快速入口 · 输入中英文关键词检索全站章节、小节与术语（↑↓ 选择 · Enter 跳转 · Esc 关闭）';
+        } else {
+          dom.searchMeta.textContent = '当前轨道共 ' + results.length + ' 项 · 输入关键词进一步筛选（↑↓ 选择 · Enter 跳转 · Esc 关闭）';
+        }
       } else {
         dom.searchMeta.textContent = '找到 ' + results.length + ' 条相关结果 · ↑↓ 选择 · Enter 跳转 · Esc 关闭';
       }
@@ -2474,7 +3127,7 @@
       var emptyLi = document.createElement('li');
       emptyLi.className = 'search-empty';
       emptyLi.setAttribute('role', 'presentation');
-      emptyLi.textContent = '未找到与 “' + trimmed.slice(0, 48) + '” 匹配的章节或小节，请尝试切换轨道或更短关键词（如 Roofline / MLA / GRPO / MCP / 屋顶线）。';
+      emptyLi.textContent = '未找到与 “' + trimmed.slice(0, 48) + '” 匹配的章节、小节或术语，请尝试切换轨道或更短关键词（如 Token / LoRA / RAG / Roofline / MLA / GRPO / MCP）。';
       dom.searchResults.appendChild(emptyLi);
       return;
     }
@@ -2483,7 +3136,7 @@
     for (var i = 0; i < results.length; i++) {
       var r = results[i];
       var li = document.createElement('li');
-      li.className = 'search-item' + (i === 0 ? ' selected' : '');
+      li.className = 'search-item' + (r.isGlossary ? ' glossary-result-item' : '') + (i === 0 ? ' selected' : '');
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === 0));
 
@@ -2498,14 +3151,26 @@
       var codeSpan = document.createElement('span');
       codeSpan.className = 'search-result-code';
       codeSpan.textContent = r.code;
+      topRow.appendChild(codeSpan);
+
+      if (r.isGlossary && r.level) {
+        var levelSpan = document.createElement('span');
+        levelSpan.className = 'glossary-level-badge level-' + r.level.toLowerCase();
+        levelSpan.setAttribute('data-level', r.level);
+        levelSpan.textContent = r.level;
+        topRow.appendChild(levelSpan);
+      }
 
       var titleSpan = document.createElement('span');
       appendHighlightedText(titleSpan, r.title, r.terms);
-
-      topRow.appendChild(codeSpan);
       topRow.appendChild(titleSpan);
 
-      if (r.sectionTitle) {
+      if (r.isGlossary && r.zh) {
+        var zhSpan = document.createElement('span');
+        zhSpan.className = 'glossary-term-zh';
+        appendHighlightedText(zhSpan, r.zh, r.terms);
+        topRow.appendChild(zhSpan);
+      } else if (r.sectionTitle) {
         var secSpan = document.createElement('span');
         secSpan.className = 'search-result-section';
         appendHighlightedText(secSpan, ' · ' + r.sectionTitle, r.terms);
@@ -2785,6 +3450,7 @@
     applyFocusMode(state.prefs.focusMode);
 
     buildLeftSidebar();
+    bindChapterContentDelegates();
     bindUxControls();
     bindMobileDrawer();
     bindTocClicks();

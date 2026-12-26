@@ -39,39 +39,51 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 CANONICAL_ROUTES: list[str] = [
     "overview",
-    "a1", "a2", "a3", "a4", "a5", "a6",
-    "b1", "b2", "b3", "b4", "b5", "b6",
-    "c1", "c2", "c3", "c4", "c5", "c6",
+    "f1", "f2", "f3",
+    "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8",
+    "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8",
+    "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
     "labs",
     "references",
-]  # 21 canonical routes (PROJECT.md §5.1)
+]  # 30 canonical routes (v3 L0->L3 curriculum)
+
+FOUNDATION_CHAPTERS: tuple[str, ...] = ("f1", "f2", "f3")
 
 CORE_CHAPTERS: list[str] = [
-    "a1", "a2", "a3", "a4", "a5", "a6",
-    "b1", "b2", "b3", "b4", "b5", "b6",
-    "c1", "c2", "c3", "c4", "c5", "c6",
-]  # 18 core chapters (6 + 6 + 6)
+    "f1", "f2", "f3",
+    "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8",
+    "b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8",
+    "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8",
+]  # 27 core chapters (3 + 8 + 8 + 8)
 
 NEW_V2_CHAPTERS: tuple[str, ...] = ("a5", "a6", "b5", "b6", "c5", "c6")
+NEW_V3_CHAPTERS: tuple[str, ...] = ("f1", "f2", "f3", "a7", "a8", "b7", "b8", "c7", "c8")
 
-QUANT_MATH_CHAPTERS: set[str] = set(CORE_CHAPTERS)  # All 18 core chapters include .formula-card / .math-block
+QUANT_MATH_CHAPTERS: set[str] = set(CORE_CHAPTERS)  # All 27 core chapters include .formula-card / .math-block
 
 REQUIRED_LLM_JS_FILES: list[str] = [
     "data-registry.js",
     "content-overview.js",
+    "content-foundations.js",
     "content-infra.js",
     "content-infra-2.js",
+    "content-infra-3.js",
     "content-training.js",
     "content-training-2.js",
+    "content-training-3.js",
     "content-agent.js",
     "content-agent-2.js",
+    "content-agent-3.js",
     "calc-engine.js",
     "labs.js",
     "labs-v2.js",
+    "labs-v3.js",
     "app.js",
-]  # All 12 scripts in exact PROJECT.md §5.3 <script defer> load order
+]  # All 17 scripts in exact v3 <script defer> load order
 
 REQUIRED_LAB_IDS: list[str] = [
+    "lab-sampling",
+    "lab-kv-trace",
     "calc-1",
     "calc-2",
     "calc-3",
@@ -82,10 +94,16 @@ REQUIRED_LAB_IDS: list[str] = [
     "calc-8",
     "calc-9",
     "react-stepper",
-]  # All 10 interactive labs (PROJECT.md §5.2)
+    "lab-rag",
+]  # All 13 interactive labs (v3 L0->L3)
 
-# All 11 embedded chapter lab slots: (route, lab_id, optional data-mode)
+DEFAULT_HUB_LAB_ID: str = "lab-sampling"
+
+# All 16 embedded chapter lab slots: (route, lab_id, optional data-mode)
 CHAPTER_LAB_MOUNTS: list[tuple[str, str, str | None]] = [
+    ("f1", "lab-sampling", None),
+    ("f2", "lab-kv-trace", None),
+    ("f3", "calc-1", "starter"),
     ("a1", "calc-1", "roofline"),
     ("a3", "calc-1", "kv"),
     ("a4", "calc-3", None),
@@ -94,9 +112,11 @@ CHAPTER_LAB_MOUNTS: list[tuple[str, str, str | None]] = [
     ("b1", "calc-4", None),
     ("b2", "calc-2", None),
     ("b4", "calc-5", None),
+    ("b7", "calc-2", "peft"),
     ("c1", "react-stepper", None),
     ("c2", "calc-6", None),
     ("c6", "calc-9", None),
+    ("c7", "lab-rag", None),
 ]
 
 
@@ -113,6 +133,13 @@ REQUIRED_GPU_PRESETS: list[str] = [
     "gb200_gpu",
     "gb300_gpu",
     "vera_rubin_gpu",
+    "amd_mi455x",
+    "tpu_v7_ironwood",
+    "rtx_4090",
+    "rtx_5090",
+    "l40s",
+    "a100_80g",
+    "m4_max",
 ]
 
 REQUIRED_MODEL_PRESETS: list[str] = [
@@ -122,6 +149,10 @@ REQUIRED_MODEL_PRESETS: list[str] = [
     "kimi_k2",
     "kimi_linear_48b",
     "gemma3_27b",
+    "qwen4_35b_a3b",
+    "llama3_8b",
+    "qwen25_7b",
+    "qwen3_14b",
 ]
 
 REQUIRED_CALC_FUNCTIONS: list[str] = [
@@ -130,13 +161,18 @@ REQUIRED_CALC_FUNCTIONS: list[str] = [
     "calcPDDisaggregation",
     "calcAttentionRoPEMoE",
     "calcReasoningRL",
+    "calcMultiRewardGDPO",
     "calcAgentContextEconomics",
     "calcSpeculativeDecoding",
     "calcCollectiveComm",
     "calcAgentReliabilityAndEval",
+    "calcSamplingDistribution",
+    "calcPrefillDecodeTrace",
+    "calcRagVsLongContext",
 ]
 
 REQUIRED_REACT_SCENARIO_IDS: list[str] = [
+    "basic-tool-call-101",
     "oom-kv-regression",
     "pr-prompt-injection",
     "mcp-rugpull-saga",
@@ -188,11 +224,13 @@ CONTRACTED_V2_CHAPTER_DYNAMIC_IDS: list[str] = [
 CONTRACTED_SEARCH_TRACK_FILTERS: list[str] = [
     "all",
     "overview",
+    "foundations",
     "infra",
     "training",
     "agent",
     "labs",
     "references",
+    "glossary",
 ]
 
 CONTRACTED_V2_COMPONENT_CLASSES: list[str] = [
@@ -223,6 +261,25 @@ CONTRACTED_V2_COMPONENT_CLASSES: list[str] = [
     "search-filter-chip",
 ]
 
+CONTRACTED_V3_COMPONENT_CLASSES: list[str] = [
+    "optional-primer",
+    "primer-badge",
+    "optional-primer-body",
+    "tldr-prereq-link",
+    "sidebar-route-panel",
+    "sidebar-route-select",
+    "sidebar-global-progress",
+    "route-banner",
+    "route-card-actions",
+    "route-activate-btn",
+    "glossary-result-item",
+    "glossary-level-badge",
+    "lab-tier-filters",
+    "lab-tier-chip",
+    "lab-guide-box",
+    "lab-diff-badge",
+]
+
 V2_ANTI_PURPLE_SELECTORS: list[str] = [
     ".chapter-tldr",
     "#toggle-deep-dives",
@@ -236,6 +293,15 @@ V2_ANTI_PURPLE_SELECTORS: list[str] = [
     ".code-tablist button",
     ".runbook-box",
     ".optional-deep",
+    ".optional-primer",
+    ".tldr-prereq-link",
+    ".sidebar-route-panel",
+    ".route-banner",
+    ".route-activate-btn",
+    ".glossary-level-badge",
+    ".lab-tier-chip",
+    ".lab-guide-box",
+    ".lab-diff-badge",
     ".cross-link",
     ".mobile-toc",
     ".toc-progress",
@@ -246,7 +312,8 @@ V2_ANTI_PURPLE_SELECTORS: list[str] = [
     "#lightbox-close",
 ]
 
-MIN_CORE_CHAPTER_CJK: int = 9000  # PROJECT.md §1.1 & §6 hard floor
+MIN_FOUNDATION_CHAPTER_CJK: int = 5000  # Track 0 concise L0->L1 onboarding chapters (16-18 min)
+MIN_CORE_CHAPTER_CJK: int = 9000  # Track A/B/C hard floor
 SUBNORMAL_MIN: float = 5e-324  # IEEE-754 float64 Number.MIN_VALUE
 
 LOCAL_HOSTS: set[str | None] = {"127.0.0.1", "localhost", "::1", None}
@@ -1592,10 +1659,14 @@ try {
       'calcPDDisaggregation',
       'calcAttentionRoPEMoE',
       'calcReasoningRL',
+      'calcMultiRewardGDPO',
       'calcAgentContextEconomics',
       'calcSpeculativeDecoding',
       'calcCollectiveComm',
       'calcAgentReliabilityAndEval',
+      'calcSamplingDistribution',
+      'calcPrefillDecodeTrace',
+      'calcRagVsLongContext',
     ];
     const fnTypes = {};
     for (const f of fnNames) fnTypes[f] = typeof CalcEngine[f];
@@ -3466,8 +3537,10 @@ def detect_active_hub_lab_id(page: Any, clicked_tab: Any, mount: Any) -> str:
                 const dataLabCandidates = [
                     el.getAttribute('data-lab') || '',
                     el.getAttribute('data-lab-id') || '',
-                    cardLab ? (cardLab.getAttribute('data-lab') || '') : '',
-                    childLab ? (childLab.getAttribute('data-lab') || '') : '',
+                    el.getAttribute('data-lab-tab') || '',
+                    el.getAttribute('data-lab-widget') || '',
+                    cardLab ? (cardLab.getAttribute('data-lab') || cardLab.getAttribute('data-lab-widget') || '') : '',
+                    childLab ? (childLab.getAttribute('data-lab') || childLab.getAttribute('data-lab-widget') || '') : '',
                     ancPanel ? (ancPanel.getAttribute('data-lab') || '') : '',
                     ancMount ? (ancMount.getAttribute('data-lab') || '') : '',
                 ];
@@ -3496,6 +3569,9 @@ def detect_active_hub_lab_id(page: Any, clicked_tab: Any, mount: Any) -> str:
 
     joined = " ".join(candidates)
     patterns: list[tuple[str, str]] = [
+        (r"lab-?sampling|lab\s*0a|采样分布|temperature.*min-?p|香农熵", "lab-sampling"),
+        (r"lab-?kv-?trace|lab\s*0b|kv\s*cache\s*步进|张量形状.*kv|prefill.*decode.*步进", "lab-kv-trace"),
+        (r"lab-?rag|lab\s*11|rag.*长上下文|hnsw.*长上下文|分块检索", "lab-rag"),
         (r"react|stepper|轨迹|推演|harness.*step", "react-stepper"),
         (r"calc[- ]?7|speculat|投机解码|推测解码|eagle|magicdec|break[- ]?even", "calc-7"),
         (r"calc[- ]?8|collect|集合通信|allreduce|alltoall|nvls|deepep|uccl|alpha[- ]?beta|α-β", "calc-8"),
@@ -4096,6 +4172,7 @@ def mutate_lab_and_assert_reactive(mount: Any, lab_id: str) -> tuple[dict[str, A
         return before, after
 
     needs_metrics = lab_id in {
+        "lab-sampling", "lab-kv-trace", "lab-rag",
         "calc-1", "calc-2", "calc-3", "calc-5", "calc-6",
         "calc-7", "calc-8", "calc-9",
     }
