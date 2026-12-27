@@ -41,6 +41,19 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Unit tests & Lint debug
+        run: ./gradlew testDebugUnitTest lintDebug
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report-debug
+          path: |
+            android/app/build/reports/lint-results-debug.html
+            android/app/build/reports/lint-results-debug.txt
+          if-no-files-found: ignore
+
       # 可选：在仓库 Secrets 中配置正式签名密钥（见 android/README.md）；未配置时使用仓库内的共享调试密钥
       - name: Decode release keystore
         env:
@@ -53,50 +66,47 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
-      - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
-
-      - name: Lint debug
-        run: ./gradlew --no-daemon lintDebug
-
-      - name: Upload lint report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-lint-report-debug
-          path: android/app/build/reports/lint-results-debug.html
-          if-no-files-found: ignore
-
       - name: Build release APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ai-coding-feed.apk"
+          APK_SHA256=$(sha256sum "$RUNNER_TEMP/ai-coding-feed.apk" | awk '{print $1}')
+          echo "APK_SHA256=$APK_SHA256" >> "$GITHUB_ENV"
+          echo "${APK_SHA256}  ai-coding-feed.apk" > "$RUNNER_TEMP/ai-coding-feed.apk.sha256"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: ai-coding-feed-apk
-          path: ${{ runner.temp }}/ai-coding-feed.apk
+          path: |
+            ${{ runner.temp }}/ai-coding-feed.apk
+            ${{ runner.temp }}/ai-coding-feed.apk.sha256
 
-      # 推到默认分支（或手动触发）时发布 GitHub Release，网页上的“App”按钮指向 releases/latest
+      # 仅在默认分支（master / main）构建时发布 GitHub Release，网页上的“App”按钮指向 releases/latest
       - name: Publish release
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-v1.0.${{ github.run_number }}
           name: Android App v1.0.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: ${{ runner.temp }}/ai-coding-feed.apk
+          files: |
+            ${{ runner.temp }}/ai-coding-feed.apk
+            ${{ runner.temp }}/ai-coding-feed.apk.sha256
           body: |
             AI Coding 资讯与热榜聚合 Android App，完整对应网页版（`blog.json` / `data/status.json` / `/trending/data/all.json`）：
 
-            - **资讯详情与全文快照**：收藏保存完整论文解读快照（下榜后仍可回看解读、作者、标签与得分）、`signals` 信号徽标与 `arXiv PDF` / `HTML 全文` 快捷按钮，内置 `/llm/` 工程指南快捷入口，并支持深浅色同步的 Custom Tabs 内置浏览器。
-            - **热榜聚合与自适应布局**：支持多平台热榜左右滑动切换、实时站点部署状态展示，以及宽屏设备自适应 `NavigationRail` 侧边导航与居中阅读宽度。
-            - **收藏互通与更新检查**：支持分别导出/导入热榜收藏（`mtxrym-trending-favorites` v1，与网页 `/trending/favorites.html` 互通）与资讯收藏（`mtxrym-feed-favorites` v1）JSON，并在设置中提供手动检查 GitHub Releases 新版本入口；数据拉取支持 ETag `304` 增量缓存。
+            - **资讯详情与全文快照**：收藏保存完整论文解读快照（下榜后仍可回看解读、作者、标签与得分）、`signals` 信号徽标与 `arXiv PDF` / `HTML 全文` 快捷按钮，并支持深浅色同步的 Custom Tabs 内置浏览器。
+            - **LLM 工程指南 v3 伴生联动**：内置 [`/llm/`](https://mtxrym.github.io/llm/) v3 工程指南入口（Track 0 零基础前置 + Track A/B/C 共 27 章与 13 大交互 Labs）；若已安装伴生离线 App `llm-engineering-guide.apk`（见本仓库 [Releases](https://github.com/mtxrym/mtxrym.github.io/releases) 中 `llm-guide-v*` 发布），点击可直接切换打开。
+            - **热榜聚合与自适应布局**：支持多平台热榜左右滑动切换、ETag `304` 增量缓存、实时站点部署状态展示，以及宽屏设备自适应 `NavigationRail` 侧边导航与居中阅读宽度。
+            - **收藏互通与安全更新检查**：支持分别导出/导入热榜收藏（`mtxrym-trending-favorites` v1，与网页 `/trending/favorites.html` 互通）与资讯收藏（`mtxrym-feed-favorites` v1）JSON，设置页内置严格校验 `android-v*` 标签与 GitHub HTTPS 域名的更新检查。
 
-            下载下面的 `ai-coding-feed.apk` 安装即可（需要 Android 8.0+，首次安装需允许“安装未知来源应用”）。
+            ### 安装与校验
+            - 下载下面的 `ai-coding-feed.apk` 安装即可（需要 Android 8.0+，首次安装需允许“安装未知来源应用”）。
+            - `ai-coding-feed.apk` SHA-256：`${{ env.APK_SHA256 }}`（同步附带 `ai-coding-feed.apk.sha256` 校验文件）。
+

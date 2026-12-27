@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -41,14 +40,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mtxrym.llmguide.BuildConfig
 import io.github.mtxrym.llmguide.data.FONT_ZOOM_OPTIONS
 import io.github.mtxrym.llmguide.data.ThemeMode
-import io.github.mtxrym.llmguide.domain.AppReleaseInfo
 import io.github.mtxrym.llmguide.domain.ONLINE_START_URL
-import io.github.mtxrym.llmguide.domain.REPO_URL
+import io.github.mtxrym.llmguide.domain.RELEASES_LIST_URL
 import io.github.mtxrym.llmguide.domain.SourceMode
+import io.github.mtxrym.llmguide.domain.extractSafeHash
 import io.github.mtxrym.llmguide.ui.theme.LocalIsDarkTheme
 
 /** 设置弹窗：主题、动态取色、字号缩放、离线/在线源切换、缓存清理、独立版本检查与主站入口。 */
@@ -59,20 +59,21 @@ fun SettingsSheet(
     dynamicColor: Boolean,
     sourceMode: SourceMode,
     fontZoomPercent: Int,
+    currentHash: String,
     checkingUpdate: Boolean,
-    availableUpdate: AppReleaseInfo?,
     onThemeMode: (ThemeMode) -> Unit,
     onDynamicColor: (Boolean) -> Unit,
     onSourceMode: (SourceMode) -> Unit,
     onFontZoomPercent: (Int) -> Unit,
     onClearCache: () -> Unit,
     onCheckUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
     val aiCodingInstalled = remember(context) { isAiCodingAppInstalled(context) }
+    val safeHash = remember(currentHash) { extractSafeHash(ONLINE_START_URL + currentHash) }
+    val onlineBrowserUrl = remember(safeHash) { ONLINE_START_URL + safeHash }
     var confirmClearCache by remember { mutableStateOf(false) }
 
     if (confirmClearCache) {
@@ -99,36 +100,12 @@ fun SettingsSheet(
         )
     }
 
-    if (availableUpdate != null) {
-        AlertDialog(
-            onDismissRequest = onDismissUpdate,
-            title = { Text("发现新版本 v${availableUpdate.versionName}") },
-            text = { Text("当前版本为 v${BuildConfig.VERSION_NAME}，标签 ${availableUpdate.tagName}，可前往下载最新 APK。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        openExternalUrl(context, availableUpdate.apkUrl ?: availableUpdate.htmlUrl, darkTheme = isDark)
-                        onDismissUpdate()
-                    },
-                ) {
-                    Text("前往下载")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissUpdate) {
-                    Text("稍后再说")
-                }
-            },
-        )
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
             modifier = Modifier
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -146,7 +123,7 @@ fun SettingsSheet(
                             shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
                             icon = {},
                         ) {
-                            Text(mode.label, maxLines = 1, softWrap = false)
+                            Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -178,13 +155,13 @@ fun SettingsSheet(
                             shape = SegmentedButtonDefaults.itemShape(index, SourceMode.entries.size),
                             icon = {},
                         ) {
-                            Text(mode.label, maxLines = 1, softWrap = false)
+                            Text(mode.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
                 Text(
                     text = when (sourceMode) {
-                        SourceMode.OFFLINE -> "零网络秒开内置 /llm/ 全栈章节与 10 大实验计算器"
+                        SourceMode.OFFLINE -> "零网络秒开内置 /llm/ 27 篇全栈章节（含 Track 0 基础）与 13 大交互实验室"
                         SourceMode.ONLINE -> "实时加载 mtxrym.github.io/llm/ 最新修订内容"
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -203,7 +180,7 @@ fun SettingsSheet(
                             shape = SegmentedButtonDefaults.itemShape(index, FONT_ZOOM_OPTIONS.size),
                             icon = {},
                         ) {
-                            Text("${zoom}%", maxLines = 1, softWrap = false)
+                            Text("${zoom}%", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -234,9 +211,15 @@ fun SettingsSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             ListItem(
-                modifier = Modifier.clickable { openExternalUrl(context, ONLINE_START_URL, darkTheme = isDark) },
+                modifier = Modifier.clickable { openExternalUrl(context, onlineBrowserUrl, darkTheme = isDark) },
                 headlineContent = { Text("在浏览器打开在线版") },
-                supportingContent = { Text("mtxrym.github.io/llm/") },
+                supportingContent = {
+                    Text(
+                        text = if (safeHash.isNotEmpty()) "mtxrym.github.io/llm/$safeHash" else "mtxrym.github.io/llm/",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
             )
 
@@ -252,13 +235,13 @@ fun SettingsSheet(
             )
 
             ListItem(
-                modifier = Modifier.clickable { openExternalUrl(context, REPO_URL, darkTheme = isDark) },
-                headlineContent = { Text("GitHub 仓库与发行说明") },
+                modifier = Modifier.clickable { openExternalUrl(context, RELEASES_LIST_URL, darkTheme = isDark) },
+                headlineContent = { Text("GitHub Releases 与发行说明") },
                 supportingContent = { Text("版本 v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})") },
                 trailingContent = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

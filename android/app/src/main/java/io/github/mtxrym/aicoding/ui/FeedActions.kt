@@ -31,12 +31,11 @@ interface FeedActions {
     fun toggleFavorite(item: FeedItem) { toggleFavorite(item.id) }
     fun setFavorite(id: String, enabled: Boolean, item: FeedItem? = null) {}
     fun restoreSavedPaper(paper: SavedFeedPaper) {}
-    fun toggleCompact() {}
     fun setCompactView(enabled: Boolean) {}
     fun setThemeMode(mode: ThemeMode) {}
     fun setDynamicColor(enabled: Boolean) {}
     fun clearCache() {}
-    fun checkForAppUpdate(currentVersionCode: Int) {}
+    fun checkForAppUpdate(currentVersionCode: Int, currentVersionName: String = "1.0.$currentVersionCode") {}
     fun dismissAvailableUpdate() {}
     fun importFeedFavoritesJson(raw: String) {}
 }

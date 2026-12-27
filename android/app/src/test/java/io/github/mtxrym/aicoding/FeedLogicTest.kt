@@ -8,20 +8,33 @@ import io.github.mtxrym.aicoding.data.FeedStatus
 import io.github.mtxrym.aicoding.data.SavedFeedPaper
 import io.github.mtxrym.aicoding.data.ScoreParts
 import io.github.mtxrym.aicoding.data.parseInstant
+import io.github.mtxrym.aicoding.data.readBodyLimited
+import io.github.mtxrym.aicoding.data.writeTextAtomic
 import io.github.mtxrym.aicoding.domain.FeedFilter
 import io.github.mtxrym.aicoding.domain.Health
+import io.github.mtxrym.aicoding.domain.MAX_SAVED_FEED_PAPERS
 import io.github.mtxrym.aicoding.domain.SortOrder
 import io.github.mtxrym.aicoding.domain.applyFilter
 import io.github.mtxrym.aicoding.domain.categoryCounts
 import io.github.mtxrym.aicoding.domain.compactNumber
 import io.github.mtxrym.aicoding.domain.dedupe
 import io.github.mtxrym.aicoding.domain.health
+import io.github.mtxrym.aicoding.domain.isNew
+import io.github.mtxrym.aicoding.domain.matchesQuery
 import io.github.mtxrym.aicoding.domain.mergeFeedFavoritesImport
 import io.github.mtxrym.aicoding.domain.parseFeedFavoritesExport
 import io.github.mtxrym.aicoding.domain.relativeDay
+import io.github.mtxrym.aicoding.domain.relativeTime
 import io.github.mtxrym.aicoding.domain.signalLabel
 import io.github.mtxrym.aicoding.domain.sourceLabels
 import io.github.mtxrym.aicoding.ui.components.findHighlightRanges
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -29,8 +42,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Locale
 
 class FeedLogicTest {
     private val json = FeedRepository.defaultJson
@@ -288,15 +304,20 @@ class FeedLogicTest {
             "2612.29253#frag",
             "../secret",
             "cs/../secret",
+            "cs/.",
+            "./2612.1",
+            "a/b/c",
             "cs//0501001",
             "cs/",
             "2612 29253",
+            "a".repeat(65),
         )) {
             val item = FeedItem(title = "Bad", arxivId = bad)
             assertNull("Expected null abs URL for '$bad'", item.arxivAbsUrl)
             assertNull("Expected null pdf URL for '$bad'", item.arxivPdfUrl)
             assertNull("Expected null html URL for '$bad'", item.arxivHtmlUrl)
         }
+        assertNotNull(FeedItem(title = "Len64", arxivId = "a".repeat(64)).arxivAbsUrl)
     }
 
     @Test
@@ -483,7 +504,7 @@ class FeedLogicTest {
     }
 
     @Test
-    fun parseLatestReleaseHandlesTagsApkSelectionAndRejections() {
+    fun parseLatestReleaseHandlesStrictTagsSemverHostsAndApkSelection() {
         val androidRelease = """
             {
               "tag_name": "android-v1.0.42",
@@ -491,43 +512,274 @@ class FeedLogicTest {
               "draft": false,
               "prerelease": false,
               "assets": [
-                {"name": "checksums.sha256", "browser_download_url": "https://example.com/checksums.sha256"},
-                {"name": "bad.apk", "browser_download_url": "javascript:alert(1)"},
-                {"name": "ai-coding-1.0.42.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/ai-coding-1.0.42.apk"}
+                {"name": "checksums.sha256", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/checksums.sha256"},
+                {"name": "llm-engineering-guide.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/llm-engineering-guide.apk"},
+                {"name": "bad.apk", "browser_download_url": "https://evil.example/ai-coding-feed.apk"},
+                {"name": "cleartext.apk", "browser_download_url": "http://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/ai-coding-feed.apk"},
+                {"name": "ai-coding-feed.apk", "browser_download_url": "https://objects.githubusercontent.com/github-production-release-asset/ai-coding-feed.apk"}
               ]
             }
         """.trimIndent()
-        val parsed = FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 10)
+        val parsed = FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 10, currentVersionName = "1.0.10")
         assertNotNull(parsed)
         assertEquals("android-v1.0.42", parsed!!.tagName)
         assertEquals("1.0.42", parsed.versionName)
         assertEquals(42, parsed.versionCode)
         assertEquals(
-            "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.42/ai-coding-1.0.42.apk",
+            "https://objects.githubusercontent.com/github-production-release-asset/ai-coding-feed.apk",
             parsed.apkUrl,
         )
         // 版本号不高于当前版本时返回 null
-        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 42))
-        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 50))
+        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 42, currentVersionName = "1.0.42"))
+        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 50, currentVersionName = "1.0.50"))
+        assertNull(FeedRepository.parseLatestRelease(androidRelease, currentVersionCode = 50, currentVersionName = "1.0.10"))
 
-        // semver tag 与缺 apk / 非法 html_url 回退
-        val semverNoApk = """{"tag_name": "v1.2.15", "html_url": "javascript:bad()", "assets": []}"""
-        val semverParsed = FeedRepository.parseLatestRelease(semverNoApk, currentVersionCode = 10)
-        assertNotNull(semverParsed)
-        assertEquals("1.2.15", semverParsed!!.versionName)
-        assertEquals(15, semverParsed.versionCode)
-        assertNull(semverParsed.apkUrl)
-        assertEquals(FeedRepository.RELEASES_LATEST_URL, semverParsed.htmlUrl)
+        // 完整 (major, minor, patch) 比较：android-v1.1.1 即使 patch(1) < versionCode(50) 也必须识别为更新
+        val minorBump = """
+            {
+              "tag_name": "android-v1.1.1",
+              "html_url": "https://evil.example/phish",
+              "assets": [
+                {"name": "llm-engineering-guide.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.1.1/llm-engineering-guide.apk"}
+              ]
+            }
+        """.trimIndent()
+        val bumped = FeedRepository.parseLatestRelease(minorBump, currentVersionCode = 50, currentVersionName = "1.0.50")
+        assertNotNull(bumped)
+        assertEquals("1.1.1", bumped!!.versionName)
+        // 非 GitHub 域名的 html_url 回退到官方最新页；绝不选中 llm-engineering-guide.apk
+        assertEquals(FeedRepository.RELEASES_LATEST_URL, bumped.htmlUrl)
+        assertNull(bumped.apkUrl)
+        assertNull(FeedRepository.parseLatestRelease(minorBump, currentVersionCode = 1, currentVersionName = "2.0.0"))
 
-        val bareSemver = """{"tag_name": "1.0.9"}"""
-        assertEquals(9, FeedRepository.parseLatestRelease(bareSemver, currentVersionCode = 1)?.versionCode)
+        // 严格匹配 ^android-v(\d+)\.(\d+)\.(\d+)$：拒绝伴生 App、通用 semver、草稿、预发布与损坏 JSON
+        for (rejected in listOf(
+            """{"tag_name": "llm-guide-v1.0.99"}""",
+            """{"tag_name": "v1.2.15"}""",
+            """{"tag_name": "1.0.9"}""",
+            """{"tag_name": "android-v1.0.99-beta"}""",
+            """{"tag_name": "android-v1.0.99", "draft": true}""",
+            """{"tag_name": "android-v1.0.99", "prerelease": true}""",
+            """{"tag_name": "web-2026-12"}""",
+            "not json",
+            "[]",
+        )) {
+            assertNull("Expected null for '$rejected'", FeedRepository.parseLatestRelease(rejected, currentVersionCode = 1, currentVersionName = "1.0.1"))
+        }
 
-        // 草稿、预发布、非匹配 tag、损坏 JSON 均返回 null
-        assertNull(FeedRepository.parseLatestRelease("""{"tag_name": "android-v1.0.99", "draft": true}""", 1))
-        assertNull(FeedRepository.parseLatestRelease("""{"tag_name": "android-v1.0.99", "prerelease": true}""", 1))
-        assertNull(FeedRepository.parseLatestRelease("""{"tag_name": "web-2026-12"}""", 1))
-        assertNull(FeedRepository.parseLatestRelease("not json", 1))
-        assertNull(FeedRepository.parseLatestRelease("[]", 1))
+        // GitHub Release 域名白名单校验
+        assertNotNull(FeedRepository.safeGithubReleaseUrl("https://github.com/mtxrym/mtxrym.github.io/releases/latest"))
+        assertNotNull(FeedRepository.safeGithubReleaseUrl("https://objects.githubusercontent.com/file.apk"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("http://github.com/mtxrym/mtxrym.github.io/releases/latest"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("https://github.com:8443/mtxrym/mtxrym.github.io/releases/latest"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("https://objects.githubusercontent.com:9443/file.apk"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("https://github.com./mtxrym/mtxrym.github.io/releases/latest"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("https://objects.githubusercontent.com./file.apk"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("https://github.com.evil.com/ai-coding-feed.apk"))
+        assertNull(FeedRepository.safeGithubReleaseUrl("https://user@github.com/ai-coding-feed.apk"))
+    }
+
+    @Test
+    fun parseLatestReleaseFromListFindsNewestAndroidReleaseAndSkipsCompanion() {
+        val listJson = """
+            [
+              {"tag_name": "llm-guide-v1.0.99", "html_url": "https://github.com/mtxrym/mtxrym.github.io/releases/tag/llm-guide-v1.0.99",
+               "assets": [{"name": "llm-engineering-guide.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/llm-guide-v1.0.99/llm-engineering-guide.apk"}]},
+              {"tag_name": "android-v2.0.0", "draft": true},
+              {"tag_name": "android-v1.9.0", "prerelease": true},
+              {"tag_name": "android-v1.0.12", "html_url": "https://github.com/mtxrym/mtxrym.github.io/releases/tag/android-v1.0.12",
+               "assets": [{"name": "ai-coding-feed.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.0.12/ai-coding-feed.apk"}]},
+              {"tag_name": "android-v1.1.0", "html_url": "https://github.com/mtxrym/mtxrym.github.io/releases/tag/android-v1.1.0",
+               "assets": [{"name": "ai-coding-feed-v1.1.0.apk", "browser_download_url": "https://github.com/mtxrym/mtxrym.github.io/releases/download/android-v1.1.0/ai-coding-feed-v1.1.0.apk"}]}
+            ]
+        """.trimIndent()
+        val found = FeedRepository.parseLatestReleaseFromList(listJson, currentVersionCode = 12, currentVersionName = "1.0.12")
+        assertNotNull(found)
+        assertEquals("android-v1.1.0", found!!.tagName)
+        assertEquals("1.1.0", found.versionName)
+        assertTrue(found.apkUrl!!.endsWith("ai-coding-feed-v1.1.0.apk"))
+        assertNull(FeedRepository.parseLatestReleaseFromList(listJson, currentVersionCode = 0, currentVersionName = "1.1.0"))
+        assertNull(FeedRepository.parseLatestReleaseFromList("{}", currentVersionCode = 1))
+    }
+
+    @Test
+    fun parseWorkflowRunValidatesHtmlUrl() {
+        val goodBody = """
+            {
+              "workflow_runs": [
+                {
+                  "status": "completed",
+                  "conclusion": "success",
+                  "updated_at": "2026-12-20T08:00:00Z",
+                  "html_url": "https://github.com/mtxrym/mtxrym.github.io/actions/runs/12345"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = FeedRepository.parseWorkflowRun(goodBody)
+        assertNotNull(parsed)
+        assertEquals("completed", parsed!!.status)
+        assertEquals("success", parsed.conclusion)
+        assertEquals("https://github.com/mtxrym/mtxrym.github.io/actions/runs/12345", parsed.htmlUrl)
+
+        val badUrlBody = """
+            {
+              "workflow_runs": [
+                {
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "updated_at": "2026-12-20T08:00:00Z",
+                  "html_url": "javascript:alert(1)"
+                }
+              ]
+            }
+        """.trimIndent()
+        val sanitized = FeedRepository.parseWorkflowRun(badUrlBody)
+        assertNotNull(sanitized)
+        assertEquals("", sanitized!!.htmlUrl)
+        assertNull(FeedRepository.parseWorkflowRun("""{"workflow_runs": []}"""))
+    }
+
+    @Test
+    fun mergeFeedFavoritesImportCapsAtMaxSavedPapersAndPreservesExisting() {
+        val existingFavs = (1..995).map { "https://arxiv.org/abs/$it" }.toSet()
+        val existingPapers = mapOf(
+            "https://arxiv.org/abs/1" to SavedFeedPaper(
+                id = "https://arxiv.org/abs/1",
+                title = "Existing 1",
+                savedAt = "2026-12-01T00:00:00Z",
+            ),
+        )
+        val importedPapers = (1..1200).map { idx ->
+            SavedFeedPaper(
+                id = "https://arxiv.org/abs/$idx",
+                title = "Paper $idx",
+                summaryZh = "中文总结 $idx",
+            )
+        }
+        val export = FeedFavoritesExport(
+            type = FeedFavoritesExport.TYPE_FEED_FAVORITES,
+            favorites = importedPapers.map { it.id },
+            papers = importedPapers,
+        )
+        val merged = mergeFeedFavoritesImport(existingFavs, existingPapers, export)
+        assertEquals(MAX_SAVED_FEED_PAPERS, merged.mergedFavorites.size)
+        assertEquals(5, merged.addedCount)
+        assertTrue(merged.mergedPapers.size <= MAX_SAVED_FEED_PAPERS)
+        // 已存在条目仍然能被字段级补齐
+        assertEquals("中文总结 1", merged.mergedPapers["https://arxiv.org/abs/1"]!!.summaryZh)
+        assertEquals("2026-12-01T00:00:00Z", merged.mergedPapers["https://arxiv.org/abs/1"]!!.savedAt)
+        assertNull(merged.mergedPapers["https://arxiv.org/abs/1200"])
+    }
+
+    @Test
+    fun popularitySortSavedPaperSearchAndTurkishLocaleSafety() {
+        val a = FeedItem(title = "Low Pop", score = 90.0, upvotes = 5, likes = 0, githubStars = 0)
+        val b = FeedItem(title = "High Pop", score = 50.0, scores = ScoreParts(popularity = 85.0))
+        val c = FeedItem(title = "Medium Pop", score = 70.0, upvotes = 10, likes = 20, githubStars = 30)
+        val byPop = applyFilter(listOf(a, b, c), FeedFilter(sort = SortOrder.POPULARITY), emptySet(), emptyMap())
+        assertEquals(listOf("High Pop", "Medium Pop", "Low Pop"), byPop.map { it.title })
+
+        val saved = SavedFeedPaper(
+            id = "p1",
+            title = "IDE Agent Benchmarks",
+            summaryZh = "中文总结",
+            authors = listOf("Alice Smith"),
+            tags = listOf("编程智能体", "Infra"),
+            signals = listOf("open_source_code"),
+            digest = Digest(
+                problem = "Context Window Bottleneck",
+                method = listOf("Speculative Decoding"),
+                results = listOf("2.4x speedup"),
+                takeaways = listOf("KV Cache compression"),
+                limitations = "Memory bound",
+            ),
+        )
+        val prevLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            assertEquals("SOTA", signalLabel("SOTA"))
+            assertEquals("开源代码", signalLabel("OPEN_SOURCE_CODE"))
+            assertTrue(saved.matchesQuery("ide"))
+            assertTrue(saved.matchesQuery("alice"))
+            assertTrue(saved.matchesQuery("infra"))
+            assertTrue(saved.matchesQuery("speculative"))
+            assertTrue(saved.matchesQuery("kv cache"))
+            assertTrue(saved.matchesQuery("开源代码"))
+            assertFalse(saved.matchesQuery("unrelated"))
+        } finally {
+            Locale.setDefault(prevLocale)
+        }
+    }
+
+    @Test
+    fun relativeTimeIsNewAndDirectUrlBehavior() {
+        val now = Instant.parse("2026-12-20T12:00:00Z")
+        assertEquals("刚刚", relativeTime(now.minusSeconds(30), now))
+        assertEquals("15 分钟前", relativeTime(now.minusSeconds(15 * 60), now))
+        assertEquals("3 小时前", relativeTime(now.minusSeconds(3 * 3600), now))
+        assertEquals("前天", relativeTime(now.minusSeconds(2 * 86_400), now))
+
+        assertTrue(isNew(now.minusSeconds(5 * 3600), now))
+        assertFalse(isNew(now.minusSeconds(25 * 3600), now))
+        assertFalse(isNew(null, now))
+
+        val linkless = FeedItem(title = "Archived", urlTitle = "slug-1")
+        assertNull(linkless.directUrl)
+        assertEquals(FeedRepository.SITE_URL, linkless.link)
+        val savedLinkless = linkless.toSavedPaper("2026-12-20T00:00:00Z")
+        assertEquals("", savedLinkless.link)
+        assertNull(savedLinkless.safeLink)
+        assertNull(savedLinkless.toFeedItem().directUrl)
+    }
+
+    @Test
+    fun staleRollbackGuardReadBodyLimitedAndAtomicWrite() {
+        val tOld = Instant.parse("2026-12-19T00:00:00Z")
+        val tNew = Instant.parse("2026-12-20T00:00:00Z")
+        assertTrue(FeedRepository.isStaleRollback(candidateTimestamp = tOld, cachedTimestamp = tNew))
+        assertFalse(FeedRepository.isStaleRollback(candidateTimestamp = tNew, cachedTimestamp = tNew))
+        assertFalse(FeedRepository.isStaleRollback(candidateTimestamp = tNew, cachedTimestamp = tOld))
+        assertFalse(FeedRepository.isStaleRollback(candidateTimestamp = null, cachedTimestamp = tNew))
+
+        val req = Request.Builder().url("https://mtxrym.github.io/blog.json").build()
+        val okResp = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body("0123456789abcdef".toResponseBody("application/json".toMediaType()))
+            .build()
+        assertEquals("0123456789abcdef", okResp.readBodyLimited(maxBytes = 16))
+
+        val tooLargeDeclared = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body("0123456789abcdefX".toResponseBody("application/json".toMediaType()))
+            .build()
+        assertThrows(IOException::class.java) { tooLargeDeclared.readBodyLimited(maxBytes = 16) }
+
+        val chunkedBuffer = Buffer().writeUtf8("0123456789abcdefX")
+        val tooLargeUnknownLength = Response.Builder()
+            .request(req)
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .body(chunkedBuffer.asResponseBody("application/json".toMediaType(), contentLength = -1L))
+            .build()
+        assertThrows(IOException::class.java) { tooLargeUnknownLength.readBodyLimited(maxBytes = 16) }
+
+        val tempDir = Files.createTempDirectory("feed-atomic-test").toFile()
+        try {
+            val target = java.io.File(tempDir, "cache.json")
+            target.writeTextAtomic("""{"ok":true}""")
+            assertEquals("""{"ok":true}""", target.readText())
+            assertEquals(listOf("cache.json"), tempDir.list()?.toList())
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 
     @Test
@@ -550,6 +802,12 @@ class FeedLogicTest {
             ),
             FeedRepository.MIRRORS.map { it.name to it.base },
         )
+        // 验证阶梯对冲延迟：GitHub Pages (0ms) < GitHub Raw (600ms) < jsDelivr / GCore (1200ms)
+        val byName = FeedRepository.MIRRORS.associate { it.name to it.hedgeDelayMs }
+        assertEquals(0L, byName["GitHub Pages"])
+        assertEquals(600L, byName["GitHub Raw"])
+        assertEquals(1200L, byName["jsDelivr"])
+        assertEquals(1200L, byName["jsDelivr GCore"])
     }
 
     @Test

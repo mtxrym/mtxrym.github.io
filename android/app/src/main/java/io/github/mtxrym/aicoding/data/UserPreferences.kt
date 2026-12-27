@@ -63,11 +63,6 @@ enum class BookmarkToggleResult {
  */
 class UserPreferences(private val context: Context) {
     private val json: Json = FeedRepository.defaultJson
-    private val prettyJson: Json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-        prettyPrint = true
-    }
 
     private val safeData: Flow<Preferences> = context.dataStore.data.catch { err ->
         if (err is IOException) emit(emptyPreferences()) else throw err
@@ -117,18 +112,22 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             val current = prefs[FAVORITES] ?: emptySet()
             val savedMap = decodeSavedPapers(prefs[SAVED_FEED_PAPERS]).toMutableMap()
+            var mapChanged = false
             if (id in current) {
                 prefs[FAVORITES] = current - id
-                savedMap.remove(id)
+                mapChanged = savedMap.remove(id) != null
                 added = false
             } else {
                 prefs[FAVORITES] = current + id
                 if (snapshotItem != null) {
                     savedMap[id] = snapshotItem.toSavedPaper(nowIsoMillis())
+                    mapChanged = true
                 }
                 added = true
             }
-            prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, savedMap)
+            if (mapChanged) {
+                prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, savedMap)
+            }
         }
         return added
     }
@@ -137,6 +136,7 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             val current = prefs[FAVORITES] ?: emptySet()
             val savedMap = decodeSavedPapers(prefs[SAVED_FEED_PAPERS]).toMutableMap()
+            var mapChanged = false
             if (enabled) {
                 prefs[FAVORITES] = current + id
                 if (snapshotItem != null) {
@@ -145,13 +145,19 @@ class UserPreferences(private val context: Context) {
                     } else {
                         nowIsoMillis()
                     }
-                    savedMap[id] = snapshotItem.toSavedPaper(savedAt)
+                    val nextSnapshot = snapshotItem.toSavedPaper(savedAt)
+                    if (savedMap[id] != nextSnapshot) {
+                        savedMap[id] = nextSnapshot
+                        mapChanged = true
+                    }
                 }
             } else {
                 prefs[FAVORITES] = current - id
-                savedMap.remove(id)
+                mapChanged = savedMap.remove(id) != null
             }
-            prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, savedMap)
+            if (mapChanged) {
+                prefs[SAVED_FEED_PAPERS] = json.encodeToString(SAVED_PAPER_MAP_SER, savedMap)
+            }
         }
     }
 
@@ -412,6 +418,12 @@ class UserPreferences(private val context: Context) {
         val STRING_LIST_SER = ListSerializer(String.serializer())
         val BOOKMARK_LIST_SER = ListSerializer(TrendingBookmark.serializer())
         val SAVED_PAPER_MAP_SER = MapSerializer(String.serializer(), SavedFeedPaper.serializer())
+
+        val prettyJson: Json = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            prettyPrint = true
+        }
 
         val ISO_MILLIS_FMT: DateTimeFormatter = DateTimeFormatter
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSX")

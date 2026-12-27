@@ -59,7 +59,7 @@ fun OverviewHeader(
         OutlinedCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenStatus),
+                .clickable(onClickLabel = "查看数据源与更新策略", onClick = onOpenStatus),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
@@ -98,7 +98,7 @@ fun OverviewHeader(
                 policyNote,
                 modifier = Modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -55,24 +55,42 @@ fun isTrendingNew(payload: TrendingPayload?, source: TrendingSource, item: Trend
     return item.firstSeen == payload.generatedAt
 }
 
+/** 按 id 去重热榜源，防止 all.json 出现重复源 id 时触发 LazyList key 冲突崩溃。 */
+fun deduplicateTrendingSources(sources: List<TrendingSource>): List<TrendingSource> =
+    sources.distinctBy { it.id }
+
+/** 热榜书签关键词匹配（大小写不敏感，不依赖系统 Locale）。 */
+fun TrendingBookmark.matchesQuery(query: String): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    return title.contains(needle, ignoreCase = true) ||
+        label.contains(needle, ignoreCase = true) ||
+        source.contains(needle, ignoreCase = true) ||
+        info.contains(needle, ignoreCase = true)
+}
+
 /** 筛选某个栏目下匹配关键词的源及条目。 */
 fun filterTrendingSources(
     sources: List<TrendingSource>,
     tab: TrendingTab,
     query: String,
 ): List<Pair<TrendingSource, List<TrendingItem>>> {
-    val keyword = query.trim().lowercase()
-    return sources
+    val keyword = query.trim()
+    return deduplicateTrendingSources(sources)
         .asSequence()
         .filter { it.hasItems && tab.matches(it) }
         .mapNotNull { source ->
             val matched = if (keyword.isEmpty()) {
                 source.items
             } else {
-                source.items.filter { item ->
-                    item.title.lowercase().contains(keyword) ||
-                        item.hover.lowercase().contains(keyword) ||
-                        source.displayLabel.lowercase().contains(keyword)
+                val labelMatched = source.displayLabel.contains(keyword, ignoreCase = true)
+                if (labelMatched) {
+                    source.items
+                } else {
+                    source.items.filter { item ->
+                        item.title.contains(keyword, ignoreCase = true) ||
+                            item.hover.contains(keyword, ignoreCase = true)
+                    }
                 }
             }
             if (keyword.isNotEmpty() && matched.isEmpty()) null else source to matched
@@ -82,14 +100,14 @@ fun filterTrendingSources(
 
 /** 计算各栏目下的可用源数量。 */
 fun tabSourceCounts(sources: List<TrendingSource>): Map<TrendingTab, Int> {
-    val usable = sources.filter { it.hasItems }
+    val usable = deduplicateTrendingSources(sources).filter { it.hasItems }
     return TrendingTab.entries.associateWith { tab -> usable.count(tab::matches) }
 }
 
 /** 统计全部可用源本轮新上榜总数（仅统计 status == "ok" 的源，与网页一致）。 */
 fun totalFreshTrendingCount(payload: TrendingPayload?): Int {
     if (payload == null) return 0
-    return payload.sources
+    return deduplicateTrendingSources(payload.sources)
         .filter { it.status == "ok" }
         .sumOf { src -> src.items.count { isTrendingNew(payload, src, it) } }
 }

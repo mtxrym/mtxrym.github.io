@@ -208,9 +208,9 @@ fun SwipeableFeedItemCard(
             val bgColor = if (wasFavorite) {
                 MaterialTheme.colorScheme.surfaceContainerHigh
             } else {
-                statusColors.star.copy(alpha = if (thresholdCrossed) 0.24f else 0.16f)
+                if (thresholdCrossed) statusColors.warnContainer else statusColors.star.copy(alpha = 0.14f)
             }
-            val fgColor = if (wasFavorite) MaterialTheme.colorScheme.onSurfaceVariant else statusColors.star
+            val fgColor = if (wasFavorite) MaterialTheme.colorScheme.onSurfaceVariant else statusColors.warn
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -474,15 +474,16 @@ fun FeedItemCard(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(top = 8.dp),
+                        .padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenDetail)
-                            .padding(vertical = 4.dp),
+                            .clip(RoundedCornerShape(8.dp))
+                            .heightIn(min = 48.dp)
+                            .clickable(onClickLabel = "查看得分构成", onClick = onOpenDetail)
+                            .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ScoreBar(fraction, Modifier.width(56.dp))
@@ -496,24 +497,39 @@ fun FeedItemCard(
                     }
                     Spacer(Modifier.weight(1f))
                     if (item.upvotes > 0) {
-                        MetaLink(Icons.Rounded.ThumbUp, compactNumber(item.upvotes), item.hfUrl.ifBlank { null })
+                        MetaLink(
+                            icon = Icons.Rounded.ThumbUp,
+                            label = compactNumber(item.upvotes),
+                            url = item.hfUrl.ifBlank { null },
+                            description = "Hugging Face 点赞 ${compactNumber(item.upvotes)}",
+                        )
                     }
                     if (item.likes > 0) {
-                        MetaLink(Icons.Rounded.Favorite, compactNumber(item.likes), null)
+                        MetaLink(
+                            icon = Icons.Rounded.Favorite,
+                            label = compactNumber(item.likes),
+                            url = null,
+                            description = "${compactNumber(item.likes)} 次喜欢",
+                        )
                     }
                     if (item.githubUrl.isNotBlank()) {
                         val label = if (item.githubStars > 0) "★${compactNumber(item.githubStars)}" else "代码"
-                        MetaLink(Icons.Rounded.Code, label, item.githubUrl)
+                        MetaLink(
+                            icon = Icons.Rounded.Code,
+                            label = label,
+                            url = item.githubUrl,
+                            description = if (item.githubStars > 0) "GitHub 代码 ${compactNumber(item.githubStars)} 星标" else "打开 GitHub 代码",
+                        )
                     }
                     IconButton(
-                        onClick = { shareLink(context, item.title, item.link, item.summaryZh) },
+                        onClick = { shareLink(context, item.title, item.directUrl ?: item.arxivAbsUrl, item.summaryZh) },
                         modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             Icons.Rounded.Share,
                             contentDescription = "分享",
                             modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.outline,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -530,7 +546,7 @@ private fun RankText(rank: Int, highlight: Boolean, modifier: Modifier = Modifie
         fontFamily = FontFamily.Monospace,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
-        color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -540,21 +556,33 @@ private fun FavoriteButton(favorite: Boolean, onToggle: () -> Unit, modifier: Mo
         Icon(
             imageVector = if (favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
             contentDescription = if (favorite) "取消收藏" else "收藏",
-            tint = if (favorite) LocalStatusColors.current.star else MaterialTheme.colorScheme.outline,
+            tint = if (favorite) LocalStatusColors.current.star else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun MetaLink(icon: ImageVector, label: String, url: String?) {
+private fun MetaLink(icon: ImageVector, label: String, url: String?, description: String) {
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
     val base = Modifier
         .clip(RoundedCornerShape(8.dp))
-        .heightIn(min = 36.dp)
-        .let { if (url != null) it.clickable { openUrl(context, url, darkTheme = isDark) } else it }
-    Row(base.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+        .heightIn(min = 48.dp)
+        .let {
+            if (url != null) {
+                it
+                    .widthIn(min = 48.dp)
+                    .clickable(onClickLabel = description) { openUrl(context, url, darkTheme = isDark) }
+            } else {
+                it
+            }
+        }
+    Row(
+        base.padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             label,
             modifier = Modifier.padding(start = 4.dp),
@@ -567,7 +595,7 @@ private fun MetaLink(icon: ImageVector, label: String, url: String?) {
 @Composable
 private fun titleText(item: FeedItem) = buildAnnotatedString {
     if (item.effectiveCategory == "datasets" && '/' in item.title) {
-        withStyle(SpanStyle(color = MaterialTheme.colorScheme.outline, fontWeight = FontWeight.Normal)) {
+        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) {
             append(item.title.substringBefore('/') + "/")
         }
         append(item.title.substringAfter('/'))

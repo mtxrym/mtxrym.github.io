@@ -2,16 +2,48 @@ package io.github.mtxrym.aicoding.data
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.time.Instant
+import java.util.Locale
 
-/** 仅允许 http/https 链接，与网页 trending.js 的安全校验一致。 */
+/**
+ * 严格校验外部 http/https 链接：
+ * 拒绝空白/控制字符、路径前反斜杠、userInfo 钓鱼凭据以及本机回环/链路本地地址。
+ */
 fun safeHttpUrl(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
-    return if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+    if (trimmed.isEmpty()) return null
+    if (trimmed.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) return null
+    val beforeQueryOrFragment = trimmed.substringBefore('?').substringBefore('#')
+    if ('\\' in beforeQueryOrFragment) return null
+    val schemeSep = beforeQueryOrFragment.indexOf("://")
+    if (schemeSep <= 0) return null
+    val authority = beforeQueryOrFragment.substring(schemeSep + 3).substringBefore('/')
+    if (authority.isEmpty() || '@' in authority) return null
+
+    val parsed = trimmed.toHttpUrlOrNull() ?: return null
+    if (parsed.scheme != "http" && parsed.scheme != "https") return null
+    if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
+
+    val host = parsed.host.lowercase(Locale.ROOT).trimEnd('.')
+    if (host.isEmpty() || isDisallowedHost(host)) return null
+
+    return if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
         trimmed
     } else {
-        null
+        "${parsed.scheme}://${trimmed.substring(schemeSep + 3)}"
     }
+}
+
+internal fun isDisallowedHost(host: String): Boolean {
+    if (host == "localhost" || host.endsWith(".localhost")) return true
+    if (host == "0.0.0.0" || host.startsWith("0.")) return true
+    if (host == "127.0.0.1" || host.startsWith("127.")) return true
+    if (host.startsWith("169.254.")) return true
+    if (host == "::" || host == "::1" || host == "0:0:0:0:0:0:0:0" || host == "0:0:0:0:0:0:0:1") return true
+    if (host.startsWith("fe80:") || host.startsWith("fe80::")) return true
+    if (host.startsWith("::ffff:127.") || host.startsWith("::ffff:169.254.") || host.startsWith("::ffff:0.")) return true
+    return false
 }
 
 /** /trending/data/all.json 完整热榜数据。 */

@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -69,7 +67,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -97,7 +94,7 @@ import io.github.mtxrym.aicoding.ui.components.TopBarSearchField
 import io.github.mtxrym.aicoding.ui.components.copyToClipboard
 import io.github.mtxrym.aicoding.ui.components.openLlmGuide
 import io.github.mtxrym.aicoding.ui.components.openUrl
-import io.github.mtxrym.aicoding.ui.components.showToast
+import io.github.mtxrym.aicoding.ui.components.showCopyFeedback
 import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -134,7 +131,7 @@ fun FeedTabScreen(
 
     val snapshot = state.snapshot
     val newest = remember(state.items) { state.items.mapNotNull { it.firstSeenInstant ?: it.publishedInstant }.maxOrNull() }
-    val healthState = health(snapshot?.status, newest)
+    val healthState = remember(snapshot?.status, newest) { health(snapshot?.status, newest) }
     val showScrollTop by remember { derivedStateOf { listState.firstVisibleItemIndex > 4 } }
     val digestCount = remember(state.items) { state.items.count { it.digest?.isValid == true } }
     val categories = remember(state.items) { categoryCounts(state.items) }
@@ -163,15 +160,13 @@ fun FeedTabScreen(
                         } else {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text("AI Coding", fontWeight = FontWeight.Bold)
                                 HealthBadge(
                                     health = healthState,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable { showStatus = true },
                                     loading = state.loading,
+                                    onClick = { showStatus = true },
                                 )
                             }
                         }
@@ -230,7 +225,7 @@ fun FeedTabScreen(
                         onOpenLlmGuide = { openLlmGuide(context, darkTheme = isDark) },
                         onCopyError = { detail ->
                             copyToClipboard(context, "AI Coding 报错详情", detail)
-                            showToast(context, "已复制报错详情")
+                            showCopyFeedback(context, "已复制报错详情")
                         },
                     )
                     return@PullToRefreshBox
@@ -238,7 +233,34 @@ fun FeedTabScreen(
 
                 val absoluteScores = remember(state.items) { state.items.any { it.scores != null } }
                 val maxScore = remember(state.items) { state.items.maxOfOrNull { it.effectiveScore } ?: 1.0 }
-                val policy = snapshot.status?.policy
+                val kpis = remember(state.items, snapshot.status, uniqueSourceCount, newest) {
+                    val avgText = if (state.items.isEmpty()) {
+                        "–"
+                    } else {
+                        String.format(Locale.ROOT, "%.1f", state.items.sumOf { it.effectiveScore } / state.items.size)
+                    }
+                    val totals = snapshot.status?.totals
+                    val sourceKpi = totals?.takeIf { it.sourcesTotal > 0 }?.let { "${it.sourcesOk}/${it.sourcesTotal}" }
+                        ?: uniqueSourceCount.takeIf { it > 0 }?.toString()
+                        ?: "–"
+                    val updated = snapshot.status?.generatedInstant ?: newest
+                    listOf(
+                        Kpi("精选", state.items.size.toString()),
+                        Kpi("数据源", sourceKpi),
+                        Kpi("均分", avgText),
+                        Kpi("更新", updated?.let { relativeTime(it) } ?: "–"),
+                    )
+                }
+                val policyNote = remember(snapshot.status) {
+                    val policy = snapshot.status?.policy
+                    listOfNotNull(
+                        policy?.schedule?.description?.takeIf { it.isNotBlank() },
+                        policy?.windowDays?.takeIf { it > 0 }?.let { "近 $it 天" },
+                        snapshot.status?.llm?.takeIf { it.enabled }?.let {
+                            "${it.displayName} 复核" + if (!it.healthy) "（异常）" else ""
+                        } ?: policy?.minRelevance?.takeIf { it > 0.0 }?.let { "相关性 ≥ ${it.toInt()}" },
+                    ).joinToString(" · ")
+                }
 
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
@@ -250,36 +272,15 @@ fun FeedTabScreen(
                         contentPadding = PaddingValues(top = 4.dp, bottom = 84.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        item(key = "overview") {
-                            val avgText = if (state.items.isEmpty()) {
-                                "–"
-                            } else {
-                                String.format(Locale.ROOT, "%.1f", state.items.sumOf { it.effectiveScore } / state.items.size)
-                            }
-                            val totals = snapshot.status?.totals
-                            val sourceKpi = totals?.takeIf { it.sourcesTotal > 0 }?.let { "${it.sourcesOk}/${it.sourcesTotal}" }
-                                ?: uniqueSourceCount.takeIf { it > 0 }?.toString()
-                                ?: "–"
-                            val updated = snapshot.status?.generatedInstant ?: newest
+                        item(key = "overview", contentType = "overview") {
                             OverviewHeader(
-                                kpis = listOf(
-                                    Kpi("精选", state.items.size.toString()),
-                                    Kpi("数据源", sourceKpi),
-                                    Kpi("均分", avgText),
-                                    Kpi("更新", updated?.let { relativeTime(it) } ?: "–"),
-                                ),
-                                policyNote = listOfNotNull(
-                                    policy?.schedule?.description?.takeIf { it.isNotBlank() },
-                                    policy?.windowDays?.takeIf { it > 0 }?.let { "近 $it 天" },
-                                    snapshot.status?.llm?.takeIf { it.enabled }?.let {
-                                        "${it.displayName} 复核" + if (!it.healthy) "（异常）" else ""
-                                    } ?: policy?.minRelevance?.takeIf { it > 0.0 }?.let { "相关性 ≥ ${it.toInt()}" },
-                                ).joinToString(" · "),
+                                kpis = kpis,
+                                policyNote = policyNote,
                                 onOpenStatus = { showStatus = true },
                             )
                         }
 
-                        item(key = "llm_guide") {
+                        item(key = "llm_guide", contentType = "llm_guide") {
                             Surface(
                                 onClick = { openLlmGuide(context, darkTheme = isDark) },
                                 modifier = Modifier
@@ -303,7 +304,7 @@ fun FeedTabScreen(
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                     )
                                     Text(
-                                        "LLM 工程指南 · Infra / 训练 / Agent / 交互 Labs",
+                                        "LLM 工程指南 v3 · Track 0 零基础 / 27 章全栈 / 13 交互 Labs",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -321,7 +322,7 @@ fun FeedTabScreen(
                             }
                         }
 
-                        item(key = "quick_filters") {
+                        item(key = "quick_filters", contentType = "quick_filters") {
                             QuickFilterStrip(
                                 filter = state.filter,
                                 categories = categories,
@@ -336,7 +337,7 @@ fun FeedTabScreen(
                         }
 
                         if (state.filter.isActive) {
-                            item(key = "result_bar") {
+                            item(key = "result_bar", contentType = "result_bar") {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -346,7 +347,7 @@ fun FeedTabScreen(
                                     Text(
                                         "显示 ${state.visible.size} / ${state.items.size} 条",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.outline,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.weight(1f),
                                     )
                                     TextButton(onClick = {
@@ -360,7 +361,7 @@ fun FeedTabScreen(
                         }
 
                         if (state.visible.isEmpty()) {
-                            item(key = "empty") {
+                            item(key = "empty", contentType = "empty") {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -387,7 +388,11 @@ fun FeedTabScreen(
                             }
                         }
 
-                        itemsIndexed(state.visible, key = { _, item -> item.id }) { index, item ->
+                        itemsIndexed(
+                            items = state.visible,
+                            key = { _, item -> item.id },
+                            contentType = { _, _ -> "feed_item" },
+                        ) { index, item ->
                             val isFav = item.id in state.favorites
                             SwipeableFeedItemCard(
                                 item = item,
@@ -417,7 +422,7 @@ fun FeedTabScreen(
                             )
                         }
 
-                        item(key = "footer") {
+                        item(key = "footer", contentType = "footer") {
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -430,12 +435,12 @@ fun FeedTabScreen(
                                             Icons.Rounded.CloudOff,
                                             contentDescription = null,
                                             modifier = Modifier.size(15.dp),
-                                            tint = MaterialTheme.colorScheme.outline,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             "离线缓存",
-                                            color = MaterialTheme.colorScheme.outline,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                     }
@@ -443,7 +448,7 @@ fun FeedTabScreen(
                                 Text(
                                     "数据来自 ${snapshot.origin} · 获取于 ${relativeTime(snapshot.fetchedAt)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.outline,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { openUrl(context, FeedRepository.SITE_URL, darkTheme = isDark) }) {
@@ -521,7 +526,7 @@ private fun FeedErrorState(
         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        item(key = "feed_error_state") {
+        item(key = "feed_error_state", contentType = "error_state") {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -533,7 +538,7 @@ private fun FeedErrorState(
                     Icons.Rounded.CloudOff,
                     contentDescription = null,
                     modifier = Modifier.size(36.dp),
-                    tint = MaterialTheme.colorScheme.outline,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     "暂时无法获取 AI 资讯",
@@ -542,7 +547,7 @@ private fun FeedErrorState(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "已并发尝试 GitHub Pages、jsDelivr 与 Raw 镜像均未成功，请检查网络或代理后重试。",
+                    "已依次尝试 GitHub Pages、GitHub Raw 与 jsDelivr 镜像均未成功，请检查网络或代理后重试。",
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,12 +65,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.mtxrym.aicoding.BuildConfig
 import io.github.mtxrym.aicoding.data.FeedItem
+import io.github.mtxrym.aicoding.data.runSuspendCatching
 import io.github.mtxrym.aicoding.domain.TrendingTab
+import io.github.mtxrym.aicoding.ui.components.AppUpdateDialog
 import io.github.mtxrym.aicoding.ui.components.FeedDetailSheet
 import io.github.mtxrym.aicoding.ui.components.SettingsSheet
 import io.github.mtxrym.aicoding.ui.components.TrendingItemActionSheet
 import io.github.mtxrym.aicoding.ui.components.TrendingSourceSheet
+import io.github.mtxrym.aicoding.ui.components.openUrl
 import io.github.mtxrym.aicoding.ui.components.showToast
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -272,26 +278,26 @@ fun MainApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 统一消费两个 ViewModel 的提示消息：有 ModalBottomSheet 打开时改用系统 Toast，避免被弹窗遮挡
+    // 统一消费两个 ViewModel 的提示消息：先消费 ID 再显示 Snackbar，避免旋转屏幕重复弹出；有 ModalBottomSheet 打开时改用系统 Toast
     LaunchedEffect(feedState.message?.id) {
         val msg = feedState.message ?: return@LaunchedEffect
+        feedViewModel.consumeMessage(msg.id)
         if (currentAnySheetOpen) {
             showToast(context, msg.text)
         } else {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(msg.text, duration = SnackbarDuration.Short)
         }
-        feedViewModel.consumeMessage(msg.id)
     }
     LaunchedEffect(trendingState.message?.id) {
         val msg = trendingState.message ?: return@LaunchedEffect
+        trendingViewModel.consumeMessage(msg.id)
         if (currentAnySheetOpen) {
             showToast(context, msg.text)
         } else {
             snackbar.currentSnackbarData?.dismiss()
             snackbar.showSnackbar(msg.text, duration = SnackbarDuration.Short)
         }
-        trendingViewModel.consumeMessage(msg.id)
     }
 
     // 同步瞬态兜底快照：打开期间即使从 savedPapers/items 移除（如详情页内取消收藏往期快照），仍保留展示以便撤销
@@ -360,10 +366,12 @@ fun MainApp(
                     trendingViewModel.exportFavoritesJson()
                 }
                 withContext(Dispatchers.IO) {
-                    // 使用 "wt" 显式截断覆盖，避免 Android 10+ 覆写较长旧文件时尾部残留脏字节
-                    context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
-                        it.write(payload)
-                    } ?: error("无法写入所选文件")
+                    // 优先使用 "wt" 截断覆盖；部分第三方 DocumentProvider 不支持 "wt" 时自动回退到 "w"
+                    val outputStream = runSuspendCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")
+                    }.getOrNull() ?: context.contentResolver.openOutputStream(uri, "w")
+                        ?: error("无法写入所选文件")
+                    outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload) }
                 }
                 true
             } catch (e: CancellationException) {
@@ -387,7 +395,7 @@ fun MainApp(
         val target = pendingImportTarget
         scope.launch {
             val readResult = withContext(Dispatchers.IO) {
-                runCatching {
+                runSuspendCatching {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
                         readStreamLimited(stream, MAX_IMPORT_BYTES)
                     } ?: throw IllegalStateException("无法打开所选文件")
@@ -487,156 +495,159 @@ fun MainApp(
         }
     }
 
+    val saveableStateHolder = rememberSaveableStateHolder()
     val destinationContent: @Composable () -> Unit = {
         Crossfade(targetState = destination, label = "mainDestination") { current ->
-            when (current) {
-                AppDestination.FEED -> FeedTabScreen(
-                    state = feedState,
-                    actions = feedViewModel,
-                    listState = feedListState,
-                    topAppBarState = feedTopAppBarState,
-                    searchOpen = feedSearchOpen,
-                    onSearchOpenChange = { feedSearchOpen = it },
-                    onOpenDetail = { item, rank ->
-                        selectedFeedDetailId = item.id
-                        selectedFeedDetailRank = rank ?: -1
-                        retainedFeedDetail = FeedDetailTarget(item = item, rank = rank, isArchived = false)
-                    },
-                    onOpenSettings = { showSettings = true },
-                    onShowUndoFavorite = { item, nowFav ->
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            val res = snackbar.showSnackbar(
-                                message = if (nowFav) "已收藏「${item.title.take(18)}」" else "已取消收藏",
-                                actionLabel = "撤销",
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                feedViewModel.setFavorite(item.id, !nowFav, item)
-                            }
-                        }
-                    },
-                )
-
-                AppDestination.TRENDING -> TrendingTabScreen(
-                    state = trendingState,
-                    listStates = trendingListStates,
-                    searchOpen = trendingSearchOpen,
-                    onSearchOpenChange = { trendingSearchOpen = it },
-                    onTabChange = trendingViewModel::setTab,
-                    onQueryChange = trendingViewModel::setQuery,
-                    onRefresh = trendingViewModel::refresh,
-                    onToggleFavoriteSource = trendingViewModel::toggleFavoriteSource,
-                    onToggleBookmark = trendingViewModel::toggleBookmark,
-                    onOpenSourceBoard = { src -> selectedTrendingSourceId = src.id },
-                    onLongPressItem = { src, item ->
-                        selectedTrendingItemSourceId = src.id
-                        selectedTrendingItemId = item.id
-                    },
-                    onOpenSettings = { showSettings = true },
-                )
-
-                AppDestination.FAVORITES -> FavoritesTabScreen(
-                    feedState = feedState,
-                    trendingState = trendingState,
-                    section = favSection,
-                    onSectionChange = { favSection = it },
-                    sourcesListState = favSourcesListState,
-                    bookmarksListState = favBookmarksListState,
-                    papersListState = favPapersListState,
-                    searchOpen = favSearchOpen,
-                    query = favQuery,
-                    onSearchOpenChange = { favSearchOpen = it },
-                    onQueryChange = { favQuery = it },
-                    onRefreshTrending = { trendingViewModel.refresh(silent = false) },
-                    onRefreshFeed = feedViewModel::refresh,
-                    onExportTrendingJson = {
-                        launchExport(SAF_TARGET_TRENDING, "trending-favorites-${LocalDate.now()}.json")
-                    },
-                    onImportTrendingJson = {
-                        launchImport(SAF_TARGET_TRENDING)
-                    },
-                    onExportFeedJson = {
-                        launchExport(SAF_TARGET_FEED, "ai-coding-favorites-${LocalDate.now()}.json")
-                    },
-                    onImportFeedJson = {
-                        launchImport(SAF_TARGET_FEED)
-                    },
-                    onOpenSettings = { showSettings = true },
-                    onGoToTrending = { destination = AppDestination.TRENDING },
-                    onGoToFeed = { destination = AppDestination.FEED },
-                    onToggleFavoriteSource = trendingViewModel::toggleFavoriteSource,
-                    onRemoveUnknownFavoriteSources = trendingViewModel::removeFavoriteSources,
-                    onMoveFavoriteSource = trendingViewModel::moveFavoriteSource,
-                    onOpenSourceBoard = { src -> selectedTrendingSourceId = src.id },
-                    onToggleTrendingBookmark = trendingViewModel::toggleBookmark,
-                    onLongPressTrendingItem = { src, item ->
-                        selectedTrendingItemSourceId = src.id
-                        selectedTrendingItemId = item.id
-                    },
-                    onRemoveTrendingBookmark = { bookmark ->
-                        trendingViewModel.removeBookmark(bookmark.key)
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            val res = snackbar.showSnackbar(
-                                message = "已移除书签",
-                                actionLabel = "撤销",
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                trendingViewModel.restoreBookmark(bookmark)
-                            }
-                        }
-                    },
-                    onOpenFeedDetail = { item ->
-                        selectedFeedDetailId = item.id
-                        selectedFeedDetailRank = -1
-                        retainedFeedDetail = FeedDetailTarget(item = item, rank = null, isArchived = false)
-                    },
-                    onOpenArchivedPaperDetail = { saved ->
-                        selectedFeedDetailId = saved.id
-                        selectedFeedDetailRank = -1
-                        retainedFeedDetail = FeedDetailTarget(
-                            item = saved.toFeedItem(),
-                            rank = null,
-                            isArchived = true,
-                        )
-                    },
-                    onUnfavoriteFeedItem = { id, item ->
-                        feedViewModel.setFavorite(id, false, item)
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            val res = snackbar.showSnackbar(
-                                message = "已取消收藏",
-                                actionLabel = "撤销",
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                feedViewModel.setFavorite(id, true, item)
-                            }
-                        }
-                    },
-                    onUnfavoriteArchivedPaper = { saved ->
-                        val existingSnapshot = feedState.savedPapers[saved.id]
-                        feedViewModel.setFavorite(saved.id, false, null)
-                        scope.launch {
-                            snackbar.currentSnackbarData?.dismiss()
-                            val res = snackbar.showSnackbar(
-                                message = "已取消收藏",
-                                actionLabel = "撤销",
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (res == SnackbarResult.ActionPerformed) {
-                                if (existingSnapshot != null) {
-                                    feedViewModel.restoreSavedPaper(existingSnapshot)
-                                } else {
-                                    feedViewModel.setFavorite(saved.id, true, null)
+            saveableStateHolder.SaveableStateProvider(current) {
+                when (current) {
+                    AppDestination.FEED -> FeedTabScreen(
+                        state = feedState,
+                        actions = feedViewModel,
+                        listState = feedListState,
+                        topAppBarState = feedTopAppBarState,
+                        searchOpen = feedSearchOpen,
+                        onSearchOpenChange = { feedSearchOpen = it },
+                        onOpenDetail = { item, rank ->
+                            selectedFeedDetailId = item.id
+                            selectedFeedDetailRank = rank ?: -1
+                            retainedFeedDetail = FeedDetailTarget(item = item, rank = rank, isArchived = false)
+                        },
+                        onOpenSettings = { showSettings = true },
+                        onShowUndoFavorite = { item, nowFav ->
+                            scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                val res = snackbar.showSnackbar(
+                                    message = if (nowFav) "已收藏「${item.title.take(18)}」" else "已取消收藏",
+                                    actionLabel = "撤销",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    feedViewModel.setFavorite(item.id, !nowFav, item)
                                 }
                             }
-                        }
-                    },
-                    onSearchFeedKeyword = navigateToTagSearch,
-                )
+                        },
+                    )
+
+                    AppDestination.TRENDING -> TrendingTabScreen(
+                        state = trendingState,
+                        listStates = trendingListStates,
+                        searchOpen = trendingSearchOpen,
+                        onSearchOpenChange = { trendingSearchOpen = it },
+                        onTabChange = trendingViewModel::setTab,
+                        onQueryChange = trendingViewModel::setQuery,
+                        onRefresh = trendingViewModel::refresh,
+                        onToggleFavoriteSource = trendingViewModel::toggleFavoriteSource,
+                        onToggleBookmark = trendingViewModel::toggleBookmark,
+                        onOpenSourceBoard = { src -> selectedTrendingSourceId = src.id },
+                        onLongPressItem = { src, item ->
+                            selectedTrendingItemSourceId = src.id
+                            selectedTrendingItemId = item.id
+                        },
+                        onOpenSettings = { showSettings = true },
+                    )
+
+                    AppDestination.FAVORITES -> FavoritesTabScreen(
+                        feedState = feedState,
+                        trendingState = trendingState,
+                        section = favSection,
+                        onSectionChange = { favSection = it },
+                        sourcesListState = favSourcesListState,
+                        bookmarksListState = favBookmarksListState,
+                        papersListState = favPapersListState,
+                        searchOpen = favSearchOpen,
+                        query = favQuery,
+                        onSearchOpenChange = { favSearchOpen = it },
+                        onQueryChange = { favQuery = it },
+                        onRefreshTrending = { trendingViewModel.refresh(silent = false) },
+                        onRefreshFeed = feedViewModel::refresh,
+                        onExportTrendingJson = {
+                            launchExport(SAF_TARGET_TRENDING, "trending-favorites-${LocalDate.now()}.json")
+                        },
+                        onImportTrendingJson = {
+                            launchImport(SAF_TARGET_TRENDING)
+                        },
+                        onExportFeedJson = {
+                            launchExport(SAF_TARGET_FEED, "ai-coding-favorites-${LocalDate.now()}.json")
+                        },
+                        onImportFeedJson = {
+                            launchImport(SAF_TARGET_FEED)
+                        },
+                        onOpenSettings = { showSettings = true },
+                        onGoToTrending = { destination = AppDestination.TRENDING },
+                        onGoToFeed = { destination = AppDestination.FEED },
+                        onToggleFavoriteSource = trendingViewModel::toggleFavoriteSource,
+                        onRemoveUnknownFavoriteSources = trendingViewModel::removeFavoriteSources,
+                        onMoveFavoriteSource = trendingViewModel::moveFavoriteSource,
+                        onOpenSourceBoard = { src -> selectedTrendingSourceId = src.id },
+                        onToggleTrendingBookmark = trendingViewModel::toggleBookmark,
+                        onLongPressTrendingItem = { src, item ->
+                            selectedTrendingItemSourceId = src.id
+                            selectedTrendingItemId = item.id
+                        },
+                        onRemoveTrendingBookmark = { bookmark ->
+                            trendingViewModel.removeBookmark(bookmark.key)
+                            scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                val res = snackbar.showSnackbar(
+                                    message = "已移除书签",
+                                    actionLabel = "撤销",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    trendingViewModel.restoreBookmark(bookmark)
+                                }
+                            }
+                        },
+                        onOpenFeedDetail = { item ->
+                            selectedFeedDetailId = item.id
+                            selectedFeedDetailRank = -1
+                            retainedFeedDetail = FeedDetailTarget(item = item, rank = null, isArchived = false)
+                        },
+                        onOpenArchivedPaperDetail = { saved ->
+                            selectedFeedDetailId = saved.id
+                            selectedFeedDetailRank = -1
+                            retainedFeedDetail = FeedDetailTarget(
+                                item = saved.toFeedItem(),
+                                rank = null,
+                                isArchived = true,
+                            )
+                        },
+                        onUnfavoriteFeedItem = { id, item ->
+                            feedViewModel.setFavorite(id, false, item)
+                            scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                val res = snackbar.showSnackbar(
+                                    message = "已取消收藏",
+                                    actionLabel = "撤销",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    feedViewModel.setFavorite(id, true, item)
+                                }
+                            }
+                        },
+                        onUnfavoriteArchivedPaper = { saved ->
+                            val existingSnapshot = feedState.savedPapers[saved.id]
+                            feedViewModel.setFavorite(saved.id, false, null)
+                            scope.launch {
+                                snackbar.currentSnackbarData?.dismiss()
+                                val res = snackbar.showSnackbar(
+                                    message = "已取消收藏",
+                                    actionLabel = "撤销",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (res == SnackbarResult.ActionPerformed) {
+                                    if (existingSnapshot != null) {
+                                        feedViewModel.restoreSavedPaper(existingSnapshot)
+                                    } else {
+                                        feedViewModel.setFavorite(saved.id, true, null)
+                                    }
+                                }
+                            }
+                        },
+                        onSearchFeedKeyword = navigateToTagSearch,
+                    )
+                }
             }
         }
     }
@@ -686,7 +697,8 @@ fun MainApp(
                             .padding(
                                 end = innerPadding.calculateEndPadding(layoutDirection),
                                 bottom = innerPadding.calculateBottomPadding(),
-                            ),
+                            )
+                            .consumeWindowInsets(innerPadding),
                     ) {
                         destinationContent()
                     }
@@ -699,7 +711,8 @@ fun MainApp(
                             start = innerPadding.calculateStartPadding(layoutDirection),
                             end = innerPadding.calculateEndPadding(layoutDirection),
                             bottom = innerPadding.calculateBottomPadding(),
-                        ),
+                        )
+                        .consumeWindowInsets(innerPadding),
                 ) {
                     destinationContent()
                 }
@@ -770,13 +783,30 @@ fun MainApp(
             onThemeMode = feedViewModel::setThemeMode,
             onDynamicColor = feedViewModel::setDynamicColor,
             onCompactView = feedViewModel::setCompactView,
-            onCheckUpdate = { feedViewModel.checkForAppUpdate(BuildConfig.VERSION_CODE) },
+            onCheckUpdate = {
+                feedViewModel.checkForAppUpdate(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+            },
             onDismissUpdate = feedViewModel::dismissAvailableUpdate,
             onClearCache = {
                 feedViewModel.clearCache()
                 trendingViewModel.clearCache()
             },
             onDismiss = { showSettings = false },
+            showUpdateDialog = false,
+        )
+    }
+
+    // 提升至顶层，关闭设置页期间异步检查出新版本仍能弹出下载提醒
+    val availableUpdate = feedState.availableUpdate
+    if (availableUpdate != null) {
+        val isDark = LocalIsDarkTheme.current
+        AppUpdateDialog(
+            availableUpdate = availableUpdate,
+            onDownload = {
+                openUrl(context, availableUpdate.apkUrl ?: availableUpdate.htmlUrl, darkTheme = isDark)
+                feedViewModel.dismissAvailableUpdate()
+            },
+            onDismiss = feedViewModel::dismissAvailableUpdate,
         )
     }
 }
@@ -796,9 +826,9 @@ private fun DestinationIcon(
                 }
             },
         ) {
-            Icon(iconVector, contentDescription = dest.label)
+            Icon(iconVector, contentDescription = null)
         }
     } else {
-        Icon(iconVector, contentDescription = dest.label)
+        Icon(iconVector, contentDescription = null)
     }
 }

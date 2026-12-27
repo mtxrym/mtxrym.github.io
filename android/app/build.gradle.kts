@@ -8,9 +8,12 @@ plugins {
 // CI 用 GitHub Actions 的运行序号作为 versionCode，保证每次发布都能覆盖安装
 val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1").get().toInt()
 
-// 发布签名：配置了 GitHub Secrets 时用正式密钥；否则用仓库内的共享调试密钥，
+// 发布签名：仅当 4 个 GitHub Secrets 全部非空时启用正式密钥；否则用仓库内的共享调试密钥，
 // 保证不同 CI 构建之间签名一致、可以直接覆盖升级（详见 android/README.md）
-val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
 val sharedDebugStore = rootProject.file("keystore/shared-debug.jks")
 
 android {
@@ -25,6 +28,10 @@ android {
         versionName = "1.0.$buildNumber"
     }
 
+    androidResources {
+        localeFilters += listOf("zh", "en")
+    }
+
     signingConfigs {
         create("shared") {
             storeFile = sharedDebugStore
@@ -32,12 +39,17 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (releaseStoreFile != null) {
+        if (
+            releaseStoreFile != null &&
+            releaseStorePassword != null &&
+            releaseKeyAlias != null &&
+            releaseKeyPassword != null
+        ) {
             create("release") {
                 storeFile = file(releaseStoreFile)
-                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").get()
-                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").get()
-                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").get()
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -63,6 +75,10 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    lint {
+        textReport = true
     }
 
     packaging {

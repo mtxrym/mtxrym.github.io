@@ -2684,12 +2684,19 @@ dl.formula-legend dd {
   font-variant-numeric: tabular-nums;
 }
 
+.lab-field input[type='range'],
 .lab-controls input[type='range'] {
   width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 0;
   accent-color: var(--accent);
   cursor: pointer;
+  touch-action: pan-y;
 }
 
+.lab-field input[type='range']:disabled,
 .lab-controls input[type='range']:disabled {
   cursor: not-allowed;
 }
@@ -3950,6 +3957,7 @@ a.glossary-result-item {
     left: 0;
     z-index: 70;
     width: min(304px, 84vw);
+    height: 100vh;
     height: 100dvh;
     padding: 0 12px 28px 14px;
     border-right: 1px solid var(--border-strong);
@@ -3986,6 +3994,10 @@ a.glossary-result-item {
   }
   .track-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .lab-field input[type='range'] {
+    min-height: 44px;
+    padding: 10px 0;
   }
 }
 

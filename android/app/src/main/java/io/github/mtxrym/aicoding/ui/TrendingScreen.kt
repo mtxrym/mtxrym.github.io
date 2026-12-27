@@ -12,13 +12,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -26,10 +31,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
@@ -37,10 +46,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -64,14 +75,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.mtxrym.aicoding.data.TrendingItem
+import io.github.mtxrym.aicoding.data.TrendingRepository
 import io.github.mtxrym.aicoding.data.TrendingSource
 import io.github.mtxrym.aicoding.domain.TrendingTab
+import io.github.mtxrym.aicoding.domain.deduplicateTrendingSources
 import io.github.mtxrym.aicoding.domain.filterTrendingSources
 import io.github.mtxrym.aicoding.domain.isTrendingNew
 import io.github.mtxrym.aicoding.domain.relativeMinutes
@@ -81,6 +96,10 @@ import io.github.mtxrym.aicoding.ui.components.SkeletonList
 import io.github.mtxrym.aicoding.ui.components.TopBarSearchField
 import io.github.mtxrym.aicoding.ui.components.TrendingBoardCard
 import io.github.mtxrym.aicoding.ui.components.TrendingStatusSheet
+import io.github.mtxrym.aicoding.ui.components.copyToClipboard
+import io.github.mtxrym.aicoding.ui.components.openUrl
+import io.github.mtxrym.aicoding.ui.components.showCopyFeedback
+import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 import io.github.mtxrym.aicoding.ui.theme.trendingSourceColor
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -109,6 +128,8 @@ fun TrendingTabScreen(
     onLongPressItem: (TrendingSource, TrendingItem) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
     val statusColors = LocalStatusColors.current
     var showStatusSheet by rememberSaveable { mutableStateOf(false) }
@@ -177,7 +198,7 @@ fun TrendingTabScreen(
     }
 
     val payload = state.snapshot?.payload
-    val allSources = payload?.sources.orEmpty()
+    val allSources = remember(payload) { deduplicateTrendingSources(payload?.sources.orEmpty()) }
     val counts = remember(allSources) { tabSourceCounts(allSources) }
     val failedCount = remember(allSources) { allSources.count { !it.hasItems } }
     val usableCount = remember(allSources) { allSources.count { it.hasItems } }
@@ -279,7 +300,7 @@ fun TrendingTabScreen(
                                     color = if (isSelected) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
-                                        MaterialTheme.colorScheme.outline
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
                             }
@@ -300,10 +321,22 @@ fun TrendingTabScreen(
                     SkeletonList(count = 4, modifier = Modifier.widthIn(max = TRENDING_MAX_WIDTH))
                 }
             } else if (state.snapshot == null) {
-                TrendingErrorState(
-                    onRetry = { onRefresh(false) },
+                PullToRefreshBox(
+                    isRefreshing = state.refreshing && !state.loading,
+                    onRefresh = { onRefresh(false) },
                     modifier = Modifier.fillMaxSize(),
-                )
+                ) {
+                    TrendingErrorState(
+                        errorDetail = state.errorDetail,
+                        onRetry = { onRefresh(false) },
+                        onOpenWeb = { openUrl(context, TrendingRepository.TRENDING_WEB_URL, darkTheme = isDark) },
+                        onCopyError = { detail ->
+                            copyToClipboard(context, "热榜报错详情", detail)
+                            showCopyFeedback(context, "已复制报错详情")
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             } else {
                 HorizontalPager(
                     state = pagerState,
@@ -332,7 +365,7 @@ fun TrendingTabScreen(
                             ) {
                                 // 平台速览直达条：点任意平台芯片直接打开其完整榜单
                                 if (state.query.isBlank() && filtered.size > 1) {
-                                    item(key = "quick_platforms_${tab.id}") {
+                                    item(key = "quick_platforms_${tab.id}", contentType = "quick_platforms") {
                                         LazyRow(
                                             modifier = Modifier.fillMaxWidth(),
                                             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -341,6 +374,7 @@ fun TrendingTabScreen(
                                             items(
                                                 items = filtered,
                                                 key = { (src, _) -> "chip_${tab.id}_${src.id}" },
+                                                contentType = { "platform_chip" },
                                             ) { (source, _) ->
                                                 val fresh = remember(payload, source) {
                                                     source.items.count { isTrendingNew(payload, source, it) }
@@ -383,7 +417,7 @@ fun TrendingTabScreen(
                                 }
 
                                 if (filtered.isEmpty()) {
-                                    item(key = "empty_${tab.id}") {
+                                    item(key = "empty_${tab.id}", contentType = "empty") {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -408,7 +442,11 @@ fun TrendingTabScreen(
                                         }
                                     }
                                 } else {
-                                    items(filtered, key = { (src, _) -> "${tab.id}_${src.id}" }) { (source, items) ->
+                                    items(
+                                        items = filtered,
+                                        key = { (src, _) -> "${tab.id}_${src.id}" },
+                                        contentType = { "board_card" },
+                                    ) { (source, items) ->
                                         TrendingBoardCard(
                                             source = source,
                                             items = items,
@@ -426,7 +464,7 @@ fun TrendingTabScreen(
                                 }
 
                                 if (failedCount > 0) {
-                                    item(key = "unavailable_${tab.id}") {
+                                    item(key = "unavailable_${tab.id}", contentType = "unavailable") {
                                         Surface(
                                             onClick = { showStatusSheet = true },
                                             modifier = Modifier
@@ -461,7 +499,7 @@ fun TrendingTabScreen(
                 }
             }
 
-            // 轮询检测到新一轮热榜时，悬浮在页签栏下方 10dp 处
+            // 轮询检测到新一轮热榜时，悬浮在页签栏下方 10dp 处；主动点击更新时展示提示（silent = false）
             androidx.compose.animation.AnimatedVisibility(
                 visible = state.hasUpdateAvailable,
                 enter = fadeIn() + slideInVertically { -it },
@@ -471,7 +509,7 @@ fun TrendingTabScreen(
                     .padding(top = 10.dp),
             ) {
                 Surface(
-                    onClick = { onRefresh(true) },
+                    onClick = { onRefresh(false) },
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -512,21 +550,116 @@ fun TrendingTabScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TrendingErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            modifier = Modifier.padding(horizontal = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(Icons.Rounded.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.outline)
-            Text(
-                "热榜数据加载失败，请检查网络后重试。",
-                modifier = Modifier.padding(top = 12.dp),
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) { Text("重试") }
+private fun TrendingErrorState(
+    errorDetail: String?,
+    onRetry: () -> Unit,
+    onOpenWeb: () -> Unit,
+    onCopyError: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cleanDetail = errorDetail?.trim()?.takeIf { it.isNotEmpty() }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item(key = "trending_error_state", contentType = "error_state") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.CloudOff,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "暂时无法获取热榜数据",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    "未能从 GitHub Pages 读取 /trending/data/all.json，请下拉或点击重试，也可直接在浏览器中查看。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 21.sp,
+                )
+
+                if (cleanDetail != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "报错详情",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { onCopyError(cleanDetail) }) {
+                                    Icon(
+                                        Icons.Rounded.ContentCopy,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("复制报错")
+                                }
+                            }
+                            SelectionContainer(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 6.dp)
+                                    .heightIn(max = 160.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(
+                                    text = cleanDetail,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        lineHeight = 18.sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                FlowRow(
+                    modifier = Modifier.padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(onClick = onRetry, shape = RoundedCornerShape(12.dp)) {
+                        Text("重试")
+                    }
+                    OutlinedButton(onClick = onOpenWeb, shape = RoundedCornerShape(12.dp)) {
+                        Text("在浏览器打开 /trending/")
+                    }
+                }
+            }
         }
     }
 }

@@ -16,6 +16,8 @@ import io.github.mtxrym.aicoding.ui.TrendingViewModel
 import io.github.mtxrym.aicoding.ui.theme.AICodingTheme
 import io.github.mtxrym.aicoding.ui.theme.resolveDarkTheme
 
+private val DefaultDarkScrim = Color.argb(0x80, 0x1b, 0x1b, 0x1b)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -23,27 +25,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             val feedViewModel: FeedViewModel = viewModel()
             val trendingViewModel: TrendingViewModel = viewModel()
-            val feedState by feedViewModel.state.collectAsStateWithLifecycle()
-            val darkTheme = resolveDarkTheme(feedState.appearance.themeMode)
+            val appearance by feedViewModel.appearance.collectAsStateWithLifecycle()
+            val darkTheme = resolveDarkTheme(appearance.themeMode)
 
             LaunchedEffect(darkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (darkTheme) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        SystemBarStyle.light(Color.TRANSPARENT, DefaultDarkScrim)
                     },
                     navigationBarStyle = if (darkTheme) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        SystemBarStyle.light(Color.TRANSPARENT, DefaultDarkScrim)
                     },
                 )
             }
 
             AICodingTheme(
                 darkTheme = darkTheme,
-                dynamicColor = feedState.appearance.dynamicColor,
+                dynamicColor = appearance.dynamicColor,
             ) {
                 MainApp(
                     feedViewModel = feedViewModel,

@@ -251,11 +251,20 @@
     } else {
       delete root.dataset.theme;
     }
-    if (dom.themeToggle) {
+    var themeToggle = dom.themeToggle || $('theme-toggle');
+    if (themeToggle) {
       var eff = getEffectiveTheme();
-      dom.themeToggle.setAttribute('aria-pressed', String(eff === 'dark'));
-      dom.themeToggle.setAttribute('aria-label', eff === 'dark' ? '切换至浅色主题（当前：深色）' : '切换至深色主题（当前：浅色）');
+      themeToggle.setAttribute('aria-pressed', String(eff === 'dark'));
+      themeToggle.setAttribute('aria-label', eff === 'dark' ? '切换至浅色主题（当前：深色）' : '切换至深色主题（当前：浅色）');
     }
+  }
+
+  function setThemeFromHost(theme) {
+    if (theme !== 'light' && theme !== 'dark') return false;
+    state.prefs.theme = theme;
+    applyTheme(theme);
+    savePrefs(state.prefs);
+    return true;
   }
 
   function applyFontSize(size) {
@@ -455,10 +464,36 @@
     }
   }
 
+  function isLightboxOpen() {
+    return !!state.lightboxOpen;
+  }
+
+  function isSearchOpen() {
+    return !!state.searchOpen;
+  }
+
+  function isDrawerOpen() {
+    return !!(
+      (document.body && document.body.classList.contains('nav-open')) ||
+      (document.documentElement && document.documentElement.classList.contains('nav-open')) ||
+      (dom.leftSidebar && dom.leftSidebar.classList.contains('is-open'))
+    );
+  }
+
+  function notifyHostOverlayState() {
+    var bridge = global.LlmAndroidBridge;
+    if (!bridge || typeof bridge.onOverlayStateChanged !== 'function') return;
+    try {
+      bridge.onOverlayStateChanged(!!(isLightboxOpen() || isSearchOpen() || isDrawerOpen()));
+    } catch (_) {
+      // Ignore host bridge errors
+    }
+  }
+
   function setDrawerOpen(open, opts) {
     var isOpen = !!open;
     var options = opts || {};
-    var wasOpen = document.body.classList.contains('nav-open');
+    var wasOpen = isDrawerOpen();
     document.documentElement.classList.toggle('nav-open', isOpen);
     document.body.classList.toggle('nav-open', isOpen);
     if (dom.leftSidebar) dom.leftSidebar.classList.toggle('is-open', isOpen);
@@ -479,6 +514,9 @@
         ? dom.mobileNavToggle
         : (isFocusableElement(dom.searchTrigger) ? dom.searchTrigger : dom.mainContent);
       focusElementSafely(restoreTarget, true);
+    }
+    if (isOpen !== wasOpen) {
+      notifyHostOverlayState();
     }
   }
 
@@ -1213,6 +1251,17 @@
 
   function copyTextToClipboard(text, onDone, isStale) {
     var staleCheck = typeof isStale === 'function' ? isStale : null;
+    if (global.LlmAndroidBridge && typeof global.LlmAndroidBridge.copyText === 'function') {
+      try {
+        if (global.LlmAndroidBridge.copyText(text) === true) {
+          if (staleCheck && staleCheck()) return;
+          onDone(true);
+          return;
+        }
+      } catch (_) {
+        // Fall through to standard Web clipboard / execCommand fallback
+      }
+    }
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       try {
         var promise = navigator.clipboard.writeText(text);
@@ -1498,6 +1547,7 @@
     if (dom.lightboxClose) {
       focusElementSafely(dom.lightboxClose, true);
     }
+    notifyHostOverlayState();
   }
 
   function closeDiagramLightbox(restoreFocus) {
@@ -1524,6 +1574,7 @@
         focusElementSafely(dom.mainContent, true);
       }
     }
+    notifyHostOverlayState();
   }
 
   function bindDiagramLightbox() {
@@ -3228,6 +3279,7 @@
         dom.searchInput.focus();
         dom.searchInput.select();
       }
+      notifyHostOverlayState();
       return;
     }
     state.searchTrackFilter = 'all';
@@ -3243,6 +3295,7 @@
       dom.searchInput.focus();
       dom.searchInput.select();
     }
+    notifyHostOverlayState();
   }
 
   function closeSearchModal(restoreFocus) {
@@ -3270,6 +3323,7 @@
         focusElementSafely(dom.mainContent, true);
       }
     }
+    notifyHostOverlayState();
   }
 
   function navigateToSearchHref(href) {
@@ -3403,15 +3457,8 @@
       }
 
       if (ev.key === 'Escape') {
-        if (state.lightboxOpen) {
+        if (closeTopOverlay()) {
           ev.preventDefault();
-          closeDiagramLightbox(true);
-        } else if (state.searchOpen) {
-          ev.preventDefault();
-          closeSearchModal(true);
-        } else if (document.body.classList.contains('nav-open')) {
-          ev.preventDefault();
-          setDrawerOpen(false, { restoreFocus: true });
         }
         return;
       }
@@ -3439,6 +3486,96 @@
       }
     });
   }
+
+  /* ========================================================================
+     WebView Host Bridge Hooks (Android App Integration)
+     ======================================================================== */
+
+  function closeTopOverlay() {
+    if (isLightboxOpen()) {
+      closeDiagramLightbox(true);
+      return true;
+    }
+    if (isSearchOpen()) {
+      closeSearchModal(true);
+      return true;
+    }
+    if (isDrawerOpen()) {
+      setDrawerOpen(false, { restoreFocus: true });
+      return true;
+    }
+    return false;
+  }
+
+  function openCatalogFromHost() {
+    if (isLightboxOpen()) {
+      closeDiagramLightbox(false);
+    }
+    if (isSearchOpen()) {
+      closeSearchModal(false);
+    }
+    if (window.innerWidth <= 900) {
+      setDrawerOpen(true);
+      if (dom.leftSidebar && (!document.activeElement || !dom.leftSidebar.contains(document.activeElement))) {
+        var drawerTarget = (dom.mobileNavClose && typeof dom.mobileNavClose.focus === 'function')
+          ? dom.mobileNavClose
+          : dom.leftSidebar.querySelector('.nav-chapter.active, .nav-chapter');
+        focusElementSafely(drawerTarget, true);
+      }
+      return true;
+    }
+
+    // Wide viewport (> 900px): never click hidden #mobile-nav-toggle or show .sidebar-backdrop
+    if (isDrawerOpen()) {
+      setDrawerOpen(false);
+    }
+    if (
+      state.prefs.focusMode ||
+      document.documentElement.dataset.focus === 'true' ||
+      (document.body && document.body.classList.contains('focus-mode'))
+    ) {
+      state.prefs.focusMode = false;
+      applyFocusMode(false);
+      savePrefs(state.prefs);
+    }
+    if (dom.leftSidebar) {
+      // Flush layout in case focusMode just revealed #left-sidebar
+      void dom.leftSidebar.offsetWidth;
+      var activeLink = dom.leftSidebar.querySelector('.nav-chapter.active');
+      if (activeLink && !isFocusableElement(activeLink)) {
+        var activeGroup = activeLink.closest ? activeLink.closest('.nav-group') : null;
+        if (activeGroup) {
+          var toggleBtn = activeGroup.querySelector('.nav-group-toggle');
+          var list = activeGroup.querySelector('.nav-group-list');
+          if (toggleBtn && list && list.hidden) {
+            toggleBtn.setAttribute('aria-expanded', 'true');
+            list.hidden = false;
+            var tid = toggleBtn.getAttribute('data-track');
+            var idx = state.prefs.collapsedTracks.indexOf(tid);
+            if (idx >= 0) {
+              state.prefs.collapsedTracks.splice(idx, 1);
+              savePrefs(state.prefs);
+            }
+          }
+        }
+      }
+      var sidebarTarget = (activeLink && isFocusableElement(activeLink))
+        ? activeLink
+        : (dom.leftSidebar.querySelector('.nav-chapter') || dom.sidebarRouteSelect);
+      if (sidebarTarget) {
+        scrollChildIntoContainerView(dom.leftSidebar, sidebarTarget);
+        focusElementSafely(sidebarTarget, true);
+      } else {
+        dom.leftSidebar.scrollTop = 0;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  guide.setThemeFromHost = setThemeFromHost;
+  guide.closeTopOverlay = closeTopOverlay;
+  guide.openCatalogFromHost = openCatalogFromHost;
 
   /* ========================================================================
      Initialization
@@ -3473,6 +3610,7 @@
 
     // Render initial route
     renderRoute(window.location.hash);
+    notifyHostOverlayState();
   }
 
   if (document.readyState === 'loading') {

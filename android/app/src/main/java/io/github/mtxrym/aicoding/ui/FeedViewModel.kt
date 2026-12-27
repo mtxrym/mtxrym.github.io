@@ -2,26 +2,33 @@ package io.github.mtxrym.aicoding.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.mtxrym.aicoding.data.AppReleaseInfo
 import io.github.mtxrym.aicoding.data.FeedItem
 import io.github.mtxrym.aicoding.data.FeedRepository
 import io.github.mtxrym.aicoding.data.FeedSnapshot
+import io.github.mtxrym.aicoding.data.GitHubRateLimitException
 import io.github.mtxrym.aicoding.data.SavedFeedPaper
 import io.github.mtxrym.aicoding.data.ThemeMode
 import io.github.mtxrym.aicoding.data.UserPreferences
 import io.github.mtxrym.aicoding.data.WorkflowRun
+import io.github.mtxrym.aicoding.data.runSuspendCatching
 import io.github.mtxrym.aicoding.domain.FeedFilter
 import io.github.mtxrym.aicoding.domain.SortOrder
 import io.github.mtxrym.aicoding.domain.applyFilter
 import io.github.mtxrym.aicoding.domain.dedupe
 import io.github.mtxrym.aicoding.domain.sourceLabels
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -65,41 +72,77 @@ private data class LoadState(
     val message: UiMessage? = null,
 )
 
-class FeedViewModel(application: Application) : AndroidViewModel(application), FeedActions {
+class FeedViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle,
+) : AndroidViewModel(application), FeedActions {
     private val repository = FeedRepository(application)
     private val preferences = UserPreferences(application)
 
     private val load = MutableStateFlow(LoadState())
-    private val filter = MutableStateFlow(FeedFilter())
+    private val filter = MutableStateFlow(restoreFilter(savedStateHandle))
 
-    private val appearanceFlow = combine(
+    /** 独立暴露外观 StateFlow 供 MainActivity 根节点订阅，避免搜索/筛选/消息变化触发全树重组。 */
+    val appearance: StateFlow<AppAppearance> = combine(
         preferences.themeMode,
         preferences.dynamicColor,
         preferences.compactView,
     ) { mode, dynamic, compact ->
         AppAppearance(themeMode = mode, dynamicColor = dynamic, compact = compact)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppAppearance())
+
+    private val itemsAndLabelsFlow = load
+        .map { it.items to sourceLabels(it.snapshot?.status) }
+        .distinctUntilChanged()
+
+    @OptIn(FlowPreview::class)
+    private val debouncedQueryFlow = filter
+        .map { it.query }
+        .distinctUntilChanged()
+        .debounce { q -> if (q.isEmpty()) 0L else SEARCH_DEBOUNCE_MS }
+
+    private val effectiveFilterFlow = combine(
+        filter.map { it.copy(query = "") }.distinctUntilChanged(),
+        debouncedQueryFlow,
+    ) { nonQueryFilter, query ->
+        nonQueryFilter.copy(query = query)
+    }.distinctUntilChanged()
+
+    // 仅在 items / labels / favorites / 防抖后的筛选条件变化时重算 applyFilter，与 appearance/workflowRun/message 完全解耦
+    private val filteredFlow = combine(
+        itemsAndLabelsFlow,
+        effectiveFilterFlow,
+        preferences.favorites,
+    ) { (items, labels), effectiveFilter, favorites ->
+        labels to applyFilter(items, effectiveFilter, favorites, labels)
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+
+    private val favoritesPairFlow = combine(
+        preferences.favorites,
+        preferences.savedFeedPapers,
+    ) { favorites, savedPapers ->
+        favorites to savedPapers
     }
 
     val state: StateFlow<FeedUiState> = combine(
         load,
         filter,
-        preferences.favorites,
-        preferences.savedFeedPapers,
-        appearanceFlow,
-    ) { load, filter, favorites, savedPapers, appearance ->
-        val snapshot = load.snapshot
-        val items = load.items
-        val labels = sourceLabels(snapshot?.status)
+        filteredFlow,
+        favoritesPairFlow,
+        appearance,
+    ) { load, currentFilter, (labels, visible), (favorites, savedPapers), currentAppearance ->
         FeedUiState(
             loading = load.loading,
             refreshing = load.refreshing,
-            snapshot = snapshot,
-            items = items,
-            visible = applyFilter(items, filter, favorites, labels),
-            filter = filter,
+            snapshot = load.snapshot,
+            items = load.items,
+            visible = visible,
+            filter = currentFilter,
             favorites = favorites,
             savedPapers = savedPapers,
-            appearance = appearance,
+            appearance = currentAppearance,
             labels = labels,
             workflowRun = load.workflowRun,
             checkingUpdate = load.checkingUpdate,
@@ -107,16 +150,23 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
             errorDetail = load.errorDetail,
             message = load.message,
         )
-    }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FeedUiState())
 
     init {
         viewModelScope.launch {
             repository.loadCached()?.let { cached ->
                 val deduped = withContext(Dispatchers.Default) { dedupe(cached.items) }
-                load.update { it.copy(loading = false, snapshot = cached, items = deduped) }
-                if (deduped.isNotEmpty()) {
+                var appliedCache = false
+                load.update { current ->
+                    // 若网络快照已先一步写入内存，绝不用磁盘旧缓存覆盖
+                    if (current.snapshot == null) {
+                        appliedCache = true
+                        current.copy(loading = false, snapshot = cached, items = deduped)
+                    } else {
+                        current
+                    }
+                }
+                if (appliedCache && deduped.isNotEmpty()) {
                     launch { preferences.backfillSavedPapers(deduped) }
                 }
             }
@@ -125,17 +175,26 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
     }
 
     override fun refresh() {
-        if (load.value.refreshing) return
+        var started = false
+        load.update { current ->
+            if (current.refreshing) {
+                started = false
+                current
+            } else {
+                started = true
+                current.copy(refreshing = true)
+            }
+        }
+        if (!started) return
         viewModelScope.launch {
-            load.update { it.copy(refreshing = true) }
-            // 独立拉取 GitHub Actions 运行状态，避免 api.github.com 慢或被限流阻塞主列表 20 秒
+            // 独立拉取 GitHub Actions 运行状态（带 5 分钟节流与 ETag），避免阻塞主列表
             launch {
                 val latestRun = repository.latestWorkflowRun()
                 if (latestRun != null) {
                     load.update { it.copy(workflowRun = latestRun) }
                 }
             }
-            val result = runCatching {
+            val result = runSuspendCatching {
                 val snapshot = repository.fetch()
                 val deduped = withContext(Dispatchers.Default) { dedupe(snapshot.items) }
                 snapshot to deduped
@@ -178,26 +237,34 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
         }
     }
 
-    override fun setQuery(query: String) = filter.update { it.copy(query = query) }
+    private fun updateFilter(transform: (FeedFilter) -> FeedFilter) {
+        var updated: FeedFilter? = null
+        filter.update { current ->
+            transform(current).also { updated = it }
+        }
+        updated?.let { persistFilter(savedStateHandle, it) }
+    }
 
-    override fun setCategory(category: String?) = filter.update { it.copy(category = category) }
+    override fun setQuery(query: String) = updateFilter { it.copy(query = query) }
 
-    override fun setSource(source: String?) = filter.update { it.copy(source = source) }
+    override fun setCategory(category: String?) = updateFilter { it.copy(category = category) }
 
-    override fun setSort(sort: SortOrder) = filter.update { it.copy(sort = sort) }
+    override fun setSource(source: String?) = updateFilter { it.copy(source = source) }
 
-    override fun setFavoritesOnly(enabled: Boolean) = filter.update { it.copy(favoritesOnly = enabled) }
+    override fun setSort(sort: SortOrder) = updateFilter { it.copy(sort = sort) }
 
-    override fun setDigestOnly(enabled: Boolean) = filter.update { it.copy(digestOnly = enabled) }
+    override fun setFavoritesOnly(enabled: Boolean) = updateFilter { it.copy(favoritesOnly = enabled) }
 
-    override fun resetFilters() = filter.update { FeedFilter(sort = it.sort) }
+    override fun setDigestOnly(enabled: Boolean) = updateFilter { it.copy(digestOnly = enabled) }
 
-    override fun resetAllFiltersAndSort() = filter.update { FeedFilter() }
+    override fun resetFilters() = updateFilter { FeedFilter(sort = it.sort) }
 
-    override fun searchByTag(tag: String) = filter.update { FeedFilter(query = tag, sort = it.sort) }
+    override fun resetAllFiltersAndSort() = updateFilter { FeedFilter() }
+
+    override fun searchByTag(tag: String) = updateFilter { FeedFilter(query = tag, sort = it.sort) }
 
     override fun toggleFavorite(id: String) {
-        val item = state.value.items.find { it.id == id }
+        val item = load.value.items.find { it.id == id }
         viewModelScope.launch { preferences.toggleFavorite(id, item) }
     }
 
@@ -206,16 +273,12 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
     }
 
     override fun setFavorite(id: String, enabled: Boolean, item: FeedItem?) {
-        val resolved = item ?: state.value.items.find { it.id == id }
+        val resolved = item ?: load.value.items.find { it.id == id }
         viewModelScope.launch { preferences.setFavorite(id, enabled, resolved) }
     }
 
     override fun restoreSavedPaper(paper: SavedFeedPaper) {
         viewModelScope.launch { preferences.restoreSavedPaper(paper) }
-    }
-
-    override fun toggleCompact() {
-        viewModelScope.launch { preferences.setCompactView(!state.value.compact) }
     }
 
     override fun setCompactView(enabled: Boolean) {
@@ -230,7 +293,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
         viewModelScope.launch { preferences.setDynamicColor(enabled) }
     }
 
-    override fun checkForAppUpdate(currentVersionCode: Int) {
+    override fun checkForAppUpdate(currentVersionCode: Int, currentVersionName: String) {
         var started = false
         load.update { current ->
             if (current.checkingUpdate) {
@@ -243,7 +306,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
         }
         if (!started) return
         viewModelScope.launch {
-            val result = repository.latestRelease(currentVersionCode)
+            val result = repository.latestRelease(currentVersionCode, currentVersionName)
             load.update { current ->
                 result.fold(
                     onSuccess = { release ->
@@ -257,10 +320,15 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
                             )
                         }
                     },
-                    onFailure = {
+                    onFailure = { err ->
+                        val msg = if (err is GitHubRateLimitException) {
+                            err.message ?: "GitHub API 访问频率受限，请前往 Releases 页面查看"
+                        } else {
+                            "检查更新失败，请稍后重试"
+                        }
                         current.copy(
                             checkingUpdate = false,
-                            message = UiMessage("检查更新失败，请稍后重试"),
+                            message = UiMessage(msg),
                         )
                     },
                 )
@@ -276,7 +344,7 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
 
     override fun importFeedFavoritesJson(raw: String) {
         viewModelScope.launch {
-            runCatching { preferences.importFeedFavoritesJson(raw) }
+            runSuspendCatching { preferences.importFeedFavoritesJson(raw) }
                 .onSuccess { merged ->
                     val liveItems = load.value.items
                     if (liveItems.isNotEmpty() && merged.addedCount > 0) {
@@ -291,6 +359,38 @@ class FeedViewModel(application: Application) : AndroidViewModel(application), F
                         ?: "文件格式不正确"
                     load.update { it.copy(message = UiMessage("导入失败：$detail")) }
                 }
+        }
+    }
+
+    companion object {
+        private const val SEARCH_DEBOUNCE_MS = 180L
+        private const val KEY_QUERY = "feed_query"
+        private const val KEY_CATEGORY = "feed_category"
+        private const val KEY_SOURCE = "feed_source"
+        private const val KEY_FAVORITES_ONLY = "feed_favorites_only"
+        private const val KEY_DIGEST_ONLY = "feed_digest_only"
+        private const val KEY_SORT = "feed_sort"
+
+        private fun restoreFilter(handle: SavedStateHandle): FeedFilter {
+            val sortName = handle.get<String>(KEY_SORT)
+            val sort = SortOrder.entries.find { it.name == sortName } ?: SortOrder.SCORE
+            return FeedFilter(
+                query = handle.get<String>(KEY_QUERY).orEmpty(),
+                category = handle.get<String>(KEY_CATEGORY),
+                source = handle.get<String>(KEY_SOURCE),
+                favoritesOnly = handle.get<Boolean>(KEY_FAVORITES_ONLY) ?: false,
+                digestOnly = handle.get<Boolean>(KEY_DIGEST_ONLY) ?: false,
+                sort = sort,
+            )
+        }
+
+        private fun persistFilter(handle: SavedStateHandle, filter: FeedFilter) {
+            handle[KEY_QUERY] = filter.query
+            handle[KEY_CATEGORY] = filter.category
+            handle[KEY_SOURCE] = filter.source
+            handle[KEY_FAVORITES_ONLY] = filter.favoritesOnly
+            handle[KEY_DIGEST_ONLY] = filter.digestOnly
+            handle[KEY_SORT] = filter.sort.name
         }
     }
 }

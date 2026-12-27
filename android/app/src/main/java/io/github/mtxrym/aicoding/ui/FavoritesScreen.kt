@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkRemove
-import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.ImportExport
@@ -55,10 +54,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxDefaults
-import androidx.compose.material3.SwipeToDismissBoxState
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -92,6 +87,8 @@ import io.github.mtxrym.aicoding.data.TrendingBookmark
 import io.github.mtxrym.aicoding.data.TrendingItem
 import io.github.mtxrym.aicoding.data.TrendingSource
 import io.github.mtxrym.aicoding.domain.categoryLabel
+import io.github.mtxrym.aicoding.domain.deduplicateTrendingSources
+import io.github.mtxrym.aicoding.domain.matchesQuery
 import io.github.mtxrym.aicoding.domain.relativeMinutes
 import io.github.mtxrym.aicoding.ui.components.FeedItemCard
 import io.github.mtxrym.aicoding.ui.components.Pill
@@ -112,7 +109,8 @@ private val FAVORITES_MAX_WIDTH = 860.dp
 
 /**
  * 统一收藏中心：
- * 整合全站三类收藏——订阅热榜源（支持上/下移排序）、热榜书签条目（下榜永久保留 + 左滑删除可撤销）、AI 资讯收藏（论文与数据集，支持往期快照原生阅读），
+ * 整合全站三类收藏——订阅热榜源（支持上/下移排序）、热榜书签条目（下榜永久保留，卡片内一键移除可撤销，避免与三栏左右滑动冲突）、
+ * AI 资讯收藏（论文与数据集，支持往期快照原生阅读与全字段检索），
  * 支持 HorizontalPager 三栏滑动切换、回顶悬浮按钮，以及热榜收藏（与网页 /trending/favorites.html 互通）和资讯收藏的 JSON 导出/导入。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -154,7 +152,7 @@ fun FavoritesTabScreen(
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
-    val normalizedQuery = query.trim().lowercase()
+    val trimmedQuery = query.trim()
     var transferMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
     val pagerState = rememberPagerState(
@@ -210,7 +208,7 @@ fun FavoritesTabScreen(
     }
 
     val sourceById = remember(trendingState.snapshot) {
-        trendingState.snapshot?.payload?.sources.orEmpty().associateBy { it.id }
+        deduplicateTrendingSources(trendingState.snapshot?.payload?.sources.orEmpty()).associateBy { it.id }
     }
     val favoriteSources = remember(trendingState.favoriteSourceIds, sourceById) {
         trendingState.favoriteSourceIds.mapNotNull { sourceById[it] }
@@ -224,13 +222,9 @@ fun FavoritesTabScreen(
         trendingState.favoriteSourceIds.size
     }
 
-    val sortedBookmarks = remember(trendingState.bookmarks, normalizedQuery) {
+    val sortedBookmarks = remember(trendingState.bookmarks, trimmedQuery) {
         trendingState.bookmarks
-            .filter { bm ->
-                normalizedQuery.isEmpty() ||
-                    bm.title.lowercase().contains(normalizedQuery) ||
-                    bm.label.lowercase().contains(normalizedQuery)
-            }
+            .filter { bm -> bm.matchesQuery(trimmedQuery) }
             .sortedWith(
                 compareByDescending<TrendingBookmark> { it.savedInstant ?: Instant.EPOCH }
                     .thenByDescending { it.savedAt },
@@ -238,45 +232,33 @@ fun FavoritesTabScreen(
     }
 
     val liveFeedById = remember(feedState.items) { feedState.items.associateBy { it.id } }
-    val favLivePapers = remember(feedState.favorites, liveFeedById, normalizedQuery) {
+    val favLivePapers = remember(feedState.favorites, liveFeedById, feedState.labels, trimmedQuery) {
         feedState.favorites.mapNotNull { liveFeedById[it] }
-            .filter { item ->
-                normalizedQuery.isEmpty() ||
-                    item.title.lowercase().contains(normalizedQuery) ||
-                    item.summaryZh.lowercase().contains(normalizedQuery)
-            }
+            .filter { item -> item.matchesQuery(trimmedQuery, feedState.labels) }
             .sortedByDescending { it.effectiveScore }
     }
     // feedState.snapshot == null 时不误判为“已移出近 7 天榜单的往期收藏”
-    val favArchivedPapers = remember(feedState.snapshot, feedState.favorites, liveFeedById, feedState.savedPapers, normalizedQuery) {
+    val favArchivedPapers = remember(feedState.snapshot, feedState.favorites, liveFeedById, feedState.savedPapers, trimmedQuery) {
         if (feedState.snapshot == null) {
             emptyList()
         } else {
             feedState.favorites
                 .filter { it !in liveFeedById }
                 .map { id -> feedState.savedPapers[id] ?: SavedFeedPaper(id = id, title = id, link = id) }
-                .filter { paper ->
-                    normalizedQuery.isEmpty() ||
-                        paper.title.lowercase().contains(normalizedQuery) ||
-                        paper.summaryZh.lowercase().contains(normalizedQuery)
-                }
+                .filter { paper -> paper.matchesQuery(trimmedQuery) }
                 .sortedWith(
                     compareByDescending<SavedFeedPaper> { it.savedInstant ?: Instant.EPOCH }
                         .thenByDescending { it.savedAt },
                 )
         }
     }
-    val offlineSavedPapers = remember(feedState.snapshot, feedState.loading, feedState.favorites, feedState.savedPapers, normalizedQuery) {
+    val offlineSavedPapers = remember(feedState.snapshot, feedState.loading, feedState.favorites, feedState.savedPapers, trimmedQuery) {
         if (feedState.snapshot != null || feedState.loading) {
             emptyList()
         } else {
             feedState.favorites
                 .map { id -> feedState.savedPapers[id] ?: SavedFeedPaper(id = id, title = id, link = id) }
-                .filter { paper ->
-                    normalizedQuery.isEmpty() ||
-                        paper.title.lowercase().contains(normalizedQuery) ||
-                        paper.summaryZh.lowercase().contains(normalizedQuery)
-                }
+                .filter { paper -> paper.matchesQuery(trimmedQuery) }
                 .sortedWith(
                     compareByDescending<SavedFeedPaper> { it.savedInstant ?: Instant.EPOCH }
                         .thenByDescending { it.savedAt },
@@ -307,7 +289,7 @@ fun FavoritesTabScreen(
                     if (searching) {
                         TopBarSearchField(
                             query = query,
-                            placeholder = "搜索我的收藏",
+                            placeholder = "搜索标题、摘要、解读、作者或标签",
                             onQueryChange = onQueryChange,
                             onClose = {
                                 onQueryChange("")
@@ -390,8 +372,15 @@ fun FavoritesTabScreen(
                         selected = selectedSegment == index,
                         onClick = { selectSection(index) },
                         shape = SegmentedButtonDefaults.itemShape(index, segments.size),
+                        icon = {},
                     ) {
-                        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -429,18 +418,22 @@ fun FavoritesTabScreen(
                                         modifier = Modifier.widthIn(max = FAVORITES_MAX_WIDTH),
                                     )
                                 } else {
-                                    val matchedSources = remember(favoriteSources, normalizedQuery) {
+                                    val matchedSources = remember(favoriteSources, trimmedQuery) {
                                         favoriteSources.mapNotNull { source ->
-                                            val items = if (normalizedQuery.isEmpty()) {
+                                            val items = if (trimmedQuery.isEmpty()) {
                                                 source.items
                                             } else {
-                                                source.items.filter { item ->
-                                                    item.title.lowercase().contains(normalizedQuery) ||
-                                                        item.hover.lowercase().contains(normalizedQuery) ||
-                                                        source.displayLabel.lowercase().contains(normalizedQuery)
+                                                val labelMatched = source.displayLabel.contains(trimmedQuery, ignoreCase = true)
+                                                if (labelMatched) {
+                                                    source.items
+                                                } else {
+                                                    source.items.filter { item ->
+                                                        item.title.contains(trimmedQuery, ignoreCase = true) ||
+                                                            item.hover.contains(trimmedQuery, ignoreCase = true)
+                                                    }
                                                 }
                                             }
-                                            if (normalizedQuery.isNotEmpty() && items.isEmpty()) null else source to items
+                                            if (trimmedQuery.isNotEmpty() && items.isEmpty()) null else source to items
                                         }
                                     }
                                     LazyColumn(
@@ -453,23 +446,39 @@ fun FavoritesTabScreen(
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         if (matchedSources.isEmpty()) {
-                                            item(key = "sources_empty") {
+                                            item(key = "sources_empty", contentType = "empty") {
+                                                val isOfflineError = trendingState.snapshot == null && !trendingState.loading
                                                 val emptyText = when {
-                                                    trendingState.snapshot == null -> "热榜数据正在加载中…"
-                                                    normalizedQuery.isNotEmpty() -> "订阅的源中没有匹配“$query”的内容"
+                                                    trendingState.snapshot == null && trendingState.loading -> "热榜数据正在加载中…"
+                                                    isOfflineError -> "热榜数据暂未加载，请下拉刷新或点击重试"
+                                                    trimmedQuery.isNotEmpty() -> "订阅的源中没有匹配“$query”的内容"
                                                     else -> "已订阅的热榜源当前均已下线或暂不可用"
                                                 }
-                                                Text(
-                                                    emptyText,
+                                                Column(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
                                                         .padding(vertical = 48.dp),
-                                                    textAlign = TextAlign.Center,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    Text(
+                                                        emptyText,
+                                                        textAlign = TextAlign.Center,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    if (isOfflineError) {
+                                                        TextButton(onClick = onRefreshTrending) {
+                                                            Text("重试加载热榜")
+                                                        }
+                                                    }
+                                                }
                                             }
                                         } else {
-                                            itemsIndexed(matchedSources, key = { _, pair -> pair.first.id }) { idx, (source, items) ->
+                                            itemsIndexed(
+                                                items = matchedSources,
+                                                key = { _, pair -> pair.first.id },
+                                                contentType = { _, _ -> "board_card" },
+                                            ) { idx, (source, items) ->
                                                 TrendingBoardCard(
                                                     source = source,
                                                     items = items,
@@ -482,7 +491,7 @@ fun FavoritesTabScreen(
                                                     onOpenBoard = { onOpenSourceBoard(source) },
                                                     onLongPressItem = { item -> onLongPressTrendingItem(source, item) },
                                                     previewLimit = 5,
-                                                    showReorder = normalizedQuery.isEmpty(),
+                                                    showReorder = trimmedQuery.isEmpty(),
                                                     canMoveUp = idx > 0,
                                                     canMoveDown = idx < matchedSources.lastIndex,
                                                     onMoveUp = { onMoveFavoriteSource(source.id, -1) },
@@ -490,8 +499,8 @@ fun FavoritesTabScreen(
                                                 )
                                             }
                                         }
-                                        if (unknownFavoriteIds.isNotEmpty() && normalizedQuery.isEmpty()) {
-                                            item(key = "unknown_sources_notice") {
+                                        if (unknownFavoriteIds.isNotEmpty() && trimmedQuery.isEmpty()) {
+                                            item(key = "unknown_sources_notice", contentType = "notice") {
                                                 Surface(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     shape = RoundedCornerShape(12.dp),
@@ -539,7 +548,7 @@ fun FavoritesTabScreen(
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         if (sortedBookmarks.isEmpty()) {
-                                            item(key = "bookmarks_empty") {
+                                            item(key = "bookmarks_empty", contentType = "empty") {
                                                 Text(
                                                     "没有匹配“$query”的书签",
                                                     modifier = Modifier
@@ -550,8 +559,12 @@ fun FavoritesTabScreen(
                                                 )
                                             }
                                         } else {
-                                            items(sortedBookmarks, key = { it.key }) { bookmark ->
-                                                BookmarkSwipeCard(
+                                            items(
+                                                items = sortedBookmarks,
+                                                key = { it.key },
+                                                contentType = { "bookmark" },
+                                            ) { bookmark ->
+                                                BookmarkCard(
                                                     bookmark = bookmark,
                                                     query = query,
                                                     onRemove = { onRemoveTrendingBookmark(bookmark) },
@@ -586,7 +599,7 @@ fun FavoritesTabScreen(
                                     ) {
                                         if (feedState.snapshot == null) {
                                             if (feedState.loading) {
-                                                item(key = "papers_loading") {
+                                                item(key = "papers_loading", contentType = "empty") {
                                                     Text(
                                                         "AI 资讯数据正在加载中…",
                                                         modifier = Modifier
@@ -597,9 +610,9 @@ fun FavoritesTabScreen(
                                                     )
                                                 }
                                             } else if (offlineSavedPapers.isEmpty()) {
-                                                item(key = "papers_offline_empty") {
+                                                item(key = "papers_offline_empty", contentType = "empty") {
                                                     Text(
-                                                        if (normalizedQuery.isNotEmpty()) "没有匹配“$query”的收藏内容" else "AI 资讯暂未加载，下拉刷新重试",
+                                                        if (trimmedQuery.isNotEmpty()) "没有匹配“$query”的收藏内容" else "AI 资讯暂未加载，下拉刷新重试",
                                                         modifier = Modifier
                                                             .fillMaxWidth()
                                                             .padding(vertical = 48.dp),
@@ -608,15 +621,19 @@ fun FavoritesTabScreen(
                                                     )
                                                 }
                                             } else {
-                                                item(key = "offline_papers_header") {
+                                                item(key = "offline_papers_header", contentType = "section_header") {
                                                     Text(
                                                         "本地已保存的收藏快照（${offlineSavedPapers.size}）· 下拉刷新同步最新榜单",
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.outline,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.padding(top = 4.dp, start = 4.dp),
                                                     )
                                                 }
-                                                items(offlineSavedPapers, key = { "offline_${it.id}" }) { saved ->
+                                                items(
+                                                    items = offlineSavedPapers,
+                                                    key = { "offline_${it.id}" },
+                                                    contentType = { "archived_paper" },
+                                                ) { saved ->
                                                     val hasSnapshot = saved.id in feedState.savedPapers
                                                     ArchivedPaperCard(
                                                         saved = saved,
@@ -635,7 +652,7 @@ fun FavoritesTabScreen(
                                             }
                                         } else {
                                             if (favLivePapers.isEmpty() && favArchivedPapers.isEmpty()) {
-                                                item(key = "papers_empty") {
+                                                item(key = "papers_empty", contentType = "empty") {
                                                     Text(
                                                         "没有匹配“$query”的收藏内容",
                                                         modifier = Modifier
@@ -646,7 +663,11 @@ fun FavoritesTabScreen(
                                                     )
                                                 }
                                             }
-                                            itemsIndexed(favLivePapers, key = { _, item -> item.id }) { idx, item ->
+                                            itemsIndexed(
+                                                items = favLivePapers,
+                                                key = { _, item -> item.id },
+                                                contentType = { _, _ -> "feed_item" },
+                                            ) { idx, item ->
                                                 FeedItemCard(
                                                     item = item,
                                                     rank = idx + 1,
@@ -664,15 +685,19 @@ fun FavoritesTabScreen(
                                                 )
                                             }
                                             if (favArchivedPapers.isNotEmpty()) {
-                                                item(key = "archived_header") {
+                                                item(key = "archived_header", contentType = "section_header") {
                                                     Text(
                                                         "已移出近 7 天榜单的往期收藏（${favArchivedPapers.size}）",
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.outline,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.padding(top = 8.dp, start = 4.dp),
                                                     )
                                                 }
-                                                items(favArchivedPapers, key = { "archived_${it.id}" }) { saved ->
+                                                items(
+                                                    items = favArchivedPapers,
+                                                    key = { "archived_${it.id}" },
+                                                    contentType = { "archived_paper" },
+                                                ) { saved ->
                                                     val hasSnapshot = saved.id in feedState.savedPapers
                                                     ArchivedPaperCard(
                                                         saved = saved,
@@ -714,9 +739,12 @@ fun FavoritesTabScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * 热榜书签卡片：
+ * 使用显式无冲突的分享与移除书签按钮（带触觉反馈与撤销条），彻底避免与外层 HorizontalPager 左右切页手势竞争。
+ */
 @Composable
-private fun BookmarkSwipeCard(
+private fun BookmarkCard(
     bookmark: TrendingBookmark,
     query: String,
     onRemove: () -> Unit,
@@ -725,105 +753,75 @@ private fun BookmarkSwipeCard(
     val context = LocalContext.current
     val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
-    val statusColors = LocalStatusColors.current
     val brandColor = remember(bookmark.color) { trendingSourceColor(bookmark.color) }
-    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
-    // 不使用 rememberSaveable，确保撤销重新插入同 key 书签时总是全新 Settled 状态
-    val dismissState = remember(bookmark.key, positionalThreshold) {
-        SwipeToDismissBoxState(
-            initialValue = SwipeToDismissBoxValue.Settled,
-            positionalThreshold = positionalThreshold,
-        )
-    }
-    var removed by remember(bookmark.key) { mutableStateOf(false) }
 
-    SwipeToDismissBox(
-        state = dismissState,
-        modifier = modifier,
-        enableDismissFromStartToEnd = false,
-        onDismiss = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart && !removed) {
-                removed = true
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onRemove()
-            }
-        },
-        backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(statusColors.errorContainer)
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("删除书签", color = statusColors.error, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = statusColors.error)
-                }
-            }
-        },
+    Card(
+        onClick = { openUrl(context, bookmark.safeUrl, darkTheme = isDark) },
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Card(
-            onClick = { openUrl(context, bookmark.safeUrl, darkTheme = isDark) },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 2.dp, top = 10.dp, bottom = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(brandColor))
-                        Text(
-                            bookmark.label.ifBlank { bookmark.source },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        val meta = listOfNotNull(
-                            bookmark.info.takeIf { it.isNotBlank() },
-                            bookmark.savedInstant?.let { "收藏于 ${relativeMinutes(it)}" },
-                        ).joinToString(" · ")
-                        if (meta.isNotBlank()) {
-                            Text(
-                                "· $meta",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(brandColor))
                     Text(
-                        text = highlightQuery(bookmark.title, query),
-                        style = MaterialTheme.typography.bodyMedium,
+                        bookmark.label.ifBlank { bookmark.source },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = FontWeight.Medium,
-                        lineHeight = 21.sp,
                     )
+                    val meta = listOfNotNull(
+                        bookmark.info.takeIf { it.isNotBlank() },
+                        bookmark.savedInstant?.let { "收藏于 ${relativeMinutes(it)}" },
+                    ).joinToString(" · ")
+                    if (meta.isNotBlank()) {
+                        Text(
+                            "· $meta",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
-                IconButton(
-                    onClick = { shareLink(context, bookmark.title, bookmark.safeUrl, bookmark.label) },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = "分享", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
-                }
-                IconButton(
-                    onClick = {
-                        if (!removed) {
-                            removed = true
-                            onRemove()
-                        }
-                    },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(Icons.Rounded.BookmarkRemove, contentDescription = "移除书签", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
-                }
+                Text(
+                    text = highlightQuery(bookmark.title, query),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 21.sp,
+                )
+            }
+            IconButton(
+                onClick = { shareLink(context, bookmark.title, bookmark.safeUrl, bookmark.label) },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.Share,
+                    contentDescription = "分享",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onRemove()
+                },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.BookmarkRemove,
+                    contentDescription = "移除书签",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -856,7 +854,11 @@ private fun ArchivedPaperCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Pill(categoryLabel(saved.category))
                     saved.savedInstant?.let {
-                        Text("收藏于 ${relativeMinutes(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        Text(
+                            "收藏于 ${relativeMinutes(it)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 Text(
@@ -867,7 +869,7 @@ private fun ArchivedPaperCard(
                 )
                 if (saved.summaryZh.isNotBlank()) {
                     Text(
-                        saved.summaryZh,
+                        text = highlightQuery(saved.summaryZh, query),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -879,7 +881,12 @@ private fun ArchivedPaperCard(
                 onClick = { shareLink(context, saved.title, saved.safeLink, categoryLabel(saved.category)) },
                 modifier = Modifier.size(48.dp),
             ) {
-                Icon(Icons.Rounded.Share, contentDescription = "分享", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.outline)
+                Icon(
+                    Icons.Rounded.Share,
+                    contentDescription = "分享",
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             IconButton(
                 onClick = onRemove,
