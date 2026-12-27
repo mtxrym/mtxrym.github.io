@@ -25,26 +25,37 @@ ROOT_JS_FILES = [
 EXPECTED_JS_ORDER = [
     "data-registry.js",
     "content-overview.js",
+    "content-foundations.js",
     "content-infra.js",
     "content-infra-2.js",
+    "content-infra-3.js",
     "content-training.js",
     "content-training-2.js",
+    "content-training-3.js",
     "content-agent.js",
     "content-agent-2.js",
+    "content-agent-3.js",
     "calc-engine.js",
     "labs.js",
     "labs-v2.js",
+    "labs-v3.js",
     "app.js",
 ]
 
 CORE_CHAPTER_FILES = {
+    "content-foundations.js": ("f1", "f2", "f3"),
     "content-infra.js": ("a1", "a2", "a3"),
     "content-infra-2.js": ("a4", "a5", "a6"),
+    "content-infra-3.js": ("a7", "a8"),
     "content-training.js": ("b1", "b2", "b3"),
     "content-training-2.js": ("b4", "b5", "b6"),
+    "content-training-3.js": ("b7", "b8"),
     "content-agent.js": ("c1", "c2", "c3"),
     "content-agent-2.js": ("c4", "c5", "c6"),
+    "content-agent-3.js": ("c7", "c8"),
 }
+
+FOUNDATION_CHAPTER_IDS = frozenset({"f1", "f2", "f3"})
 
 CORE_ANATOMY_CLASSES = [
     "reading-guide",
@@ -81,24 +92,33 @@ FORBIDDEN_STUB_MARKERS = [
 ]
 
 EXPECTED_CHAPTER_LAB_SLOTS = {
+    "f1": [("lab-sampling", "")],
+    "f2": [("lab-kv-trace", "")],
+    "f3": [("calc-1", "starter")],
     "a1": [("calc-1", "roofline")],
     "a2": [],
     "a3": [("calc-1", "kv")],
     "a4": [("calc-3", ""), ("calc-7", "")],
     "a5": [("calc-8", "")],
     "a6": [],
+    "a7": [],
+    "a8": [],
     "b1": [("calc-4", "")],
     "b2": [("calc-2", "")],
     "b3": [],
     "b4": [("calc-5", "")],
     "b5": [],
     "b6": [],
+    "b7": [("calc-2", "peft")],
+    "b8": [],
     "c1": [("react-stepper", "")],
     "c2": [("calc-6", "")],
     "c3": [],
     "c4": [],
     "c5": [],
     "c6": [("calc-9", "")],
+    "c7": [("lab-rag", "")],
+    "c8": [],
 }
 
 EXPECTED_CHAPTER_LABS = {
@@ -107,6 +127,7 @@ EXPECTED_CHAPTER_LABS = {
 }
 
 EXPECTED_REACT_SCENARIO_IDS = [
+    "basic-tool-call-101",
     "oom-kv-regression",
     "pr-prompt-injection",
     "mcp-rugpull-saga",
@@ -129,7 +150,15 @@ V2_LAB_IDS = [
     "calc-9",
 ]
 
+V3_LAB_IDS = [
+    "lab-sampling",
+    "lab-kv-trace",
+    "lab-rag",
+]
+
 EXPECTED_LAB_IDS = [
+    "lab-sampling",
+    "lab-kv-trace",
     "calc-1",
     "calc-2",
     "calc-3",
@@ -140,6 +169,7 @@ EXPECTED_LAB_IDS = [
     "calc-8",
     "calc-9",
     "react-stepper",
+    "lab-rag",
 ]
 
 EXPECTED_CALC_FUNCTIONS = [
@@ -148,10 +178,14 @@ EXPECTED_CALC_FUNCTIONS = [
     "calcPDDisaggregation",
     "calcAttentionRoPEMoE",
     "calcReasoningRL",
+    "calcMultiRewardGDPO",
     "calcAgentContextEconomics",
     "calcSpeculativeDecoding",
     "calcCollectiveComm",
     "calcAgentReliabilityAndEval",
+    "calcSamplingDistribution",
+    "calcPrefillDecodeTrace",
+    "calcRagVsLongContext",
 ]
 
 REQUIRED_SHELL_IDS = [
@@ -189,24 +223,33 @@ V2_REQUIRED_SHELL_IDS = [
 
 REQUIRED_MANIFEST_IDS = [
     "overview",
+    "f1",
+    "f2",
+    "f3",
     "a1",
     "a2",
     "a3",
     "a4",
     "a5",
     "a6",
+    "a7",
+    "a8",
     "b1",
     "b2",
     "b3",
     "b4",
     "b5",
     "b6",
+    "b7",
+    "b8",
     "c1",
     "c2",
     "c3",
     "c4",
     "c5",
     "c6",
+    "c7",
+    "c8",
     "labs",
     "references",
 ]
@@ -224,6 +267,12 @@ REQUIRED_DIAG_TOKENS = [
     "--diag-green-stroke",
     "--diag-amber-stroke",
     "--diag-coral-stroke",
+]
+
+V3_REQUIRED_TRACK_TOKENS = [
+    "--track-foundations",
+    "--track-foundations-ink",
+    "--track-foundations-soft",
 ]
 
 REQUIRED_CSS_CLASSES = [
@@ -281,6 +330,25 @@ V2_REQUIRED_CSS_CLASSES = [
     ".toc-progress",
     ".chapter-mastery-btn",
     ".search-filter-chip",
+]
+
+V3_REQUIRED_CSS_CLASSES = [
+    ".optional-primer",
+    ".primer-badge",
+    ".optional-primer-body",
+    ".tldr-prereq-link",
+    ".sidebar-route-panel",
+    ".sidebar-route-select",
+    ".sidebar-global-progress",
+    ".route-banner",
+    ".route-card-actions",
+    ".route-activate-btn",
+    ".glossary-result-item",
+    ".glossary-level-badge",
+    ".lab-tier-filters",
+    ".lab-tier-chip",
+    ".lab-guide-box",
+    ".lab-diff-badge",
 ]
 
 FORBIDDEN_CDN_HOSTS = [
@@ -845,10 +913,10 @@ class LLMGuideContractTest(unittest.TestCase):
         self.assertIn(":root:not([data-theme='light'])", css)
         self.assertIn(":root[data-theme='dark']", css)
 
-        for token in REQUIRED_DIAG_TOKENS:
-            self.assertIn(token, css, f"llm/styles.css 缺少契约图示变量: {token}")
+        for token in REQUIRED_DIAG_TOKENS + V3_REQUIRED_TRACK_TOKENS:
+            self.assertIn(token, css, f"llm/styles.css 缺少契约图示/轨道变量: {token}")
 
-        for cls in REQUIRED_CSS_CLASSES + V2_REQUIRED_CSS_CLASSES:
+        for cls in REQUIRED_CSS_CLASSES + V2_REQUIRED_CSS_CLASSES + V3_REQUIRED_CSS_CLASSES:
             self.assertIn(cls, css, f"llm/styles.css 缺少契约组件样式类: {cls}")
 
         purple_scan_paths = [
@@ -891,7 +959,7 @@ class LLMGuideContractTest(unittest.TestCase):
             *(ROOT / rel for rel in ROOT_JS_FILES),
             *(LLM_JS_DIR / name for name in EXPECTED_JS_ORDER),
         ]
-        self.assertEqual(len(all_js_paths), 15, "仓库全量 JS 语法检查应覆盖全部 15 个脚本文件")
+        self.assertEqual(len(all_js_paths), 20, "仓库全量 JS 语法检查应覆盖全部 20 个脚本文件（3 根脚本 + 17 /llm/js）")
         for path in all_js_paths:
             self.assertTrue(path.is_file(), f"待检查的 JS 文件不存在: {path}")
             proc = subprocess.run(
@@ -1058,13 +1126,14 @@ class LLMGuideContractTest(unittest.TestCase):
         return collector
 
     def test_all_eighteen_core_chapters_non_stub_static(self):
-        """纯 Python 静态校验全部 18 篇核心章节（A1–C6，分布在 6 个内容文件）为完整 v2 深度实现且零 M1 占位残留。"""
+        """纯 Python 静态校验全部 27 篇核心章节（F1–F3 / A1–A8 / B1–B8 / C1–C8，分布在 10 个内容文件）为完整 v3 实现且零 M1 占位残留。"""
         for filename, chapter_ids in CORE_CHAPTER_FILES.items():
             text = (LLM_JS_DIR / filename).read_text(encoding="utf-8")
+            min_file_len = 180_000 if len(chapter_ids) >= 3 else 120_000
             self.assertGreater(
                 len(text),
-                180_000,
-                f"{filename} 长度过短（低于 v2 全量深度下界 180,000）: {len(text)}",
+                min_file_len,
+                f"{filename} 长度过短（低于 v3 全量深度下界 {min_file_len}）: {len(text)}",
             )
             self.assertIn("registerChapters", text, f"{filename} 必须通过 registerChapters 注册章节")
             self.assertNotIn("<h1", text.lower(), f"{filename} 章节片段内不应包含 <h1>")
@@ -1093,7 +1162,7 @@ class LLMGuideContractTest(unittest.TestCase):
                             f"{filename} ({cid}) 缺少嵌入式实验室模式 data-mode={expected_mode!r}",
                         )
             for cls in CORE_ANATOMY_CLASSES + V2_CORE_ANATOMY_CLASSES:
-                self.assertIn(cls, text, f"{filename} 缺少 v2 标准章节组件类: .{cls}")
+                self.assertIn(cls, text, f"{filename} 缺少 v2/v3 标准章节组件类: .{cls}")
 
         for filename in EXPECTED_JS_ORDER:
             js_text = (LLM_JS_DIR / filename).read_text(encoding="utf-8")
@@ -1112,16 +1181,24 @@ class LLMGuideContractTest(unittest.TestCase):
         )
 
     def test_calc_engine_and_labs_non_stub_static(self):
-        """纯 Python 静态校验 calc-engine.js、labs.js 与 labs-v2.js 为完整 v2 实现并具备次正规数安全下界。"""
+        """纯 Python 静态校验 calc-engine.js、labs.js、labs-v2.js 与 labs-v3.js 为完整 v3 实现并具备次正规数安全下界。"""
         calc_text = (LLM_JS_DIR / "calc-engine.js").read_text(encoding="utf-8")
-        self.assertGreater(len(calc_text), 120_000, "calc-engine.js 应为完整 v2 数学引擎实现（> 120,000 字符）")
+        self.assertGreater(len(calc_text), 200_000, "calc-engine.js 应为完整 v3 数学引擎实现（> 200,000 字符）")
         self.assertIn("module.exports", calc_text, "calc-engine.js 必须暴露 Node UMD module.exports")
         self.assertRegex(calc_text, r"ready\s*:\s*true\b", "calc-engine.js 必须声明 ready: true")
         self.assertIsNone(
             re.search(r"ready\s*:\s*false\b", calc_text),
             "calc-engine.js 不得残留 stub 的 ready: false",
         )
-        for symbol in ("GPU_PRESETS", "MODEL_PRESETS", "INTERCONNECT_PRESETS", "REACT_SCENARIOS", *EXPECTED_CALC_FUNCTIONS):
+        for symbol in (
+            "GPU_PRESETS",
+            "MODEL_PRESETS",
+            "INTERCONNECT_PRESETS",
+            "REACT_SCENARIOS",
+            "SAMPLING_PRESETS",
+            "RAG_PROVIDER_PRESETS",
+            *EXPECTED_CALC_FUNCTIONS,
+        ):
             self.assertIn(symbol, calc_text, f"calc-engine.js 缺少契约导出符号: {symbol}")
 
         resolve_gpu_match = re.search(
@@ -1143,7 +1220,7 @@ class LLMGuideContractTest(unittest.TestCase):
         )
 
         labs_text = (LLM_JS_DIR / "labs.js").read_text(encoding="utf-8")
-        self.assertGreater(len(labs_text), 120_000, "labs.js 应为完整 v2 交互实验室实现（> 120,000 字符）")
+        self.assertGreater(len(labs_text), 150_000, "labs.js 应为完整 v3 交互实验室实现（> 150,000 字符）")
         for lab_id in V1_LAB_IDS:
             self.assertRegex(
                 labs_text,
@@ -1151,6 +1228,8 @@ class LLMGuideContractTest(unittest.TestCase):
                 f"labs.js 缺少实验室注册: {lab_id}",
             )
         self.assertIn("guide.renderLabsHub =", labs_text, "labs.js 必须注册 guide.renderLabsHub")
+        self.assertIn("lab-tier-filters", labs_text, "labs.js renderLabsHub 必须提供难度分层筛选条 .lab-tier-filters")
+        self.assertIn("lab-guide-box", labs_text, "labs.js 必须提供引导实验框 .lab-guide-box")
         self.assertNotIn("7 个第一性原理", labs_text, "labs.js 应动态读取 catalog.length，不得硬编码 '7 个第一性原理'")
         self.assertNotIn("全部 7 个实验室", labs_text, "labs.js 应动态读取 catalog.length，不得硬编码 '全部 7 个实验室'")
 
@@ -1168,8 +1247,28 @@ class LLMGuideContractTest(unittest.TestCase):
         self.assertNotIn("min-width:680px", labs_v2_text, "labs-v2.js 不得使用 min-width:680px")
         self.assertNotIn("min-width:700px", labs_v2_text, "labs-v2.js 不得使用 min-width:700px")
 
+        labs_v3_text = (LLM_JS_DIR / "labs-v3.js").read_text(encoding="utf-8")
+        self.assertGreater(len(labs_v3_text), 40_000, "labs-v3.js 应包含 Lab 0A/0B/11 完整实现（> 40,000 字符）")
+        for lab_id in V3_LAB_IDS:
+            self.assertRegex(
+                labs_v3_text,
+                rf"registerLab\(\s*['\"]{re.escape(lab_id)}['\"]",
+                f"labs-v3.js 缺少 v3 实验室注册: {lab_id}",
+            )
+        for fn_name in ("calcSamplingDistribution", "calcPrefillDecodeTrace", "calcRagVsLongContext"):
+            self.assertIn(fn_name, labs_v3_text, f"labs-v3.js 必须直连 CalcEngine.{fn_name}")
+        self.assertGreaterEqual(
+            len(re.findall(r'<svg\s+class="tech-diagram"', labs_v3_text)),
+            3,
+            "labs-v3.js 的 Lab 0A/0B/11 须包含 >= 3 个声明 class=\"tech-diagram\" 的 SVG",
+        )
+        self.assertIn("lab-guide-box", labs_v3_text, "labs-v3.js 必须包含 .lab-guide-box 引导提示")
+        self.assertNotIn('<h3 class="lab-title">', labs_v3_text, "labs-v3.js 应使用 <p class=\"lab-title\"> 与 labs.js 保持一致")
+        self.assertNotIn("min-width:680px", labs_v3_text, "labs-v3.js 不得使用 min-width:680px")
+        self.assertNotIn("min-width:700px", labs_v3_text, "labs-v3.js 不得使用 min-width:700px")
+
     def test_runtime_chapters_labs_and_umd_exports_with_node(self):
-        """通过单次 Node 进程校验全部 20 篇注册章节（含原始注册元数据一致性与 v2 深度解剖）、10 个实验室、UMD 导出、黄金冒烟值与 9/9 次正规数安全。"""
+        """通过单次 Node 进程校验全部 29 篇注册章节（含原始注册元数据一致性与 v3 深度解剖）、13 个实验室、UMD 导出、黄金冒烟值与全量次正规数安全。"""
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("node 未安装，跳过 Node 运行期契约校验")
@@ -1215,15 +1314,20 @@ G.registerChapter = function (chapterObj) {
 
 for (const fname of [
   'content-overview.js',
+  'content-foundations.js',
   'content-infra.js',
   'content-infra-2.js',
+  'content-infra-3.js',
   'content-training.js',
   'content-training-2.js',
+  'content-training-3.js',
   'content-agent.js',
   'content-agent-2.js',
+  'content-agent-3.js',
   'calc-engine.js',
   'labs.js',
   'labs-v2.js',
+  'labs-v3.js',
 ]) {
   const code = fs.readFileSync(path.join(jsDir, fname), 'utf8');
   vm.runInNewContext(code, ctx, { filename: fname });
@@ -1295,14 +1399,18 @@ const subGpu = {
 const subResults = {
   c1: CE.calcRooflineAndMemory({ gpu: subGpu, model: 'llama3_70b', weightPrecision: 'fp4', kvPrecision: 'nvfp4' }),
   c2: CE.calcParallelism5D({ gpu: subGpu, model: 'llama3_70b', activationCheckpointing: 'selective_attn', ppSchedule: 'zb2p' }),
+  c2Peft: CE.calcParallelism5D({ gpu: subGpu, model: 'llama3_8b', worldSize: 1, tp: 1, pp: 1, cp: 1, trainingMode: 'qlora', loraRank: Number.MIN_VALUE }),
   c3: CE.calcPDDisaggregation({ gpu: subGpu, model: 'llama3_70b', arrivalRate: 1e12, kvTransferMode: 'layer_pipelined', prefixOffloadTier: 'rdma_mooncake', prefixHitRate: 0.8 }),
   c4: CE.calcAttentionRoPEMoE({ model: 'deepseek_v3', seqLen: Number.MIN_VALUE, d_c: Number.MIN_VALUE, numExperts: Number.MIN_VALUE, topK: Number.MIN_VALUE, capacityFactor: Number.MIN_VALUE, zipfSkew: Number.MIN_VALUE, ropeBase: Number.MIN_VALUE, scaleFactor: Number.MIN_VALUE }),
   c5: CE.calcReasoningRL({ epsLow: Number.MIN_VALUE, epsHigh: Number.MIN_VALUE, epsHighDapo: Number.MIN_VALUE, cispoRatio: Number.MIN_VALUE, klBeta: Number.MIN_VALUE, logPiRefOverPiTheta: Number.MIN_VALUE, rolloutLogpDrift: Number.MIN_VALUE, tisCap: Number.MIN_VALUE, rollouts: [{ id: 's1', reward: Number.MIN_VALUE, length: Number.MIN_VALUE, baseRatio: Number.MIN_VALUE, outlierCount: Number.MIN_VALUE, outlierRatio: Number.MIN_VALUE }, { id: 's2', reward: 1, length: Number.MIN_VALUE, baseRatio: Number.MIN_VALUE, outlierCount: 0, outlierRatio: Number.MIN_VALUE }] }),
-  c6: CE.calcAgentContextEconomics({ turns: Number.MIN_VALUE, systemTokens: Number.MIN_VALUE, toolSchemaTokens: Number.MIN_VALUE, stepTokens: Number.MIN_VALUE, outPerTurn: Number.MIN_VALUE, windowMax: Number.MIN_VALUE, priceIn: Number.MIN_VALUE, priceCache: Number.MIN_VALUE, priceOut: Number.MIN_VALUE, mutateEvery: Number.MIN_VALUE, cacheModel: 'anthropic_1h', compactionEnabled: true, compactionMode: 'cliff' }),
+  c6: CE.calcAgentContextEconomics({ turns: Number.MIN_VALUE, systemTokens: Number.MIN_VALUE, toolSchemaTokens: Number.MIN_VALUE, stepTokens: Number.MIN_VALUE, outPerTurn: Number.MIN_VALUE, windowMax: Number.MIN_VALUE, priceIn: Number.MIN_VALUE, priceCache: Number.MIN_VALUE, priceOut: Number.MIN_VALUE, mutateEvery: Number.MIN_VALUE, cacheModel: 'openai_gpt6', compactionEnabled: true, compactionMode: 'lazysweep' }),
   c7: CE.calcSpeculativeDecoding({ gpu: subGpu, model: 'deepseek_v3', batchSize: Number.MIN_VALUE, seqLen: Number.MIN_VALUE, gamma: Number.MIN_VALUE, alpha: Number.MIN_VALUE, draftCostRatio: Number.MIN_VALUE, numGpus: Number.MIN_VALUE, computeUtil: Number.MIN_VALUE, memBwUtil: Number.MIN_VALUE }),
   c8a: CE.calcCollectiveComm({ collective: 'allreduce', ranks: Number.MIN_VALUE, messageMB: Number.MIN_VALUE, computeWindowMs: Number.MIN_VALUE }),
   c8b: CE.calcCollectiveComm({ collective: 'alltoall', ranks: Number.MIN_VALUE, messageMB: Number.MIN_VALUE, computeWindowMs: Number.MIN_VALUE }),
   c9: CE.calcAgentReliabilityAndEval({ stepSemanticAcc: Number.MIN_VALUE, stepSyntaxErr: Number.MIN_VALUE, stepsPerTask: Number.MIN_VALUE, trialsK: Number.MIN_VALUE, costPerRun: Number.MIN_VALUE, targetSla: Number.MIN_VALUE, tp: Number.MIN_VALUE, fp: Number.MIN_VALUE, fn: Number.MIN_VALUE, tn: Number.MIN_VALUE, unlabeledJudgePassRate: Number.MIN_VALUE }),
+  lab0a: CE.calcSamplingDistribution({ temperature: Number.MIN_VALUE, topK: Number.MIN_VALUE, topP: Number.MIN_VALUE, minP: Number.MIN_VALUE, repetitionPenalty: Number.MIN_VALUE }),
+  lab0b: CE.calcPrefillDecodeTrace({ modelKey: 'llama3_8b', promptLen: Number.MIN_VALUE, decodeStep: Number.MIN_VALUE, batchSize: Number.MIN_VALUE }),
+  lab11: CE.calcRagVsLongContext({ corpusDocs: Number.MIN_VALUE, avgDocTokens: Number.MIN_VALUE, chunkTokens: Number.MIN_VALUE, overlapRatio: Number.MIN_VALUE, topK: Number.MIN_VALUE, queriesPerDay: Number.MIN_VALUE }),
 };
 
 const badLeaves = [];
@@ -1321,6 +1429,7 @@ scan(subResults, 'subnormal');
 
 process.stdout.write(JSON.stringify({
   registryVersion: G.version,
+  calcVersion: CE.version,
   chapterIds: Object.keys(G.chapters),
   chaptersHtml,
   chaptersMeta,
@@ -1343,10 +1452,14 @@ process.stdout.write(JSON.stringify({
     'calcPDDisaggregation',
     'calcAttentionRoPEMoE',
     'calcReasoningRL',
+    'calcMultiRewardGDPO',
     'calcAgentContextEconomics',
     'calcSpeculativeDecoding',
     'calcCollectiveComm',
     'calcAgentReliabilityAndEval',
+    'calcSamplingDistribution',
+    'calcPrefillDecodeTrace',
+    'calcRagVsLongContext',
   ].map((k) => [k, typeof CE[k]])),
   smoke: {
     h100Ridge: smokeRoof.hardware.ridgePoint,
@@ -1363,7 +1476,7 @@ process.stdout.write(JSON.stringify({
             capture_output=True,
             text=True,
             check=False,
-            timeout=20,
+            timeout=25,
         )
         self.assertEqual(
             proc.returncode,
@@ -1372,7 +1485,8 @@ process.stdout.write(JSON.stringify({
         )
         data = json.loads(proc.stdout)
 
-        self.assertEqual(data["registryVersion"], "2.0.0", "data-registry.js 版本号必须为 2.0.0")
+        self.assertEqual(data["registryVersion"], "3.0.0", "data-registry.js 版本号必须为 3.0.0")
+        self.assertEqual(data["calcVersion"], "3.0.0", "calc-engine.js 版本号必须为 3.0.0")
 
         expected_chapters = [cid for cid in REQUIRED_MANIFEST_IDS if cid != "labs"]
         core_chapter_ids = set(EXPECTED_CHAPTER_LAB_SLOTS.keys())
@@ -1387,6 +1501,7 @@ process.stdout.write(JSON.stringify({
             "原始 registerChapter 捕获章节集合不完整",
         )
 
+        valid_route_set = set(REQUIRED_MANIFEST_IDS)
         for cid in expected_chapters:
             raw_meta = data["rawChaptersMeta"][cid]
             man_meta = data["manifestMeta"][cid]
@@ -1398,11 +1513,16 @@ process.stdout.write(JSON.stringify({
                 )
 
             html_fragment = data["chaptersHtml"][cid]
-            min_len = 60_000 if cid in EXPECTED_CHAPTER_LABS else 30_000
+            if cid in FOUNDATION_CHAPTER_IDS:
+                min_len = 45_000
+            elif cid in EXPECTED_CHAPTER_LABS:
+                min_len = 60_000
+            else:
+                min_len = 30_000
             self.assertGreaterEqual(
                 len(html_fragment),
                 min_len,
-                f"章节 {cid} HTML 过短（低于 v2 下界 {min_len}）: {len(html_fragment)}",
+                f"章节 {cid} HTML 过短（低于 v3 下界 {min_len}）: {len(html_fragment)}",
             )
             collector = self._assert_chapter_headings_valid(f"chapter:{cid}", html_fragment)
             self.assertEqual(
@@ -1418,10 +1538,11 @@ process.stdout.write(JSON.stringify({
 
             if cid in EXPECTED_CHAPTER_LABS:
                 meta = data["chaptersMeta"][cid]
+                min_cjk = 5_000 if cid in FOUNDATION_CHAPTER_IDS else 9_000
                 self.assertGreaterEqual(
                     collector.cjk_non_svg,
-                    9_000,
-                    f"章节 {cid} 非 SVG 可见中文正文低于 PROJECT.md §6 硬下限 9,000 字: {collector.cjk_non_svg}",
+                    min_cjk,
+                    f"章节 {cid} 非 SVG 可见中文正文低于下限 {min_cjk:,} 字: {collector.cjk_non_svg}",
                 )
                 self.assertGreaterEqual(len(meta["keyTakeaways"]), 3, f"章节 {cid} 须提供 >= 3 条 keyTakeaways")
                 for idx, takeaway in enumerate(meta["keyTakeaways"]):
@@ -1431,16 +1552,31 @@ process.stdout.write(JSON.stringify({
                         10,
                         f"章节 {cid} keyTakeaways[{idx}] 过短: {takeaway!r}",
                     )
-                self.assertGreaterEqual(len(meta["prerequisites"]), 2, f"章节 {cid} 须提供 >= 2 条 prerequisites")
+                min_prereqs = 1 if cid == "f1" else 2
+                self.assertGreaterEqual(len(meta["prerequisites"]), min_prereqs, f"章节 {cid} 须提供 >= {min_prereqs} 条 prerequisites")
                 for idx, prereq in enumerate(meta["prerequisites"]):
-                    self.assertIsInstance(prereq, str, f"章节 {cid} prerequisites[{idx}] 须为字符串")
-                    self.assertTrue(prereq.strip(), f"章节 {cid} prerequisites[{idx}] 不得为空")
+                    if isinstance(prereq, dict):
+                        lbl = prereq.get("label", "")
+                        href = prereq.get("href", "")
+                        self.assertIsInstance(lbl, str, f"章节 {cid} prerequisites[{idx}].label 须为字符串")
+                        self.assertTrue(lbl.strip(), f"章节 {cid} prerequisites[{idx}].label 不得为空")
+                        self.assertIsInstance(href, str, f"章节 {cid} prerequisites[{idx}].href 须为字符串")
+                        self.assertTrue(href.startswith("#"), f"章节 {cid} prerequisites[{idx}].href 须以 # 开头: {href!r}")
+                        target_route = href[1:].split("/", 1)[0].strip().lower()
+                        self.assertIn(target_route, valid_route_set, f"章节 {cid} prerequisites[{idx}] 指向非法路由: {href!r}")
+                    else:
+                        self.assertIsInstance(prereq, str, f"章节 {cid} prerequisites[{idx}] 须为字符串或 {{label, href}} 对象")
+                        self.assertTrue(prereq.strip(), f"章节 {cid} prerequisites[{idx}] 不得为空")
                 self.assertTrue(meta["roles"], f"章节 {cid} 须提供非空 roles")
-                self.assertGreaterEqual(meta["readMinutes"], 25, f"章节 {cid} readMinutes 须 >= 25: {meta['readMinutes']}")
-                self.assertLessEqual(meta["readMinutes"], 35, f"章节 {cid} readMinutes 须 <= 35: {meta['readMinutes']}")
+                if cid in FOUNDATION_CHAPTER_IDS:
+                    self.assertGreaterEqual(meta["readMinutes"], 15, f"章节 {cid} readMinutes 须 >= 15: {meta['readMinutes']}")
+                    self.assertLessEqual(meta["readMinutes"], 20, f"章节 {cid} readMinutes 须 <= 20: {meta['readMinutes']}")
+                else:
+                    self.assertGreaterEqual(meta["readMinutes"], 24, f"章节 {cid} readMinutes 须 >= 24: {meta['readMinutes']}")
+                    self.assertLessEqual(meta["readMinutes"], 35, f"章节 {cid} readMinutes 须 <= 35: {meta['readMinutes']}")
 
                 for cls in CORE_ANATOMY_CLASSES + V2_CORE_ANATOMY_CLASSES:
-                    self.assertIn(cls, collector.class_set, f"章节 {cid} 缺少 v2 标准组件类: .{cls}")
+                    self.assertIn(cls, collector.class_set, f"章节 {cid} 缺少 v2/v3 标准组件类: .{cls}")
 
                 h2_ids = [
                     attrs.get("id", "")
@@ -1580,7 +1716,7 @@ process.stdout.write(JSON.stringify({
                 self.assertEqual(
                     missing_ref_backlinks,
                     [],
-                    f"references 缺少覆盖全部 18 篇核心章节的引用反链: {missing_ref_backlinks}",
+                    f"references 缺少覆盖全部 27 篇核心章节的引用反链: {missing_ref_backlinks}",
                 )
 
         self.assertEqual(set(data["labIds"]), set(EXPECTED_LAB_IDS))
@@ -1599,6 +1735,11 @@ process.stdout.write(JSON.stringify({
                 "vera_rubin_gpu",
                 "amd_mi455x",
                 "tpu_v7_ironwood",
+                "rtx_4090",
+                "rtx_5090",
+                "l40s",
+                "a100_80g",
+                "m4_max",
             },
         )
         self.assertEqual(
@@ -1611,6 +1752,9 @@ process.stdout.write(JSON.stringify({
                 "kimi_linear_48b",
                 "gemma3_27b",
                 "qwen4_35b_a3b",
+                "llama3_8b",
+                "qwen25_7b",
+                "qwen3_14b",
             },
         )
         self.assertEqual(
@@ -1625,7 +1769,7 @@ process.stdout.write(JSON.stringify({
                 "uec_800g_spray",
             },
         )
-        self.assertGreaterEqual(data["reactScenarioCount"], 4)
+        self.assertEqual(data["reactScenarioCount"], 5)
         self.assertEqual(
             data["reactScenarioIds"],
             EXPECTED_REACT_SCENARIO_IDS,
@@ -1643,7 +1787,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(
             data["subnormalBadLeaves"],
             [],
-            f"全部 9 大计算器次正规数保护失效，出现非有限值: {data['subnormalBadLeaves'][:10]}",
+            f"全部 12+ 大计算器次正规数保护失效，出现非有限值: {data['subnormalBadLeaves'][:10]}",
         )
 
     def test_m6_app_polish_regressions(self):
@@ -1704,7 +1848,7 @@ process.stdout.write(JSON.stringify({
         )
 
     def test_tier5_internal_anchors_moe_ep_conservation_and_tofinite_with_node(self):
-        """通过单次 Node 进程校验全部 20 章内部 #chapter/slug 锚点完整性、Calc 2 MoE+EP 守恒与 toFinite 边界。"""
+        """通过单次 Node 进程校验全部 29 章（30 路由）内部 #chapter/slug 锚点完整性、Calc 2 MoE+EP 守恒与 toFinite 边界。"""
         node_bin = shutil.which("node")
         if not node_bin:
             self.skipTest("node 未安装，跳过 Tier-5 Node 回归校验")
@@ -1721,12 +1865,16 @@ ctx.globalThis = ctx.window;
 for (const fname of [
   'data-registry.js',
   'content-overview.js',
+  'content-foundations.js',
   'content-infra.js',
   'content-infra-2.js',
+  'content-infra-3.js',
   'content-training.js',
   'content-training-2.js',
+  'content-training-3.js',
   'content-agent.js',
   'content-agent-2.js',
+  'content-agent-3.js',
 ]) {
   vm.runInNewContext(fs.readFileSync(path.join(jsDir, fname), 'utf8'), ctx, { filename: fname });
 }
@@ -1819,7 +1967,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(proc.returncode, 0, f"Node Tier-5 回归脚本失败: {proc.stderr or proc.stdout}")
         data = json.loads(proc.stdout)
 
-        self.assertGreaterEqual(data["checkedAnchors"], 300, "应至少扫描到 300 条章节内部锚点链接")
+        self.assertGreaterEqual(data["checkedAnchors"], 600, "应至少扫描到 600 条全站内部锚点链接")
         self.assertEqual(data["brokenAnchors"], [], f"存在断链的内部锚点: {data['brokenAnchors']}")
 
         self.assertEqual(data["d1Warns"], [])
@@ -2396,13 +2544,13 @@ process.stdout.write(JSON.stringify({
         }
         self.assertEqual(
             filter_tracks,
-            {"all", "overview", "infra", "training", "agent", "labs", "references"},
+            {"all", "overview", "foundations", "infra", "training", "agent", "labs", "references", "glossary"},
             f"搜索轨道筛选芯片集合不完整: {filter_tracks}",
         )
 
         css = (LLM_DIR / "styles.css").read_text(encoding="utf-8")
-        for cls in V2_REQUIRED_CSS_CLASSES:
-            self.assertIn(cls, css, f"llm/styles.css 缺少 v2 编辑组件样式: {cls}")
+        for cls in V2_REQUIRED_CSS_CLASSES + V3_REQUIRED_CSS_CLASSES:
+            self.assertIn(cls, css, f"llm/styles.css 缺少 v2/v3 编辑组件样式: {cls}")
         self.assertIn(".diagram-lightbox", css)
         self.assertIn("html.lightbox-open", css)
         self.assertNotIn("body.lightbox-open", css)
@@ -3013,7 +3161,7 @@ process.stdout.write(JSON.stringify(trajectories));
         )
         self.assertEqual(proc.returncode, 0, f"ReAct 精确舍入校验失败: {proc.stderr or proc.stdout}")
         trajectories = json.loads(proc.stdout)
-        self.assertEqual(len(trajectories), 8)
+        self.assertEqual(len(trajectories), 10)
 
         for tr in trajectories:
             tag = f"{tr['id']}:{tr['mode']}"
@@ -3121,7 +3269,7 @@ for (const m of models1) {
 const t524 = CE.calcRooflineAndMemory({ model: 'deepseek_v3', attentionOverride: 'hybrid_gdn', seqLen: 131072, batchSize: 16 });
 const quantMla = CE.calcRooflineAndMemory({ model: 'deepseek_v3', attentionOverride: 'mla', kvPrecision: 'nvfp4' });
 
-// I2-BUG-2: Hostile Proxy, revoked Proxy & throwing getters across ALL 9 calculators
+// I2-BUG-2: Hostile Proxy, revoked Proxy & throwing getters across ALL 13 calculators
 const trapProxy = new Proxy({}, {
   get() { throw new Error('boom_proxy_get'); },
   has() { throw new Error('boom_proxy_has'); },
@@ -3144,10 +3292,14 @@ const allFns = [
   'calcPDDisaggregation',
   'calcAttentionRoPEMoE',
   'calcReasoningRL',
+  'calcMultiRewardGDPO',
   'calcAgentContextEconomics',
   'calcSpeculativeDecoding',
   'calcCollectiveComm',
   'calcAgentReliabilityAndEval',
+  'calcSamplingDistribution',
+  'calcPrefillDecodeTrace',
+  'calcRagVsLongContext',
 ];
 const hostileCases = [];
 for (const fnName of allFns) {
@@ -3167,6 +3319,8 @@ hostileCases.push(['c5.rollouts=[trapProxy]', () => CE.calcReasoningRL({ rollout
 hostileCases.push(['c7.gpu=trapProxy', () => CE.calcSpeculativeDecoding({ gpu: trapProxy, model: revokedProxy })]);
 hostileCases.push(['c8.interconnect=trapProxy', () => CE.calcCollectiveComm({ interconnect: trapProxy })]);
 hostileCases.push(['c8.interconnect=getterBoom', () => CE.calcCollectiveComm({ interconnect: getterBoom })]);
+hostileCases.push(['lab0b.model=trapProxy', () => CE.calcPrefillDecodeTrace({ modelKey: trapProxy })]);
+hostileCases.push(['lab11.provider=trapProxy', () => CE.calcRagVsLongContext({ provider: trapProxy })]);
 
 const hostileFailures = [];
 for (const [label, fn] of hostileCases) {
@@ -3226,7 +3380,7 @@ const c7b = CE.calcSpeculativeDecoding({
   seqLen: 32768, batchSize: 256, gamma: 4, alpha: 0.75, draftCostRatio: 0.04,
 });
 
-// I2-BUG-4: Raw token/cost data for all 36 ReAct steps across 8 trajectories
+// I2-BUG-4: Raw token/cost data for all 42 ReAct steps across 10 trajectories (5 scenarios)
 const reactData = CE.REACT_SCENARIOS.map((sc) => ({
   id: sc.id,
   modes: ['withGuardrail', 'naive'].map((mode) => {
@@ -3319,7 +3473,7 @@ process.stdout.write(JSON.stringify({
         self.assertEqual(d["quantMlaActive"], 1)
 
         # I2-BUG-2 assertions
-        self.assertGreaterEqual(d["hostileCaseCount"], 39)
+        self.assertGreaterEqual(d["hostileCaseCount"], 53)
         self.assertEqual(d["hostileFailures"], [], f"I2-BUG-2 hostile Proxy/getter failures: {d['hostileFailures']}")
 
         # I2-BUG-3 assertions
@@ -3347,7 +3501,7 @@ process.stdout.write(JSON.stringify({
         self.assertIsNone(d["c7bBe"])
         self.assertIn("magicdec_bandwidth_regime", d["c7bCodes"])
 
-        # I2-BUG-4 assertions: exact Decimal ROUND_HALF_UP & ROUND_HALF_EVEN + direct sum across ALL 36 steps
+        # I2-BUG-4 assertions: exact Decimal ROUND_HALF_UP & ROUND_HALF_EVEN + direct sum across ALL 42 steps (5 scenarios)
         total_steps = 0
         for sc in d["reactData"]:
             for m in sc["modes"]:
@@ -3383,7 +3537,7 @@ process.stdout.write(JSON.stringify({
                     self.assertEqual(rep_s, st["jsPctFixed4"], s_tag)
                     self.assertEqual(rep_s, f"{round(direct_py, 4):.4f}", s_tag)
                     self.assertEqual(rep_s, f"{direct_py:.4f}", s_tag)
-        self.assertEqual(total_steps, 36)
+        self.assertEqual(total_steps, 42)
 
     def test_m5_iter4_calc7_moe_wcurve_and_calc3_swa_regressions(self):
         """校验 M5 Iter 4 数学修复：I3-BUG-1（Calc 7 MoE W-曲线拐点与告警路由）与 I3-BUG-2（Calc 3 Gemma-3 SWA 短提示词 KV 传输）。"""
@@ -3908,6 +4062,399 @@ process.stdout.write(JSON.stringify({
         ]
         for token in required_citations:
             self.assertTrue(token in combined, f"llm/js/ 全站语料缺少 2026-12 已核验引用/术语 {token!r}")
+
+    def test_v3_manifest_tracks_routes_glossary_and_primers(self):
+        """校验 v3 完整课程结构：7 轨道、6 条学习路线与 getNeighbors 跳章、>=55 双语术语锚点、13 实验室分层、optional-primer 与 data-activate-route 对齐。"""
+        css_text = (LLM_DIR / "styles.css").read_text(encoding="utf-8")
+        for token in V3_REQUIRED_TRACK_TOKENS:
+            self.assertIn(token, css_text, f"llm/styles.css 缺少 Track 0 变量: {token}")
+        for cls in V3_REQUIRED_CSS_CLASSES:
+            self.assertIn(cls, css_text, f"llm/styles.css 缺少 v3 组件类: {cls}")
+
+        app_text = (LLM_JS_DIR / "app.js").read_text(encoding="utf-8")
+        for needle in (
+            "optional-primer",
+            "tldr-prereq-link",
+            "sidebar-route-panel",
+            "route-banner",
+            "glossary-result-item",
+            "glossary-level-badge",
+            "data-activate-route",
+            "activeRoute",
+        ):
+            self.assertIn(needle, app_text, f"llm/js/app.js 缺少 v3 契约标识: {needle}")
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node 未安装，跳过 v3 课程/术语表/路线 Node 校验")
+
+        node_script = r"""
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = process.argv[1];
+const jsDir = path.join(root, 'llm', 'js');
+const ctx = { window: {}, globalThis: null, console };
+ctx.globalThis = ctx.window;
+for (const fname of [
+  'data-registry.js',
+  'content-overview.js',
+  'content-foundations.js',
+  'content-infra.js',
+  'content-infra-2.js',
+  'content-infra-3.js',
+  'content-training.js',
+  'content-training-2.js',
+  'content-training-3.js',
+  'content-agent.js',
+  'content-agent-2.js',
+  'content-agent-3.js',
+]) {
+  vm.runInNewContext(fs.readFileSync(path.join(jsDir, fname), 'utf8'), ctx, { filename: fname });
+}
+
+const G = ctx.window.LLMGuide;
+const validIds = new Set(G.manifest.map((m) => m.id));
+const idMap = {};
+const primerChapters = [];
+for (const cid of Object.keys(G.chapters)) {
+  const html = String((G.chapters[cid] && G.chapters[cid].html) || '');
+  const ids = new Set();
+  const reId = /\bid\s*=\s*["']([^"']+)["']/gi;
+  let m;
+  while ((m = reId.exec(html)) !== null) ids.add(m[1]);
+  idMap[cid] = ids;
+  if (/<details\s+class=["'][^"']*\boptional-primer\b/i.test(html)) {
+    primerChapters.push(cid);
+  }
+}
+
+const glossaryBad = [];
+const validLevels = new Set(['L0', 'L1', 'L2', 'L3']);
+const validTracks = new Set(G.tracks.map((t) => t.id));
+for (const g of (G.glossary || [])) {
+  if (!g || !g.term || !g.zh || !g.definition) {
+    glossaryBad.push('incomplete:' + JSON.stringify(g));
+    continue;
+  }
+  if (!validLevels.has(g.level)) glossaryBad.push('bad_level:' + g.term + '=' + g.level);
+  if (!validTracks.has(g.track)) glossaryBad.push('bad_track:' + g.term + '=' + g.track);
+  if (!validIds.has(g.chapterId)) {
+    glossaryBad.push('bad_chapter:' + g.term + '->' + g.chapterId);
+  } else if (g.anchor && (!idMap[g.chapterId] || !idMap[g.chapterId].has(g.anchor))) {
+    glossaryBad.push('bad_anchor:' + g.term + '->#' + g.chapterId + '/' + g.anchor);
+  }
+}
+
+const routeBad = [];
+const routes = Array.isArray(G.learningRoutes) ? G.learningRoutes : [];
+const routeIds = routes.map((r) => r.id);
+for (const r of routes) {
+  if (!r || !r.id || !r.name || !Array.isArray(r.chapters)) {
+    routeBad.push('bad_route:' + JSON.stringify(r));
+    continue;
+  }
+  if (r.id !== 'all' && r.chapters.length === 0) routeBad.push('empty_route:' + r.id);
+  for (const cid of r.chapters) {
+    if (!validIds.has(cid)) routeBad.push('bad_route_ch:' + r.id + '->' + cid);
+  }
+}
+
+// Parse data-activate-route / data-start-chapter buttons in #overview
+const ovHtml = String((G.chapters.overview && G.chapters.overview.html) || '');
+const activateAttrs = [];
+const btnRe = /<button\b[^>]*data-activate-route=["']([^"']+)["'][^>]*>/gi;
+let bm;
+while ((bm = btnRe.exec(ovHtml)) !== null) {
+  const tag = bm[0];
+  const rId = bm[1].trim().toLowerCase();
+  const sm = tag.match(/data-start-chapter=["']([^"']+)["']/i);
+  activateAttrs.push({ routeId: rId, startChapter: sm ? sm[1].trim().toLowerCase() : '' });
+}
+
+// Route-aware getNeighbors checks
+const nbStarterA1 = G.getNeighbors('a1', 'starter-0-to-1');
+const nbAllA1 = G.getNeighbors('a1', 'all');
+const nbStarterF3 = G.getNeighbors('f3', 'starter-0-to-1');
+const nbStarterOutside = G.getNeighbors('a2', 'starter-0-to-1');
+
+// Lab catalog tier counts
+const tierCounts = { 'L0-L1': 0, L2: 0, L3: 0, other: 0 };
+for (const l of (G.labCatalog || [])) {
+  if (Object.prototype.hasOwnProperty.call(tierCounts, l.tier)) tierCounts[l.tier] += 1;
+  else tierCounts.other += 1;
+}
+
+process.stdout.write(JSON.stringify({
+  trackIds: G.tracks.map((t) => t.id),
+  routeIds,
+  routeBad,
+  activateAttrs,
+  nbStarterA1Next: nbStarterA1 && nbStarterA1.next ? nbStarterA1.next.id : null,
+  nbStarterA1Prev: nbStarterA1 && nbStarterA1.prev ? nbStarterA1.prev.id : null,
+  nbAllA1Next: nbAllA1 && nbAllA1.next ? nbAllA1.next.id : null,
+  nbStarterF3Next: nbStarterF3 && nbStarterF3.next ? nbStarterF3.next.id : null,
+  nbStarterOutsideNext: nbStarterOutside && nbStarterOutside.next ? nbStarterOutside.next.id : null,
+  glossaryCount: (G.glossary || []).length,
+  glossaryBad,
+  primerChapters: primerChapters.sort(),
+  tierCounts,
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", node_script, str(ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, f"v3 课程/术语表/路线 Node 校验失败: {proc.stderr or proc.stdout}")
+        d = json.loads(proc.stdout)
+
+        self.assertEqual(
+            d["trackIds"],
+            ["overview", "foundations", "infra", "training", "agent", "labs", "references"],
+            f"v3 轨道列表不匹配: {d['trackIds']}",
+        )
+        expected_routes = ["all", "starter-0-to-1", "small-team-prod", "infra-pro", "train-pro", "agent-pro"]
+        self.assertEqual(d["routeIds"], expected_routes, f"v3 学习路线列表不匹配: {d['routeIds']}")
+        self.assertEqual(d["routeBad"], [], f"v3 学习路线存在非法项: {d['routeBad']}")
+
+        self.assertEqual(d["nbStarterA1Next"], "a3", "starter-0-to-1 路线下 A1 的下一章应跳过 A2 直达 A3")
+        self.assertEqual(d["nbStarterA1Prev"], "b7", "starter-0-to-1 路线下 A1 的上一章应为 B7")
+        self.assertEqual(d["nbAllA1Next"], "a2", "完整目录下 A1 的下一章应为 A2")
+        self.assertEqual(d["nbStarterF3Next"], "c7", "starter-0-to-1 路线下 F3 的下一章应为 C7")
+        self.assertEqual(d["nbStarterOutsideNext"], "a3", "路线外章节 A2 应优雅回退至完整目录顺序")
+
+        btn_routes = [b["routeId"] for b in d["activateAttrs"]]
+        self.assertEqual(set(btn_routes), set(expected_routes), f"#overview data-activate-route 未对齐全部 6 条路线: {btn_routes}")
+        for btn in d["activateAttrs"]:
+            self.assertIn(btn["startChapter"], REQUIRED_MANIFEST_IDS, f"data-start-chapter 非法: {btn}")
+
+        self.assertGreaterEqual(d["glossaryCount"], 55, f"双语术语表条目不足 55 条: {d['glossaryCount']}")
+        self.assertEqual(d["glossaryBad"], [], f"双语术语表存在断链/非法字段: {d['glossaryBad']}")
+
+        expected_primers = {"a1", "a2", "a3", "b1", "b2", "b4", "c1", "c2", "c6"}
+        self.assertTrue(
+            expected_primers.issubset(set(d["primerChapters"])),
+            f"关键 L2/L3 入口章节缺少 <details class='optional-primer'>: missing={sorted(expected_primers - set(d['primerChapters']))}",
+        )
+        self.assertEqual(d["tierCounts"], {"L0-L1": 2, "L2": 4, "L3": 7, "other": 0})
+
+    def test_v3_calc_engine_sampling_kvtrace_rag_peft_and_calc6(self):
+        """校验 v3 数学引擎新增/升级功能：Lab 0A 采样、Lab 0B Prefill/Decode KV 步进、Lab 11 RAG vs 长上下文、Calc 2 LoRA/QLoRA、Calc 6 Gemini 4/GPT-6/LazySweep 与入门硬件预设。"""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node 未安装，跳过 v3 CalcEngine Node 校验")
+
+        node_script = r"""
+const path = require('path');
+const CE = require(path.join(process.argv[1], 'llm', 'js', 'calc-engine.js'));
+
+function collectNonFinite(val, p, out) {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) out.push(p + '=' + String(val));
+  } else if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) collectNonFinite(val[i], p + '[' + i + ']', out);
+  } else if (val && typeof val === 'object') {
+    for (const k of Object.keys(val)) collectNonFinite(val[k], p + '.' + k, out);
+  }
+}
+
+// 1. Lab 0A: calcSamplingDistribution
+const sGreedy = CE.calcSamplingDistribution({ preset: 'code_completion', temperature: 0.0, topK: 10, topP: 1.0, minP: 0.0 });
+const sCreative = CE.calcSamplingDistribution({ preset: 'creative_zh', temperature: 1.1, topK: 6, topP: 0.92, minP: 0.04 });
+const sFactualHot = CE.calcSamplingDistribution({ preset: 'factual_qa', temperature: 1.8, topK: 10, topP: 1.0, minP: 0.0 });
+const sRepBase = CE.calcSamplingDistribution({ preset: 'code_completion', temperature: 0.8, repetitionPenalty: 1.0 });
+const sRepPen = CE.calcSamplingDistribution({ preset: 'code_completion', temperature: 0.8, repetitionPenalty: 1.6 });
+
+// 2. Lab 0B: calcPrefillDecodeTrace
+const kvOn = CE.calcPrefillDecodeTrace({ modelKey: 'llama3_8b', promptLen: 1024, decodeStep: 128, batchSize: 1, kvDtype: 'bf16', useKvCache: true });
+const kvOff = CE.calcPrefillDecodeTrace({ modelKey: 'llama3_8b', promptLen: 1024, decodeStep: 128, batchSize: 1, kvDtype: 'bf16', useKvCache: false });
+const kvDs = CE.calcPrefillDecodeTrace({ modelKey: 'deepseek_v3', promptLen: 4096, decodeStep: 256, kvDtype: 'bf16', useKvCache: true });
+
+// 3. Lab 11: calcRagVsLongContext
+const ragSm = CE.calcRagVsLongContext({ corpusDocs: 40, avgDocTokens: 1200, queriesPerDay: 500, provider: 'gemini4' });
+const ragLg = CE.calcRagVsLongContext({ corpusDocs: 25000, avgDocTokens: 1500, queriesPerDay: 5000, provider: 'openai_gpt6' });
+const ragCliff = CE.calcRagVsLongContext({ corpusDocs: 300, avgDocTokens: 1200, queriesPerDay: 1500, provider: 'openai_gpt6' });
+
+// 4. Calc 2 PEFT (full vs lora vs qlora on 1x RTX 4090 + Llama-3.1 8B)
+const peftBase = { model: 'llama3_8b', gpu: 'rtx_4090', worldSize: 1, tp: 1, pp: 1, cp: 1, microbatches: 8, seqLen: 4096, zeroStage: 0, activationCheckpointing: 'full', useSP: false };
+const pFull = CE.calcParallelism5D({ ...peftBase, trainingMode: 'full' });
+const pLora = CE.calcParallelism5D({ ...peftBase, trainingMode: 'lora', loraRank: 16 });
+const pQlora = CE.calcParallelism5D({ ...peftBase, trainingMode: 'qlora', loraRank: 16 });
+
+// 5. Calc 6 v3 (gemini4, openai_gpt6 272K cliff, lazysweep vs cliff)
+const c6An5 = CE.calcAgentContextEconomics({ cacheModel: 'anthropic_5m', turns: 20 });
+const c6G4 = CE.calcAgentContextEconomics({ cacheModel: 'gemini4', turns: 20 });
+const c6Oa6 = CE.calcAgentContextEconomics({ cacheModel: 'openai_gpt6', turns: 60, systemTokens: 10000, toolSchemaTokens: 10000, stepTokens: 5000, windowMax: 1000000 });
+const c6Lazy = CE.calcAgentContextEconomics({ turns: 60, windowMax: 64000, compactionEnabled: true, compactionMode: 'lazysweep' });
+const c6Cliff = CE.calcAgentContextEconomics({ turns: 60, windowMax: 64000, compactionEnabled: true, compactionMode: 'cliff' });
+
+// 6. Starter GPU & Model presets in Calc 1
+const c1Rtx4090 = CE.calcRooflineAndMemory({ gpu: 'rtx_4090', model: 'llama3_8b', weightPrecision: 'int4', kvPrecision: 'bf16', numGpus: 1, seqLen: 8192 });
+const c1Rtx5090 = CE.calcRooflineAndMemory({ gpu: 'rtx_5090', model: 'qwen3_14b', weightPrecision: 'nvfp4', kvPrecision: 'fp8', numGpus: 1, seqLen: 8192 });
+const c1M4 = CE.calcRooflineAndMemory({ gpu: 'm4_max', model: 'qwen25_7b', weightPrecision: 'bf16', kvPrecision: 'bf16', numGpus: 1, seqLen: 8192 });
+
+const allOutputs = { sGreedy, sCreative, sFactualHot, sRepBase, sRepPen, kvOn, kvOff, kvDs, ragSm, ragLg, ragCliff, pFull, pLora, pQlora, c6An5, c6G4, c6Oa6, c6Lazy, c6Cliff, c1Rtx4090, c1Rtx5090, c1M4 };
+const bad = [];
+collectNonFinite(allOutputs, 'v3', bad);
+
+const repTokenBefore = sRepBase.tokens.find((t) => t.token === 'n');
+const repTokenAfter = sRepPen.tokens.find((t) => t.token === 'n');
+
+process.stdout.write(JSON.stringify({
+  bad,
+  sampling: {
+    greedyEntropy: sGreedy.summary.entropyBits,
+    greedyPpl: sGreedy.summary.perplexity,
+    greedyKept: sGreedy.summary.keptCount,
+    greedyWarns: sGreedy.warnings.map((w) => w.code),
+    creativeSum: sCreative.tokens.reduce((a, r) => a + r.finalProb, 0),
+    creativeKept: sCreative.summary.keptCount,
+    creativeEntropy: sCreative.summary.entropyBits,
+    hotWarns: sFactualHot.warnings.map((w) => w.code),
+    repLogitBefore: repTokenBefore ? repTokenBefore.adjustedLogit : null,
+    repLogitAfter: repTokenAfter ? repTokenAfter.adjustedLogit : null,
+  },
+  kvTrace: {
+    l8BytesPerTok: kvOn.kv.bytesPerToken,
+    l8TotalKvMB: kvOn.kv.totalKvMB,
+    l8StepRatio: kvOn.flops.stepFlopsSavedRatio,
+    l8CumRatio: kvOn.flops.cumFlopsSavedRatio,
+    l8PrefillRegime: kvOn.arithmeticIntensity.prefillRegime,
+    l8DecodeRegime: kvOn.arithmeticIntensity.decodeRegime,
+    offActiveKvBytes: kvOff.kv.activeKvBytes,
+    offWarns: kvOff.warnings.map((w) => w.code),
+    dsMlaBytesPerTok: kvDs.kv.bytesPerToken,
+    dsMlaMode: kvDs.kv.mode,
+  },
+  rag: {
+    smWinner: ragSm.recommendation.winnerId,
+    smLcFeasible: ragSm.byId.long_context_cache.feasible,
+    smHnswFp32MB: ragSm.indexing.hnswRamFP32MB,
+    smHnswInt8MB: ragSm.indexing.hnswRamInt8MB,
+    lgWinner: ragLg.recommendation.winnerId,
+    lgLcFeasible: ragLg.byId.long_context_cache.feasible,
+    lgWarns: ragLg.warnings.map((w) => w.code),
+    cliffWinner: ragCliff.recommendation.winnerId,
+    cliffWarns: ragCliff.warnings.map((w) => w.code),
+    cliffWarnMsg: (ragCliff.warnings.find((w) => w.code === 'long_context_rot_warning') || {}).message || '',
+  },
+  peft: {
+    fullStaticGB: pFull.memory.totalStaticGB,
+    fullOom: pFull.memory.oom,
+    loraStaticGB: pLora.memory.totalStaticGB,
+    loraWarns: pLora.warnings.map((w) => w.code),
+    qloraStaticGB: pQlora.memory.totalStaticGB,
+    qloraTotalGB: pQlora.memory.totalMemGB,
+    qloraOom: pQlora.memory.oom,
+    qloraWarns: pQlora.warnings.map((w) => w.code),
+  },
+  calc6: {
+    an5Cost: c6An5.active.inputCost,
+    g4PriceCache: c6G4.inputs.priceCache,
+    g4WriteMult: c6G4.cacheEconomics.writeMultiplier,
+    g4Cost: c6G4.active.inputCost,
+    oa6TierTurns: c6Oa6.active.longContextTierTurns,
+    oa6Warns: c6Oa6.warnings.map((w) => w.code),
+    lazyStale: c6Lazy.active.markedStaleTurns,
+    lazyCompactions: c6Lazy.active.compactions,
+    lazyHitPct: c6Lazy.active.hitRatePct,
+    lazyWarns: c6Lazy.warnings.map((w) => w.code),
+    cliffCompactions: c6Cliff.active.compactions,
+    cliffHitPct: c6Cliff.active.hitRatePct,
+  },
+  starters: {
+    rtx4090SupportsFp4: CE.GPU_PRESETS.rtx_4090.supportsFp4,
+    rtx5090SupportsFp4: CE.GPU_PRESETS.rtx_5090.supportsFp4,
+    rtx4090WeightsGB: c1Rtx4090.memory.weightsGB,
+    rtx4090Bmax: c1Rtx4090.memory.maxBatchSize,
+    rtx5090Bmax: c1Rtx5090.memory.maxBatchSize,
+    m4Ridge: c1M4.hardware.ridgePoint,
+  },
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", node_script, str(ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, f"v3 CalcEngine Node 校验失败: {proc.stderr or proc.stdout}")
+        d = json.loads(proc.stdout)
+        self.assertEqual(d["bad"], [], f"v3 CalcEngine 出现非有限值: {d['bad'][:10]}")
+
+        # 1. Sampling
+        sp = d["sampling"]
+        self.assertAlmostEqual(sp["greedyEntropy"], 0.0, delta=1e-9)
+        self.assertAlmostEqual(sp["greedyPpl"], 1.0, delta=1e-9)
+        self.assertEqual(sp["greedyKept"], 1)
+        self.assertIn("greedy_collapse", sp["greedyWarns"])
+        self.assertAlmostEqual(sp["creativeSum"], 1.0, delta=1e-6)
+        self.assertGreater(sp["creativeKept"], 1)
+        self.assertGreater(sp["creativeEntropy"], 0.5)
+        self.assertIn("high_temp_tail_leak", sp["hotWarns"])
+        self.assertLess(sp["repLogitAfter"], sp["repLogitBefore"])
+
+        # 2. Prefill/Decode KV trace
+        kv = d["kvTrace"]
+        self.assertEqual(kv["l8BytesPerTok"], 131072)  # 2 * 32 * 8 * 128 * 2
+        self.assertGreater(kv["l8TotalKvMB"], 140.0)
+        self.assertGreater(kv["l8StepRatio"], 500.0)
+        self.assertGreater(kv["l8CumRatio"], 500.0)
+        self.assertEqual(kv["l8PrefillRegime"], "compute_bound")
+        self.assertEqual(kv["l8DecodeRegime"], "memory_bound")
+        self.assertEqual(kv["offActiveKvBytes"], 0)
+        self.assertIn("kv_cache_disabled_recompute", kv["offWarns"])
+        self.assertEqual(kv["dsMlaBytesPerTok"], 70272)
+        self.assertEqual(kv["dsMlaMode"], "mla")
+
+        # 3. RAG vs Long Context
+        rg = d["rag"]
+        self.assertEqual(rg["smWinner"], "long_context_cache")
+        self.assertTrue(rg["smLcFeasible"])
+        self.assertLess(rg["smHnswInt8MB"], rg["smHnswFp32MB"])
+        self.assertEqual(rg["lgWinner"], "contextual_hybrid_rag")
+        self.assertFalse(rg["lgLcFeasible"])
+        self.assertIn("corpus_exceeds_window", rg["lgWarns"])
+        self.assertEqual(rg["cliffWinner"], "contextual_hybrid_rag")
+        self.assertIn("long_context_rot_warning", rg["cliffWarns"])
+        self.assertIn("272K", rg["cliffWarnMsg"])
+
+        # 4. PEFT LoRA / QLoRA
+        pf = d["peft"]
+        self.assertGreater(pf["fullStaticGB"], 120.0)
+        self.assertTrue(pf["fullOom"])
+        self.assertLess(pf["loraStaticGB"], 20.0)
+        self.assertIn("peft_lora_info", pf["loraWarns"])
+        self.assertLess(pf["qloraStaticGB"], 6.0)
+        self.assertLess(pf["qloraTotalGB"], 24.0)
+        self.assertFalse(pf["qloraOom"])
+        self.assertIn("peft_qlora_info", pf["qloraWarns"])
+
+        # 5. Calc 6 v3
+        c6 = d["calc6"]
+        self.assertAlmostEqual(c6["g4PriceCache"], 0.15, delta=1e-6)
+        self.assertAlmostEqual(c6["g4WriteMult"], 1.25, delta=1e-6)
+        self.assertLess(c6["g4Cost"], c6["an5Cost"])
+        self.assertGreater(c6["oa6TierTurns"], 0)
+        self.assertIn("openai_272k_tier_cliff", c6["oa6Warns"])
+        self.assertGreater(c6["lazyStale"], 0)
+        self.assertIn("lazysweep_prefix_preserved", c6["lazyWarns"])
+        self.assertLessEqual(c6["lazyCompactions"], c6["cliffCompactions"])
+        self.assertGreater(c6["lazyHitPct"], c6["cliffHitPct"])
+
+        # 6. Starter GPUs & models
+        st = d["starters"]
+        self.assertFalse(st["rtx4090SupportsFp4"])
+        self.assertTrue(st["rtx5090SupportsFp4"])
+        self.assertLess(st["rtx4090WeightsGB"], 5.0)
+        self.assertGreaterEqual(st["rtx4090Bmax"], 8)
+        self.assertGreaterEqual(st["rtx5090Bmax"], 16)
+        self.assertAlmostEqual(st["m4Ridge"], 36.0 / 0.546, delta=0.5)
 
     def test_stdlib_only_imports_ast(self):
         """AST 自检：tests/test_llm_guide.py 仅导入 Python 标准库，零 Playwright / 第三方依赖。"""

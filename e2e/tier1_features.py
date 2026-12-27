@@ -1,12 +1,12 @@
-"""Tier 1: Opaque-Box Feature Coverage Suite v2 (183 Tests: T1_001 - T1_183).
+"""Tier 1: Opaque-Box Feature Coverage Suite v3 (237 Tests: T1_001 - T1_237).
 
-Category-partitioned happy-path coverage across all 24 deliverable features in PROJECT.md §3 & §5:
-- Area 1A (T1_001-T1_011): Endpoint, Root Integration, Assets, Zero Errors, v1+v2 Shell & JS Registry (11)
-- Area 1B (T1_012-T1_034): Canonical Routing (21 Routes), Deep Links (<details> auto-open) & Code UI (23)
-- Area 1C (T1_035-T1_044): Module 0 v2 (4 Roles, 4 Tables, 1-Turn Anatomy) & Annotated #references (10)
-- Area 1D (T1_045-T1_116): 18 Core Chapters x 4 (Anatomy, >=9K CJK Depth, SVG Semantics, Frontier Topics) (72)
-- Area 1E (T1_117-T1_174): Calc Engine Exports, Presets, 27 v1 + 19 v2 Golden Tests, 11 Mounts & 10-Tab #labs (58)
-- Area 1F (T1_175-T1_183): CI 15-JS Gate, 12-Script Order, Stdlib Unittest, Zero-CDN & v2 CSS Hygiene (9)
+Category-partitioned happy-path coverage across all v1/v2/v3 deliverable features:
+- Area 1A (T1_001-T1_011): Endpoint, Root Integration, Assets, Zero Errors, v1+v2+v3 Shell & JS Registry (11)
+- Area 1B (T1_012-T1_034 + T1_184-T1_192): Canonical Routing (30 Routes), Deep Links (<details> auto-open) & Code UI (32)
+- Area 1C (T1_035-T1_044): Module 0 v3 (6 Learning Routes, 4 Tables, 1-Turn Anatomy) & Annotated #references (10)
+- Area 1D (T1_045-T1_116 + T1_193-T1_228): 27 Core Chapters x 4 (Anatomy, CJK Depth, SVG Semantics, Topics) (108)
+- Area 1E (T1_117-T1_174 + T1_229-T1_237): Calc Engine Exports, Presets, v1+v2+v3 Golden Tests, 16 Mounts & 13-Tab #labs (67)
+- Area 1F (T1_175-T1_183): CI 20-JS Gate, 17-Script Order, Stdlib Unittest, Zero-CDN & v3 CSS Hygiene (9)
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ from .common import (
     CONTRACTED_SHELL_IDS,
     CONTRACTED_V2_COMPONENT_CLASSES,
     CONTRACTED_V2_SHELL_IDS,
+    CONTRACTED_V3_COMPONENT_CLASSES,
     CORE_CHAPTERS,
+    DEFAULT_HUB_LAB_ID,
     DESC_AGENT_PASS_AT_K,
     DESC_AGENT_PASS_POW_K,
     DESC_AGENT_P_STEP_REQ,
@@ -94,9 +96,12 @@ from .common import (
     DESC_STATIC_MEM,
     DESC_TIS_WEIGHT,
     DESC_YARN_ATTN_SCALE,
+    FOUNDATION_CHAPTERS,
     HUB_LAB_MOUNT_SELECTOR,
     MIN_CORE_CHAPTER_CJK,
+    MIN_FOUNDATION_CHAPTER_CJK,
     NEW_V2_CHAPTERS,
+    NEW_V3_CHAPTERS,
     QUANT_MATH_CHAPTERS,
     REQUIRED_CALC_FUNCTIONS,
     REQUIRED_GPU_PRESETS,
@@ -588,15 +593,25 @@ def t1_036_overview_role_based_reading_paths(session: TestSession) -> None:
     internal_links = page.evaluate(
         """() => Array.from(document.querySelectorAll('#chapter-content a[href^="#"]'))
             .map(a => a.getAttribute('href') || '')
-            .filter(h => /^#[abc][1-6](?:\\/|$)/.test(h))
+            .filter(h => /^#[fabc][1-8](?:\\/|$)/.test(h))
             .map(h => h.slice(1).split('/')[0])"""
     )
     unique_ch = set(internal_links)
-    assert len(unique_ch) >= 6, (
-        f"Expected >= 6 distinct internal chapter links in #overview role paths, got {sorted(unique_ch)}"
+    assert len(unique_ch) >= 12, (
+        f"Expected >= 12 distinct internal chapter links in #overview role paths, got {sorted(unique_ch)}"
     )
     assert any(ch in unique_ch for ch in NEW_V2_CHAPTERS), (
         f"Overview role paths should link into v2 chapters {NEW_V2_CHAPTERS}, saw {sorted(unique_ch)}"
+    )
+    assert any(ch in unique_ch for ch in NEW_V3_CHAPTERS), (
+        f"Overview role paths should link into v3 chapters {NEW_V3_CHAPTERS}, saw {sorted(unique_ch)}"
+    )
+    route_btns = page.evaluate(
+        """() => Array.from(document.querySelectorAll('#chapter-content [data-activate-route]'))
+            .map(b => (b.getAttribute('data-activate-route') || '').trim().toLowerCase())"""
+    )
+    assert {"all", "starter-0-to-1", "small-team-prod", "infra-pro", "train-pro", "agent-pro"}.issubset(set(route_btns)), (
+        f"#overview missing data-activate-route buttons for all 6 learning routes: {route_btns}"
     )
     assert_clean_page(tel, "T1_036")
 
@@ -767,18 +782,19 @@ def t1_044_references_citing_chapter_backlinks(session: TestSession) -> None:
     backlinks = page.evaluate(
         """() => Array.from(document.querySelectorAll('#chapter-content a[href^="#"]'))
             .map(a => (a.getAttribute('href') || '').trim())
-            .filter(h => /^#[abc][1-6](?:\\/|$)/.test(h))
+            .filter(h => /^#[fabc][1-8](?:\\/|$)/.test(h))
             .map(h => h.slice(1).split('/')[0])"""
     )
     unique_ch = set(backlinks)
-    assert len(unique_ch) >= 12, (
-        f"#references missing citing-chapter backlinks across curriculum (expected >= 12 chapters, got {sorted(unique_ch)})"
+    assert len(unique_ch) >= 20, (
+        f"#references missing citing-chapter backlinks across v3 curriculum (expected >= 20 chapters, got {sorted(unique_ch)})"
     )
+    has_f = any(c.startswith("f") for c in unique_ch)
     has_a = any(c.startswith("a") for c in unique_ch)
     has_b = any(c.startswith("b") for c in unique_ch)
     has_c = any(c.startswith("c") for c in unique_ch)
-    assert has_a and has_b and has_c, (
-        f"#references backlinks must span Tracks A, B, and C: got {sorted(unique_ch)}"
+    assert has_f and has_a and has_b and has_c, (
+        f"#references backlinks must span Track 0 (F) and Tracks A, B, C: got {sorted(unique_ch)}"
     )
     assert_clean_page(tel, "T1_044")
 
@@ -788,6 +804,24 @@ def t1_044_references_citing_chapter_backlinks(session: TestSession) -> None:
 # ---------------------------------------------------------------------------
 
 CHAPTER_TOPIC_GROUPS: dict[str, list[list[str]]] = {
+    "f1": [
+        [r"BPE|Byte-?Level", r"Unigram|SentencePiece|tiktoken", r"Fertility|字节"],
+        [r"词表|Vocabulary", r"Chat\s*Template|ChatML|apply_chat_template", r"BOS|EOS|im_start|im_end"],
+        [r"Logits|Softmax", r"Temperature|温度", r"Top-?k", r"Top-?p|Nucleus", r"Min-?p"],
+        [r"Repetition|Presence|Frequency|惩罚", r"logprobs|seed"],
+    ],
+    "f2": [
+        [r"Decoder-?Only|Transformer", r"Embedding|RMSNorm|Pre-?LN", r"Causal|因果掩码|Softmax"],
+        [r"Teacher\s*Forcing|交叉熵|Cross-?Entropy", r"Perplexity|PPL", r"BPB|bits-?per-?byte", r"ln\(V\)|ln\(v\)"],
+        [r"Prefill", r"Decode", r"KV[\s-]*Cache", r"O\(S[²2]\)|O\(S\^2\)|二次"],
+        [r"MHA", r"GQA", r"MLA"],
+    ],
+    "f3": [
+        [r"SM|Warp|Tensor\s*Core", r"HBM", r"SRAM|Shared\s*Memory", r"CUDA\s*Stream|PCIe"],
+        [r"2\s*M\s*N\s*K|2MNK|GEMM", r"算术强度|Arithmetic\s*Intensity", r"Roofline|屋顶线"],
+        [r"IEEE-?754|FP32", r"FP16", r"BF16", r"FP8|E4M3|E5M2", r"INT4|NF4"],
+        [r"vllm\s*serve|vLLM", r"Triton|vector_add", r"tool_calls|Tool"],
+    ],
     "a1": [
         [r"H100", r"H200", r"B200|GB200|GB300|Blackwell"],
         [r"Vera\s*Rubin|Rubin", r"HBM4|19\.2\s*TB/s", r"NVLink\s*6|3\.0\s*TB/s|exp2"],
@@ -829,6 +863,18 @@ CHAPTER_TOPIC_GROUPS: dict[str, list[list[str]]] = {
         [r"Straggler|掉队", r"Link Flap|链路抖动|光模块|FEC"],
         [r"nsys|Nsight Systems", r"ncu|Nsight Compute", r"Warp Stall|Scoreboard|SOL", r"Kineto|PyTorch Profiler", r"Flight Recorder"],
         [r"Goodput", r"ETTR", r"MFU", r"Young-?Daly|Checkpoint|检查点"],
+    ],
+    "a7": [
+        [r"Kubernetes|K8s", r"MIG", r"MPS", r"DRA|LeaderWorkerSet|LWS"],
+        [r"InferencePool|EPP|llm-?d", r"KEDA|Prometheus", r"gpu_cache_usage|num_requests_waiting"],
+        [r"FastSafetensors|Streamer|Tensorizer", r"cuda-?checkpoint|CRIU|Sleep\s*Mode"],
+        [r"SSE|X-Accel-Buffering", r"RPM|TPM|令牌桶", r"Circuit\s*Breaker|熔断", r"LiteLLM|Envoy"],
+        [r"Poisson|Coordinated\s*Omission", r"GenAI-?Perf|GuideLLM|vllm\s*bench", r"TEE|机密计算"],
+    ],
+    "a8": [
+        [r"llama\.cpp|llama-?server", r"GGUF|Q4_K_M|imatrix", r"Ollama", r"MLX|Unified\s*Memory|统一内存"],
+        [r"M4\s*Max|RTX\s*4090|RTX\s*5090", r"AWQ|GPTQ|Marlin", r"llm-?compressor|校准"],
+        [r"VLM|多模态", r"SigLIP|ViT", r"AnyRes", r"E-?P-?D|视觉\s*Token"],
     ],
     "b1": [
         [r"RMSNorm", r"SwiGLU", r"QK-?Norm", r"ResFormer|Value Residual|值残差", r"Soft-?Cap|软截断"],
@@ -872,6 +918,17 @@ CHAPTER_TOPIC_GROUPS: dict[str, list[list[str]]] = {
         [r"Weight-?Sync|权重同步|NCCL|CUDA IPC", r"TIS|Truncated Importance Sampling|截断重要性采样", r"Bounded Staleness|有界陈旧|陈旧度"],
         [r"Test-?Time|测试时计算|TTS", r"Snell", r"Best-?of-?N|BoN|Majority Voting|多数投票", r"Tree Search|PRM|MCTS", r"s1|Budget Forcing|预算强制", r"DeepConf"],
     ],
+    "b7": [
+        [r"DDP", r"autocast|no_sync|clip_grad_norm", r"Sanity\s*Check|ln\(V\)"],
+        [r"LoRA", r"rsLoRA", r"QLoRA|NF4", r"DoRA", r"merge_and_unload"],
+        [r"Assistant-?Only|-100", r"TRL|LLaMA-?Factory|Unsloth|Axolotl"],
+        [r"Bradley-?Terry|Reward\s*Model", r"Constitutional\s*AI|RLAIF|XSTest|OR-?Bench"],
+    ],
+    "b8": [
+        [r"BPB|Bits-?Per-?Byte", r"lm-?eval-?harness|LightEval|EvalPlus", r"MMLU-?Pro|GPQA|IFEval|RULER"],
+        [r"SigLIP", r"AnyRes|NaViT", r"M-?RoPE", r"Encoder-?Free|Projector"],
+        [r"EMA|SWA|Model\s*Soups", r"SLERP", r"TIES|DARE", r"Sparse\s*Upcycling|Upcycling"],
+    ],
     "c1": [
         [r"Agent\s*=\s*LLM|Model\s*\+\s*Harness|Harness", r"提议者|渐进式披露|只增不改|最小\s*diff|可回滚", r"Scaffold Effect|脚手架效应|40[×x]"],
         [r"Interleaved Thinking|交替思考|思考块", r"signature|redacted_thinking", r"thoughtSignature", r"reasoning_content|encrypted_content"],
@@ -909,6 +966,18 @@ CHAPTER_TOPIC_GROUPS: dict[str, list[list[str]]] = {
         [r"pass@k|pass@5", r"pass\^?k|pass\^?5", r"Cohen|κ|kappa", r"Rogan[–—\-\s]+Gladen", r"Insights Generator"],
         [r"OpenTelemetry|OTel", r"gen_ai\.", r"invoke_agent|execute_tool", r"Development|不稳定|薄适配层|适配层"],
         [r"Lethal Trifecta|致命三要素|Rule of Two|OWASP", r"EchoLeak|CVE-2025-32711", r"Supabase|GitHub MCP|Replit", r"CaMeL", r"P-?LLM|Q-?LLM|能力|Capability|HITL|93%"],
+    ],
+    "c7": [
+        [r"tool_calls|tool_call_id", r"response_format|json_schema|Pydantic", r"ReAct"],
+        [r"Docling|MinerU|LlamaParse", r"Pre-?filtering|Post-?filtering|AST|Tree-?sitter"],
+        [r"ColBERT|Cross-?Encoder|BGE-?M3", r"HNSW|pgvector|Qdrant|Milvus"],
+        [r"BM25|RRF", r"Contextual\s*Retrieval|HyDE", r"ACL|RBAC", r"Recall@K|MRR|NDCG|RAGAS|Faithfulness"],
+    ],
+    "c8": [
+        [r"SSE|Last-Event-ID|AG-?UI|Vercel\s*AI\s*SDK", r"AbortController|is_disconnected|tool_result|悬空"],
+        [r"Guardrails|Llama\s*Guard|NeMo", r"Presidio|PII", r"RFC\s*8693|OBO"],
+        [r"Cascading|Circuit\s*Breaker|熔断", r"LiteLLM|Portkey|FinOps"],
+        [r"PydanticAI|LangGraph|Agents\s*SDK|Google\s*ADK", r"pytest|Axial\s*Coding|Capstone"],
     ],
 }
 
@@ -1074,8 +1143,9 @@ def _assert_chapter_depth(session: TestSession, ch_id: str) -> None:
             return { cjkCount, codeBlockLines, refCount };
         }"""
     )
-    assert d["cjkCount"] >= MIN_CORE_CHAPTER_CJK, (
-        f"[{ch_id}] Thin chapter: visible CJK count {d['cjkCount']} < {MIN_CORE_CHAPTER_CJK} floor"
+    min_cjk = MIN_FOUNDATION_CHAPTER_CJK if ch_id in FOUNDATION_CHAPTERS else MIN_CORE_CHAPTER_CJK
+    assert d["cjkCount"] >= min_cjk, (
+        f"[{ch_id}] Thin chapter: visible CJK count {d['cjkCount']} < {min_cjk} floor"
     )
     blocks = d["codeBlockLines"]
     assert len(blocks) >= 2, f"[{ch_id}] Expected >= 2 chapter code blocks, got {blocks}"
@@ -2839,10 +2909,10 @@ def t1_172_labs_hub_tab_switching_all_10_and_v2_mutations(session: TestSession) 
         goto_llm(page, session.base_url, "labs")
         tabs = get_hub_lab_tabs(page)
         cnt = tabs.count()
-        assert cnt >= len(REQUIRED_LAB_IDS), f"Expected >= 10 tabs in #labs, got {cnt}"
+        assert cnt >= len(REQUIRED_LAB_IDS), f"Expected >= {len(REQUIRED_LAB_IDS)} tabs in #labs, got {cnt}"
         seen_texts_tail: list[str] = []
         seen_all_ids: set[str] = set()
-        mutated_v2: set[str] = set()
+        mutated_v2_v3: set[str] = set()
         for idx in range(cnt):
             tab = tabs.nth(idx)
             tab.click()
@@ -2855,18 +2925,18 @@ def t1_172_labs_hub_tab_switching_all_10_and_v2_mutations(session: TestSession) 
                     f"Expected single visible .lab-card on hub tab {idx} ({lid})"
                 )
                 seen_texts_tail.append(capture_lab_snapshot(mount)["full_text"])
-            if lid in {"calc-7", "calc-8", "calc-9"}:
+            if lid in {"calc-7", "calc-8", "calc-9", "lab-sampling", "lab-kv-trace", "lab-rag"}:
                 mount = assert_lab_mounted(page, HUB_LAB_MOUNT_SELECTOR, lid)
                 mutate_lab_and_assert_reactive(mount, lid)
-                mutated_v2.add(lid)
-        assert len(set(seen_texts_tail)) >= 5, (
-            f"Switching tabs 6-10 did not render >= 5 distinct lab widgets ({len(set(seen_texts_tail))})"
+                mutated_v2_v3.add(lid)
+        assert len(set(seen_texts_tail)) >= 8, (
+            f"Switching tail tabs did not render >= 8 distinct lab widgets ({len(set(seen_texts_tail))})"
         )
         assert set(REQUIRED_LAB_IDS).issubset(seen_all_ids), (
             f"#labs hub missing required lab(s): expected {REQUIRED_LAB_IDS}, saw {sorted(seen_all_ids)}"
         )
-        assert mutated_v2 == {"calc-7", "calc-8", "calc-9"}, (
-            f"#labs hub did not mutate all 3 v2 calculators: mutated={sorted(mutated_v2)}"
+        assert mutated_v2_v3 == {"calc-7", "calc-8", "calc-9", "lab-sampling", "lab-kv-trace", "lab-rag"}, (
+            f"#labs hub did not mutate all 6 v2+v3 calculators: mutated={sorted(mutated_v2_v3)}"
         )
         assert_clean_page(tel, "T1_172")
 
@@ -2930,7 +3000,7 @@ def t1_174_labs_live_dom_v2_calcs_7_8_9_reactive(session: TestSession) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Area 1F: CI 15-JS Gate, 12-Script Order, Stdlib Unittest & v2 CSS Hygiene
+# Area 1F: CI 20-JS Gate, 17-Script Order, Stdlib Unittest & v3 CSS Hygiene
 # ---------------------------------------------------------------------------
 
 def t1_175_node_check_existing_repo_js(session: TestSession) -> None:
@@ -2953,7 +3023,7 @@ def t1_176_node_check_all_12_llm_js_files(session: TestSession) -> None:
     assert js_dir.is_dir(), f"Missing directory {js_dir}"
     for fname in REQUIRED_LLM_JS_FILES:
         fpath = js_dir / fname
-        assert fpath.is_file(), f"Missing required v2 JS module: {fpath}"
+        assert fpath.is_file(), f"Missing required v3 JS module: {fpath}"
     all_js = sorted(js_dir.glob("*.js"))
     assert len(all_js) >= len(REQUIRED_LLM_JS_FILES)
     for fpath in all_js:
@@ -3060,9 +3130,10 @@ def t1_182_css_contract_tokens_v2_components_and_hygiene(session: TestSession) -
     required_tokens = [
         "--diag-bg", "--diag-ink", "--diag-line", "--diag-blue",
         "--diag-green", "--diag-amber", "--diag-coral", "--diag-slate",
+        "--track-foundations", "--track-foundations-ink", "--track-foundations-soft",
     ]
     missing_tokens = [t for t in required_tokens if t not in css]
-    assert not missing_tokens, f"llm/styles.css missing contracted diagram tokens: {missing_tokens}"
+    assert not missing_tokens, f"llm/styles.css missing contracted diagram/track tokens: {missing_tokens}"
 
     required_v1_classes = [
         ".diagram-scroll", ".tech-diagram", ".reading-guide", ".problem-opener",
@@ -3082,6 +3153,8 @@ def t1_182_css_contract_tokens_v2_components_and_hygiene(session: TestSession) -
     ]
     missing_v2 = [c for c in required_v2_classes if c not in css]
     assert not missing_v2, f"llm/styles.css missing v2 component classes: {missing_v2}"
+    missing_v3 = [f".{c}" for c in CONTRACTED_V3_COMPONENT_CLASSES if f".{c}" not in css]
+    assert not missing_v3, f"llm/styles.css missing v3 component classes: {missing_v3}"
     assert ("#diagram-lightbox" in css) or (".diagram-lightbox" in css), (
         "llm/styles.css missing #diagram-lightbox / .diagram-lightbox rule"
     )
@@ -3130,10 +3203,130 @@ def t1_183_external_links_safe_noopener_and_no_js_href(session: TestSession) -> 
 
 
 # ---------------------------------------------------------------------------
-# Tier 1 Registry (Exact 183 Tests: T1_001 - T1_183)
+# Area 1G: v3 Embedded Chapter Lab Mounts, Pure Math Goldens & Hub Tier Filters
+# ---------------------------------------------------------------------------
+
+def t1_229_lab_mount_f1_lab_sampling(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "f1", lab_mount_selector("lab-sampling"), "lab-sampling")
+
+
+def t1_230_lab_mount_f2_lab_kv_trace(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "f2", lab_mount_selector("lab-kv-trace"), "lab-kv-trace")
+
+
+def t1_231_lab_mount_f3_calc1_starter(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "f3")
+        mount = assert_lab_mounted(page, lab_mount_selector("calc-1", "starter"), "calc-1")
+        gpu_val = mount.locator('[data-control="gpu"]').input_value()
+        model_val = mount.locator('[data-control="model"]').input_value()
+        assert gpu_val == "rtx_4090" and model_val == "llama3_8b", (
+            f"#f3 Calc 1 starter did not default to rtx_4090 + llama3_8b: gpu={gpu_val!r}, model={model_val!r}"
+        )
+        mutate_lab_and_assert_reactive(mount, "calc-1")
+        assert_clean_page(tel, "T1_231")
+
+
+def t1_232_lab_mount_b7_calc2_peft(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "b7")
+        mount = assert_lab_mounted(page, lab_mount_selector("calc-2", "peft"), "calc-2")
+        mode_val = mount.locator('[data-control="trainingMode"]').input_value()
+        assert mode_val in {"qlora", "lora"}, f"#b7 Calc 2 peft mode did not start in PEFT mode: {mode_val!r}"
+        mutate_lab_and_assert_reactive(mount, "calc-2")
+        assert_clean_page(tel, "T1_232")
+
+
+def t1_233_lab_mount_c7_lab_rag(session: TestSession) -> None:
+    _assert_chapter_lab_mount_and_mutation(session, "c7", lab_mount_selector("lab-rag"), "lab-rag")
+
+
+def t1_234_v3_math_sampling_and_kv_trace_goldens(session: TestSession) -> None:
+    g = calc_call(session.root_dir, "calcSamplingDistribution", {"preset": "code_completion", "temperature": 0.0})["result"]
+    assert abs(g["summary"]["entropyBits"]) < 1e-9 and abs(g["summary"]["perplexity"] - 1.0) < 1e-9
+    cr = calc_call(session.root_dir, "calcSamplingDistribution", {"preset": "creative_zh", "temperature": 1.1, "topK": 6, "topP": 0.92, "minP": 0.04})["result"]
+    assert abs(sum(r["finalProb"] for r in cr["tokens"]) - 1.0) < 1e-6 and cr["summary"]["keptCount"] > 1
+
+    kv_on = calc_call(session.root_dir, "calcPrefillDecodeTrace", {"modelKey": "llama3_8b", "promptLen": 1024, "decodeStep": 128, "kvDtype": "bf16", "useKvCache": True})["result"]
+    kv_off = calc_call(session.root_dir, "calcPrefillDecodeTrace", {"modelKey": "llama3_8b", "promptLen": 1024, "decodeStep": 128, "kvDtype": "bf16", "useKvCache": False})["result"]
+    assert kv_on["kv"]["bytesPerToken"] == 131072
+    assert kv_on["flops"]["stepFlopsSavedRatio"] > 500.0
+    assert kv_off["kv"]["activeKvBytes"] == 0
+    assert any(w["code"] == "kv_cache_disabled_recompute" for w in kv_off["warnings"])
+
+
+def t1_235_v3_math_rag_peft_and_calc6_goldens(session: TestSession) -> None:
+    sm = calc_call(session.root_dir, "calcRagVsLongContext", {"corpusDocs": 40, "avgDocTokens": 1200, "queriesPerDay": 500, "provider": "gemini4"})["result"]
+    lg = calc_call(session.root_dir, "calcRagVsLongContext", {"corpusDocs": 25000, "avgDocTokens": 1500, "queriesPerDay": 5000, "provider": "openai_gpt6"})["result"]
+    assert sm["recommendation"]["winnerId"] == "long_context_cache" and sm["byId"]["long_context_cache"]["feasible"]
+    assert lg["recommendation"]["winnerId"] == "contextual_hybrid_rag" and not lg["byId"]["long_context_cache"]["feasible"]
+    assert lg["indexing"]["hnswRamInt8GB"] < lg["indexing"]["hnswRamFP32GB"]
+
+    p_full = calc_call(session.root_dir, "calcParallelism5D", {"model": "llama3_8b", "gpu": "rtx_4090", "worldSize": 1, "tp": 1, "pp": 1, "cp": 1, "microbatches": 8, "seqLen": 4096, "zeroStage": 0, "activationCheckpointing": "full", "useSP": False, "trainingMode": "full"})["result"]
+    p_qlora = calc_call(session.root_dir, "calcParallelism5D", {"model": "llama3_8b", "gpu": "rtx_4090", "worldSize": 1, "tp": 1, "pp": 1, "cp": 1, "microbatches": 8, "seqLen": 4096, "zeroStage": 0, "activationCheckpointing": "full", "useSP": False, "trainingMode": "qlora", "loraRank": 16})["result"]
+    assert p_full["memory"]["oom"] and not p_qlora["memory"]["oom"] and p_qlora["memory"]["totalMemGB"] < 24.0
+
+    c6_g4 = calc_call(session.root_dir, "calcAgentContextEconomics", {"cacheModel": "gemini4", "turns": 20})["result"]
+    c6_oa6 = calc_call(session.root_dir, "calcAgentContextEconomics", {"cacheModel": "openai_gpt6", "turns": 60, "systemTokens": 10000, "toolSchemaTokens": 10000, "stepTokens": 5000, "windowMax": 1000000})["result"]
+    c6_lazy = calc_call(session.root_dir, "calcAgentContextEconomics", {"turns": 60, "windowMax": 64000, "compactionEnabled": True, "compactionMode": "lazysweep"})["result"]
+    assert abs(c6_g4["inputs"]["priceCache"] - 0.15) < 1e-6
+    assert c6_oa6["active"]["longContextTierTurns"] > 0
+    assert c6_lazy["active"]["markedStaleTurns"] > 0
+
+
+def t1_236_v3_labs_hub_tier_filters_and_guide_box(session: TestSession) -> None:
+    with session.isolated_page() as (page, tel):
+        goto_llm(page, session.base_url, "labs")
+        # Default bare #labs mounts lab-sampling (LAB 0A) with .lab-guide-box
+        page.wait_for_selector(f'#hub-tab-{DEFAULT_HUB_LAB_ID}[aria-selected="true"]', timeout=3000)
+        assert page.locator("#hub-panel-stage .lab-guide-box").count() >= 1, "Missing .lab-guide-box in #labs stage"
+        # Verify tier filter chip counts (13 / 2 / 4 / 7)
+        for tier, expected_cnt in (("all", 13), ("L0-L1", 2), ("L2", 4), ("L3", 7)):
+            chip = page.locator(f'.lab-tier-chip[data-tier-filter="{tier}"]')
+            chip.wait_for(state="visible", timeout=3000)
+            chip.click()
+            assert chip.get_attribute("aria-pressed") == "true"
+            vis_tabs = page.locator('#chapter-content [data-role="hub-tablist"] [data-lab-tab]:visible').count()
+            vis_cards = page.locator('#chapter-content [data-role="hub-directory"] [data-lab-card]:visible').count()
+            assert vis_tabs == expected_cnt and vis_cards == expected_cnt, (
+                f"Tier filter {tier!r} expected {expected_cnt} visible tabs/cards, got tabs={vis_tabs}, cards={vis_cards}"
+            )
+            assert page.locator("#hub-panel-stage .lab-guide-box").count() >= 1
+        assert_clean_page(tel, "T1_236")
+
+
+def t1_237_v3_glossary_and_routes_namespace_contract(session: TestSession) -> None:
+    page, tel = session.get_readonly_page()
+    goto_llm(page, session.base_url, "overview")
+    info = page.evaluate(
+        """() => {
+            const g = window.LLMGuide;
+            return {
+                version: g.version,
+                trackIds: (g.tracks || []).map(t => t.id),
+                routeIds: (g.learningRoutes || []).map(r => r.id),
+                glossaryCount: Array.isArray(g.glossary) ? g.glossary.length : 0,
+                a1NextStarter: g.getNeighbors('a1', 'starter-0-to-1')?.next?.id || null,
+                a1NextAll: g.getNeighbors('a1', 'all')?.next?.id || null,
+            };
+        }"""
+    )
+    assert info["version"] == "3.0.0", info
+    assert info["trackIds"] == ["overview", "foundations", "infra", "training", "agent", "labs", "references"], info
+    assert info["routeIds"] == ["all", "starter-0-to-1", "small-team-prod", "infra-pro", "train-pro", "agent-pro"], info
+    assert info["glossaryCount"] >= 55, info
+    assert info["a1NextStarter"] == "a3" and info["a1NextAll"] == "a2", info
+    assert_clean_page(tel, "T1_237")
+
+
+# ---------------------------------------------------------------------------
+# Tier 1 Registry (Exact 237 Tests: T1_001 - T1_237)
 # ---------------------------------------------------------------------------
 
 def get_tier1_tests() -> list[TestCase]:
+    v2_canonical_routes = [r for r in CANONICAL_ROUTES if r not in NEW_V3_CHAPTERS]
+    v2_core_chapters = [c for c in CORE_CHAPTERS if c not in NEW_V3_CHAPTERS]
+
     tests: list[TestCase] = [
         # Area 1A (11: T1_001 - T1_011)
         make_test(1, "T1_001_root_nav_link_present", "Root / displays #nav-llm-guide .app-link pointing to llm/", t1_001_root_nav_link_present),
@@ -3141,16 +3334,16 @@ def get_tier1_tests() -> list[TestCase]:
         make_test(1, "T1_003_llm_back_to_home_roundtrip", "Clicking #back-to-home on /llm/ returns cleanly to /", t1_003_llm_back_to_home_roundtrip),
         make_test(1, "T1_004_relative_favicon_and_assets_http200", "Relative favicon ../assets/icon.svg and all local assets return HTTP 200", t1_004_relative_favicon_and_assets_http200),
         make_test(1, "T1_005_zero_cdn_and_network_errors_initial", "Initial loads of / and /llm/ have zero external CDNs and zero errors", t1_005_zero_cdn_and_network_errors_initial),
-        make_test(1, "T1_006_window_llmguide_namespace_contract", "window.LLMGuide exposes all v2 §5.3 contract properties (21 routes, 18 chapters, 10 labs)", t1_006_window_llmguide_namespace_contract),
-        make_test(1, "T1_007_shell_dom_controls_contract", "All 22 preserved §5.2 shell DOM IDs exist in /llm/", t1_007_shell_dom_controls_contract),
-        make_test(1, "T1_008_v2_shell_lightbox_and_search_filters_contract", "All 5 v2 shell IDs (#diagram-lightbox + #search-track-filters 7 chips) exist", t1_008_v2_shell_lightbox_and_search_filters_contract),
-        make_test(1, "T1_009_sidebar_contains_all_21_routes", "Left sidebar #chapter-nav contains all 21 canonical route links", t1_009_sidebar_contains_all_21_routes),
+        make_test(1, "T1_006_window_llmguide_namespace_contract", "window.LLMGuide exposes all v3 contract properties (30 routes, 27 chapters, 13 labs)", t1_006_window_llmguide_namespace_contract),
+        make_test(1, "T1_007_shell_dom_controls_contract", "All 22 preserved shell DOM IDs exist in /llm/", t1_007_shell_dom_controls_contract),
+        make_test(1, "T1_008_v2_shell_lightbox_and_search_filters_contract", "All 5 v2/v3 shell IDs (#diagram-lightbox + #search-track-filters 9 chips) exist", t1_008_v2_shell_lightbox_and_search_filters_contract),
+        make_test(1, "T1_009_sidebar_contains_all_21_routes", "Left sidebar #chapter-nav contains all 30 canonical route links", t1_009_sidebar_contains_all_21_routes),
         make_test(1, "T1_010_anti_fouc_head_script_present", "llm/index.html <head> includes anti-FOUC inline theme script", t1_010_anti_fouc_head_script_present, needs_browser=False),
-        make_test(1, "T1_011_static_html_and_code_escaping_integrity", "Zero raw <h1>/<script> in chapter HTML and properly escaped code blocks across 18 chapters", t1_011_static_html_and_code_escaping_integrity),
+        make_test(1, "T1_011_static_html_and_code_escaping_integrity", "Zero raw <h1>/<script> in chapter HTML and properly escaped code blocks across 27 chapters", t1_011_static_html_and_code_escaping_integrity),
     ]
 
-    # Area 1B (21 route tests: T1_012 - T1_032 + T1_033 + T1_034 = 23)
-    for idx, route in enumerate(CANONICAL_ROUTES, start=12):
+    # Area 1B (21 preserved route tests: T1_012 - T1_032 + T1_033 + T1_034 = 23)
+    for idx, route in enumerate(v2_canonical_routes, start=12):
         tid = f"T1_{idx:03d}_route_{route}"
         tests.append(
             make_test(
@@ -3165,7 +3358,7 @@ def get_tier1_tests() -> list[TestCase]:
         make_test(1, "T1_034_code_block_syntax_highlight_and_copy_ui", "Code blocks on a2, a5, b1, b6, c1, c3 have copy buttons and syntax highlighting", t1_034_code_block_syntax_highlight_and_copy_ui),
         # Area 1C (10: T1_035 - T1_044)
         make_test(1, "T1_035_overview_unifying_stack_thesis", "#overview articulates unifying Infra->Training->Agent stack thesis", t1_035_overview_unifying_stack_thesis),
-        make_test(1, "T1_036_overview_role_based_reading_paths", "#overview presents 4 role tracks with >= 6 distinct chapter links incl. v2 chapters", t1_036_overview_role_based_reading_paths),
+        make_test(1, "T1_036_overview_role_based_reading_paths", "#overview presents 6 interactive learning routes with chapter links incl. v2/v3 chapters", t1_036_overview_role_based_reading_paths),
         make_test(1, "T1_037_overview_key_numbers_table", "#overview displays 4-table 2026 Key Numbers matrix (Vera Rubin, Firecracker, XGrammar, GB/GiB)", t1_037_overview_key_numbers_table),
         make_test(1, "T1_038_overview_end_to_end_turn_anatomy", "#overview displays End-to-End 1-Turn Agent Anatomy SVG & .step-timeline", t1_038_overview_end_to_end_turn_anatomy),
         make_test(1, "T1_039_overview_bojie_li_methodology_reference", "#overview references Bojie Li's two books and core methodology", t1_039_overview_bojie_li_methodology_reference),
@@ -3173,18 +3366,18 @@ def get_tier1_tests() -> list[TestCase]:
         make_test(1, "T1_041_references_bibtex_entries_both_books", "#references includes valid @book BibTeX citations for both books", t1_041_references_bibtex_entries_both_books),
         make_test(1, "T1_042_references_colophon_and_translated_books", "#references includes Apache-2.0 colophon & 2025 translated books disambiguation", t1_042_references_colophon_and_translated_books),
         make_test(1, "T1_043_references_primary_source_index", "#references lists >= 20 distinct primary-source papers & official specs", t1_043_references_primary_source_index),
-        make_test(1, "T1_044_references_citing_chapter_backlinks", "#references provides citing-chapter backlinks spanning Tracks A, B & C", t1_044_references_citing_chapter_backlinks),
+        make_test(1, "T1_044_references_citing_chapter_backlinks", "#references provides citing-chapter backlinks spanning Track 0 (F) & Tracks A, B, C", t1_044_references_citing_chapter_backlinks),
     ])
 
-    # Area 1D (72 tests: T1_045 - T1_116 = 4 x 18 core chapters)
+    # Area 1D (72 preserved tests: T1_045 - T1_116 = 4 x 18 v2 core chapters)
     num = 45
-    for ch in CORE_CHAPTERS:
+    for ch in v2_core_chapters:
         tests.append(
-            make_test(1, f"T1_{num:03d}_{ch}_anatomy", f"Chapter {ch} conforms to v2 pedagogical anatomy (.chapter-tldr, .runbook-box, .formula-card, >=2 SVGs)", lambda s, c=ch: _assert_chapter_anatomy(s, c))
+            make_test(1, f"T1_{num:03d}_{ch}_anatomy", f"Chapter {ch} conforms to v2/v3 pedagogical anatomy (.chapter-tldr, .runbook-box, .formula-card, >=2 SVGs)", lambda s, c=ch: _assert_chapter_anatomy(s, c))
         )
         num += 1
         tests.append(
-            make_test(1, f"T1_{num:03d}_{ch}_depth", f"Chapter {ch} meets v2 non-thinness depth floor (>=9,000 visible CJK, >=2 substantial code blocks, >=8 refs)", lambda s, c=ch: _assert_chapter_depth(s, c))
+            make_test(1, f"T1_{num:03d}_{ch}_depth", f"Chapter {ch} meets non-thinness depth floor (>=9,000 visible CJK, >=2 substantial code blocks, >=8 refs)", lambda s, c=ch: _assert_chapter_depth(s, c))
         )
         num += 1
         tests.append(
@@ -3192,15 +3385,15 @@ def get_tier1_tests() -> list[TestCase]:
         )
         num += 1
         tests.append(
-            make_test(1, f"T1_{num:03d}_{ch}_topics", f"Chapter {ch} covers all contracted v2 2025-2026 frontier topics", lambda s, c=ch: _assert_chapter_topics(s, c))
+            make_test(1, f"T1_{num:03d}_{ch}_topics", f"Chapter {ch} covers all contracted 2025-2026 frontier topics", lambda s, c=ch: _assert_chapter_topics(s, c))
         )
         num += 1
 
     # Area 1E (58 tests: T1_117 - T1_174)
     tests.extend([
-        make_test(1, "T1_117_calc_engine_umd_exports", "calc-engine.js exports all 9 calculator functions & preset objects in Node", t1_117_calc_engine_umd_exports, needs_browser=False),
-        make_test(1, "T1_118_calc_engine_gpu_and_model_presets", "GPU_PRESETS (6) and MODEL_PRESETS (6) expose all contracted v2 keys & positive specs", t1_118_calc_engine_gpu_and_model_presets, needs_browser=False),
-        make_test(1, "T1_119_react_scenarios_contract", "REACT_SCENARIOS exposes all 4 contracted scenarios with >=3 steps & withGuardrail/naive ablation", t1_119_react_scenarios_contract, needs_browser=False),
+        make_test(1, "T1_117_calc_engine_umd_exports", "calc-engine.js exports all 13 calculator functions & preset objects in Node", t1_117_calc_engine_umd_exports, needs_browser=False),
+        make_test(1, "T1_118_calc_engine_gpu_and_model_presets", "GPU_PRESETS (13) and MODEL_PRESETS (10) expose all contracted v3 keys & positive specs", t1_118_calc_engine_gpu_and_model_presets, needs_browser=False),
+        make_test(1, "T1_119_react_scenarios_contract", "REACT_SCENARIOS exposes all 5 contracted scenarios with >=3 steps & withGuardrail/naive ablation", t1_119_react_scenarios_contract, needs_browser=False),
         # Preserved v1 golden vectors (20 tests: T1_120 - T1_139)
         make_test(1, "T1_120_calc1_ridge_h100_sxm_dense", "Calc 1 golden dense ridge points for h100_sxm BF16/FP8", t1_120_calc1_ridge_h100_sxm_dense, needs_browser=False),
         make_test(1, "T1_121_calc1_ridge_h200_sxm_dense", "Calc 1 golden dense ridge points for h200_sxm BF16/FP8", t1_121_calc1_ridge_h200_sxm_dense, needs_browser=False),
@@ -3242,7 +3435,7 @@ def get_tier1_tests() -> list[TestCase]:
         make_test(1, "T1_156_calc8_comm_vector_8e_alltoall_transports", "Calc 8 Vector 8E All-to-All DeepEP (87.5us) < UCCL-EP (92.2us) < NCCL (125.4us) < RoCEv2 (174.3us)", t1_156_calc8_comm_vector_8e_alltoall_transports, needs_browser=False),
         make_test(1, "T1_157_calc9_agent_reliability_vectors_9a_9b", "Calc 9 Vectors 9A (XGrammar 1.83x pass^5 lift) & 9B (tau-bench 99.97% vs 32.77%)", t1_157_calc9_agent_reliability_vectors_9a_9b, needs_browser=False),
         make_test(1, "T1_158_calc9_judge_calibration_vector_9c_and_guard", "Calc 9 Vector 9C Cohen's kappa=0.7347, Rogan-Gladen=53.33% & Sens+Spec<=1.0 guard", t1_158_calc9_judge_calibration_vector_9c_and_guard, needs_browser=False),
-        # 11 Embedded Chapter Lab Slots (T1_159 - T1_169)
+        # 11 Preserved Embedded Chapter Lab Slots (T1_159 - T1_169)
         make_test(1, "T1_159_lab_mount_a1_calc1_roofline", "Live browser mounts & mutates calc-1 (roofline) inside #a1", t1_159_lab_mount_a1_calc1_roofline),
         make_test(1, "T1_160_lab_mount_a3_calc1_kv", "Live browser mounts & mutates calc-1 (kv) inside #a3", t1_160_lab_mount_a3_calc1_kv),
         make_test(1, "T1_161_lab_mount_a4_calc3_pd", "Live browser mounts & mutates calc-3 inside #a4 (dual-lab chapter)", t1_161_lab_mount_a4_calc3_pd),
@@ -3254,22 +3447,69 @@ def get_tier1_tests() -> list[TestCase]:
         make_test(1, "T1_167_lab_mount_c1_react_stepper", "Live browser mounts & steps react-stepper inside #c1", t1_167_lab_mount_c1_react_stepper),
         make_test(1, "T1_168_lab_mount_c2_calc6_context", "Live browser mounts & mutates calc-6 inside #c2", t1_168_lab_mount_c2_calc6_context),
         make_test(1, "T1_169_lab_mount_c6_calc9_eval", "Live browser mounts & mutates calc-9 (Agent Reliability & Judge Calibration) inside #c6", t1_169_lab_mount_c6_calc9_eval),
-        # 10-Tab #labs Hub & Live DOM Agreement (T1_170 - T1_174)
-        make_test(1, "T1_170_labs_hub_renders_all_10_tabs", "#labs hub renders >= 10 distinct tabs and initial lab card", t1_170_labs_hub_renders_all_10_tabs),
+        # 13-Tab #labs Hub & Live DOM Agreement (T1_170 - T1_174)
+        make_test(1, "T1_170_labs_hub_renders_all_10_tabs", "#labs hub renders all 13 distinct tabs and initial lab card", t1_170_labs_hub_renders_all_10_tabs),
         make_test(1, "T1_171_labs_hub_tab_switching_first_5", "#labs hub tab switching renders 5 distinct widgets for tabs 1-5", t1_171_labs_hub_tab_switching_first_5),
-        make_test(1, "T1_172_labs_hub_tab_switching_all_10_and_v2_mutations", "#labs hub covers all 10 REQUIRED_LAB_IDS and mutates calc-7/8/9 cleanly", t1_172_labs_hub_tab_switching_all_10_and_v2_mutations),
+        make_test(1, "T1_172_labs_hub_tab_switching_all_10_and_v2_mutations", "#labs hub covers all 13 REQUIRED_LAB_IDS and mutates v2+v3 labs cleanly", t1_172_labs_hub_tab_switching_all_10_and_v2_mutations),
         make_test(1, "T1_173_labs_live_dom_golden_agreement_v1", "Live browser DOM for calc-1 & calc-6 agrees with dense/KV golden numbers", t1_173_labs_live_dom_golden_agreement_v1),
         make_test(1, "T1_174_labs_live_dom_v2_calcs_7_8_9_reactive", "Live browser DOM for calc-7 (#a4), calc-8 (#a5) & calc-9 (#c6) renders KPIs, SVG & mutates reactively", t1_174_labs_live_dom_v2_calcs_7_8_9_reactive),
         # Area 1F (9 tests: T1_175 - T1_183)
         make_test(1, "T1_175_node_check_existing_repo_js", "node --check passes on existing repo JS files (app.js, sw.js, trending.js)", t1_175_node_check_existing_repo_js, needs_browser=False),
-        make_test(1, "T1_176_node_check_all_12_llm_js_files", "All 12 contracted llm/js/*.js files exist and pass node --check", t1_176_node_check_all_12_llm_js_files, needs_browser=False),
-        make_test(1, "T1_177_llm_index_html_12_defer_scripts_order", "llm/index.html has zero static <h1> and exact 12 <script defer> tags in §5.3 order", t1_177_llm_index_html_12_defer_scripts_order, needs_browser=False),
-        make_test(1, "T1_178_ci_workflow_gates_all_15_js_files", ".github/workflows/ci.yml gates unittest + all 15 JS files (incl. 12 llm/js/*.js) with node --check", t1_178_ci_workflow_gates_all_15_js_files, needs_browser=False),
+        make_test(1, "T1_176_node_check_all_12_llm_js_files", "All 17 contracted llm/js/*.js files exist and pass node --check", t1_176_node_check_all_12_llm_js_files, needs_browser=False),
+        make_test(1, "T1_177_llm_index_html_12_defer_scripts_order", "llm/index.html has zero static <h1> and exact 17 <script defer> tags in v3 order", t1_177_llm_index_html_12_defer_scripts_order, needs_browser=False),
+        make_test(1, "T1_178_ci_workflow_gates_all_15_js_files", ".github/workflows/ci.yml gates unittest + all 20 JS files (incl. 17 llm/js/*.js) with node --check", t1_178_ci_workflow_gates_all_15_js_files, needs_browser=False),
         make_test(1, "T1_179_stdlib_unittest_zero_playwright_imports", "tests/test_llm_guide.py AST-verified zero third-party/Playwright imports", t1_179_stdlib_unittest_zero_playwright_imports, needs_browser=False),
         make_test(1, "T1_180_stdlib_unittest_passes_standalone", "python3 -m unittest discover -s tests -p test_llm_guide.py -t . passes", t1_180_stdlib_unittest_passes_standalone, needs_browser=False),
         make_test(1, "T1_181_zero_external_cdn_patterns_in_llm_sources", "Zero external CDN script/link/@import patterns in llm/ static sources", t1_181_zero_external_cdn_patterns_in_llm_sources, needs_browser=False),
-        make_test(1, "T1_182_css_contract_tokens_v2_components_and_hygiene", "llm/styles.css defines all v1+v2 tokens/classes with zero purple hexes, bare svg{} or body scroll locks", t1_182_css_contract_tokens_v2_components_and_hygiene, needs_browser=False),
-        make_test(1, "T1_183_external_links_safe_noopener_and_no_js_href", "External target=_blank links across all 21 routes have rel='noopener noreferrer' and zero javascript: hrefs", t1_183_external_links_safe_noopener_and_no_js_href),
+        make_test(1, "T1_182_css_contract_tokens_v2_components_and_hygiene", "llm/styles.css defines all v1+v2+v3 tokens/classes with zero purple hexes, bare svg{} or body scroll locks", t1_182_css_contract_tokens_v2_components_and_hygiene, needs_browser=False),
+        make_test(1, "T1_183_external_links_safe_noopener_and_no_js_href", "External target=_blank links across all 30 routes have rel='noopener noreferrer' and zero javascript: hrefs", t1_183_external_links_safe_noopener_and_no_js_href),
     ])
-    assert len(tests) == 183, f"Expected exactly 183 Tier 1 tests, got {len(tests)}"
+
+    # Area 1G: v3 Expansion (54 tests: T1_184 - T1_237)
+    # 9 new v3 routes (T1_184 - T1_192)
+    v3_num = 184
+    for route in NEW_V3_CHAPTERS:
+        tests.append(
+            make_test(
+                1,
+                f"T1_{v3_num:03d}_route_{route}",
+                f"Canonical v3 route #{route} renders single h1, active nav, TOC, pager & zero errors",
+                lambda s, r=route: _assert_canonical_route(s, r),
+            )
+        )
+        v3_num += 1
+
+    # 9 new v3 chapters x 4 (T1_193 - T1_228)
+    for ch in NEW_V3_CHAPTERS:
+        floor_lbl = ">=5,000" if ch in FOUNDATION_CHAPTERS else ">=9,000"
+        tests.append(
+            make_test(1, f"T1_{v3_num:03d}_{ch}_anatomy", f"v3 Chapter {ch} conforms to pedagogical anatomy (.chapter-tldr, .runbook-box, .formula-card, >=2 SVGs)", lambda s, c=ch: _assert_chapter_anatomy(s, c))
+        )
+        v3_num += 1
+        tests.append(
+            make_test(1, f"T1_{v3_num:03d}_{ch}_depth", f"v3 Chapter {ch} meets depth floor ({floor_lbl} visible CJK, >=2 substantial code blocks, >=8 refs)", lambda s, c=ch: _assert_chapter_depth(s, c))
+        )
+        v3_num += 1
+        tests.append(
+            make_test(1, f"T1_{v3_num:03d}_{ch}_svg_semantics", f"v3 Chapter {ch} inline SVG diagrams (>=2) satisfy semantic, >=11px & var(--diag-*) checks", lambda s, c=ch: _assert_chapter_svg_semantics(s, c))
+        )
+        v3_num += 1
+        tests.append(
+            make_test(1, f"T1_{v3_num:03d}_{ch}_topics", f"v3 Chapter {ch} covers all contracted L0-L2 topics", lambda s, c=ch: _assert_chapter_topics(s, c))
+        )
+        v3_num += 1
+
+    # 5 new embedded mounts + 2 v3 math goldens + Labs Hub tier filters + v3 namespace contract (T1_229 - T1_237)
+    tests.extend([
+        make_test(1, "T1_229_lab_mount_f1_lab_sampling", "Live browser mounts & mutates lab-sampling (LAB 0A) inside #f1", t1_229_lab_mount_f1_lab_sampling),
+        make_test(1, "T1_230_lab_mount_f2_lab_kv_trace", "Live browser mounts & mutates lab-kv-trace (LAB 0B) inside #f2", t1_230_lab_mount_f2_lab_kv_trace),
+        make_test(1, "T1_231_lab_mount_f3_calc1_starter", "Live browser mounts calc-1 (starter: RTX 4090 + Llama-3.1 8B) & mutates inside #f3", t1_231_lab_mount_f3_calc1_starter),
+        make_test(1, "T1_232_lab_mount_b7_calc2_peft", "Live browser mounts calc-2 (peft: QLoRA/LoRA) & mutates inside #b7", t1_232_lab_mount_b7_calc2_peft),
+        make_test(1, "T1_233_lab_mount_c7_lab_rag", "Live browser mounts & mutates lab-rag (LAB 11) inside #c7", t1_233_lab_mount_c7_lab_rag),
+        make_test(1, "T1_234_v3_math_sampling_and_kv_trace_goldens", "CalcEngine v3 calcSamplingDistribution & calcPrefillDecodeTrace golden checks", t1_234_v3_math_sampling_and_kv_trace_goldens, needs_browser=False),
+        make_test(1, "T1_235_v3_math_rag_peft_and_calc6_goldens", "CalcEngine v3 calcRagVsLongContext, Calc 2 PEFT QLoRA & Calc 6 Gemini 4/GPT-6/LazySweep goldens", t1_235_v3_math_rag_peft_and_calc6_goldens, needs_browser=False),
+        make_test(1, "T1_236_v3_labs_hub_tier_filters_and_guide_box", "#labs hub defaults to lab-sampling, renders .lab-guide-box & filters 13/2/4/7 tiers accurately", t1_236_v3_labs_hub_tier_filters_and_guide_box),
+        make_test(1, "T1_237_v3_glossary_and_routes_namespace_contract", "window.LLMGuide exposes v3.0.0, 7 tracks, 6 learning routes, >=55 glossary entries & route-aware getNeighbors", t1_237_v3_glossary_and_routes_namespace_contract),
+    ])
+    assert len(tests) == 237, f"Expected exactly 237 Tier 1 tests, got {len(tests)}"
     return tests

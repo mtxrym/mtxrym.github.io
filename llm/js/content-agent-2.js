@@ -1810,6 +1810,18 @@
     '  </ul>',
     '</div>',
 
+    '<details class="optional-primer">',
+    '  <summary><span class="primer-badge">前置补课</span> 团队刚从 0 起步搭建评测？先跑通 Day-1 50 条 Trace + pytest 门禁与基础模型评测，再进阶 Cohen’s κ 与 CaMeL</summary>',
+    '  <div class="optional-primer-body">',
+    '    <p>本章聚焦后饱和前沿榜单效度审计、<code>pass^k</code> 复利代数、<code>Cohen&rsquo;s &kappa;</code> / Rogan–Gladen 裁判纠偏与可证明信息流安全。如果你的团队还处于从 0 建立第一套回归评测集的阶段，建议先结合以下两站落地：</p>',
+    '    <ul>',
+    '      <li><a class="cross-link" href="#c8/c8-day1-eval-capstone">↗ C8 · 中小团队 Day-1 评测迭代闭环</a>：先人工精读 50–100 条真实 Trace 做 Open/Axial Coding 错误分类，优先写出确定性 <code>pytest</code> 断言并接入 GitHub Actions PR 门禁。</li>',
+    '      <li><a class="cross-link" href="#b8">↗ B8 · 通用 LLM 评测体系（Base / Instruct / BPB）</a>：补齐词表无关 <code>BPB</code>、<code>lm-eval-harness</code> 与底座模型能力雷达的选型基线。</li>',
+    '    </ul>',
+    '    <p>当你已具备稳定的黄金回归集并准备引入大规模 LLM-as-a-Judge 与企业零信任防线时，本章将提供完整的统计与安全标尺。</p>',
+    '  </div>',
+    '</details>',
+
     '<div class="problem-opener">',
     '  <p class="problem-opener-label">OPENING ENGINEERING PUZZLE · 为何离线 99.5% 过关的 Agent 上线客诉爆表、大盘一夜断链、一封未点击邮件窃走全库机密？</p>',
     '  <p><strong>三起 2025–2026 真实生产冲击，迫使行业彻底重写了 Agent 上线验收标准：</strong>第一起是“离线虚高、线上雪崩”——某 15 步运维 Agent 单步语义准确率达 <code>98%</code>、无约束解码仅偶尔出现 <code>0.8%</code> 语法错，离线用 <code>pass@5</code> 跑出高达 <strong><code>99.51%</code></strong> 的亮眼战报，团队满怀信心全量上线，结果真实客户连续 5 次调用全部成功的概率（<strong><code>pass^5</code></strong>）竟惨跌至 <strong><code>12.03%</code></strong>；更讽刺的是，团队还用未校准的 LLM 裁判在无标签流量上测出 <code>55.0%</code> 通过率，却不知道裁判本身存在 <code>15%</code> 假阳率，经 Rogan–Gladen 纠偏后真实通过率只有 <strong><code>53.33%</code></strong>。第二起是“可观测一夜致盲”——团队把尚处 <code>Development</code> 不稳定阶段的 OpenTelemetry <code>gen_ai.*</code> 属性名直接硬编码进了 40 张计费与 SLO 告警仪表盘，上游语义规范一次小版本更名就让全公司告警静默失效。第三起则是 2025 年 6 月震惊全行业的 <strong>EchoLeak（<code>CVE-2025-32711</code>，CVSS <code>9.3</code>）</strong>零点击数据窃取与同期 <strong>GitHub MCP Toxic Agent Flow</strong>、<strong>Supabase MCP 越权</strong>、<strong>Replit 生产删库</strong>等连环事故——证明把安全期望寄托在 System Prompt 里的“请忽略外部指令”在对抗现实面前不堪一击。</p>',

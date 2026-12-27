@@ -313,25 +313,25 @@ def t3_10_pager_and_browser_history_sync(session: TestSession) -> None:
     with session.isolated_page() as (page, tel):
         goto_llm(page, session.base_url, "overview")
         page.locator("#next-chapter-btn").click()
-        wait_for_route_settled(page, expected_chapter="a1")
+        wait_for_route_settled(page, expected_chapter="f1")
         page.locator("#next-chapter-btn").click()
-        wait_for_route_settled(page, expected_chapter="a2")
+        wait_for_route_settled(page, expected_chapter="f2")
         page.locator("#prev-chapter-btn").click()
-        wait_for_route_settled(page, expected_chapter="a1")
+        wait_for_route_settled(page, expected_chapter="f1")
 
         page.go_back()
-        wait_for_route_settled(page, expected_chapter="a2")
-        assert get_active_nav_chapters(page) == ["a2"]
+        wait_for_route_settled(page, expected_chapter="f2")
+        assert get_active_nav_chapters(page) == ["f2"]
         assert_single_h1(page, "T3_10:back1")
 
         page.go_back()
-        wait_for_route_settled(page, expected_chapter="a1")
-        assert get_active_nav_chapters(page) == ["a1"]
+        wait_for_route_settled(page, expected_chapter="f1")
+        assert get_active_nav_chapters(page) == ["f1"]
         assert_single_h1(page, "T3_10:back2")
 
         page.go_forward()
-        wait_for_route_settled(page, expected_chapter="a2")
-        assert get_active_nav_chapters(page) == ["a2"]
+        wait_for_route_settled(page, expected_chapter="f2")
+        assert get_active_nav_chapters(page) == ["f2"]
         assert_single_h1(page, "T3_10:fwd")
         assert_clean_page(tel, "T3_10")
 
@@ -586,7 +586,7 @@ def t3_19_rapid_21_route_and_lab_tab_stress(session: TestSession) -> None:
         goto_llm(page, session.base_url, "labs")
         tabs = get_hub_lab_tabs(page)
         cnt = tabs.count()
-        assert cnt == len(REQUIRED_LAB_IDS), f"Expected 10 lab tabs in #labs, got {cnt}"
+        assert cnt == len(REQUIRED_LAB_IDS), f"Expected {len(REQUIRED_LAB_IDS)} lab tabs in #labs, got {cnt}"
         for _ in range(2):
             for i in range(cnt):
                 tabs.nth(i).click()
@@ -1161,8 +1161,80 @@ def t3_35_chapter_tldr_deep_dives_and_focus_mode_coexistence(session: TestSessio
         assert_clean_page(tel, "T3_35")
 
 
+def t3_36_v3_route_activation_banner_sidebar_and_skip_a2_pager(session: TestSession) -> None:
+    with session.isolated_page(viewport={"width": 1280, "height": 800}) as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        # Activate starter-0-to-1 route directly from #overview card button -> jumps to #f1
+        btn = page.locator('#chapter-content [data-activate-route="starter-0-to-1"]').first
+        btn.wait_for(state="visible", timeout=3000)
+        btn.click()
+        wait_for_route_settled(page, expected_chapter="f1")
+        assert page.locator("#chapter-content .route-banner").is_visible(), ".route-banner missing after route activation"
+        assert page.locator("#chapter-nav .nav-chapter.is-route-member").count() >= 10, "Sidebar missing .is-route-member"
+        assert page.locator("#chapter-nav .nav-chapter.is-route-dimmed").count() >= 10, "Sidebar missing .is-route-dimmed"
+
+        # Route-aware pager on #a1 skips #a2 (CUDA kernel wall) -> lands on #a3
+        goto_llm(page, session.base_url, "a1")
+        assert page.locator("#chapter-content .route-banner").is_visible()
+        page.locator("#next-chapter-btn").click()
+        wait_for_route_settled(page, expected_chapter="a3")
+        assert get_active_nav_chapters(page) == ["a3"]
+
+        # Reload preserves activeRoute in localStorage
+        page.reload(wait_until="domcontentloaded")
+        wait_for_route_settled(page, expected_chapter="a3")
+        assert page.locator("#chapter-content .route-banner").is_visible()
+
+        # Clear route via .route-banner-clear -> restores full catalog (#a1 -> Next = #a2)
+        page.locator("#chapter-content .route-banner-clear").click()
+        assert page.locator("#chapter-content .route-banner").count() == 0
+        assert page.locator("#chapter-nav .nav-chapter.is-route-dimmed").count() == 0
+        goto_llm(page, session.base_url, "a1")
+        page.locator("#next-chapter-btn").click()
+        wait_for_route_settled(page, expected_chapter="a2")
+        assert_clean_page(tel, "T3_36")
+
+
+def t3_37_v3_glossary_search_prereq_chip_and_optional_primer(session: TestSession) -> None:
+    with session.isolated_page(viewport={"width": 1280, "height": 800}) as (page, tel):
+        goto_llm(page, session.base_url, "overview")
+        # 1. Glossary search via Ctrl+K + glossary filter chip -> jumps to target chapter
+        open_search_modal(page, method="ctrl_k")
+        select_search_track_filter(page, "glossary")
+        type_search_query(page, "HNSW", wait_results=True)
+        gloss_link = page.locator("#search-results .glossary-result-item a[href], #search-results a.search-result-link").first
+        gloss_link.wait_for(state="visible", timeout=3000)
+        href = gloss_link.get_attribute("href") or ""
+        assert href.startswith("#c7"), f"Expected HNSW glossary entry to link into #c7, got {href!r}"
+        gloss_link.click()
+        wait_for_route_settled(page, expected_chapter="c7")
+
+        # 2. Clickable prerequisite chip on #a1 -> navigates to #f3
+        goto_llm(page, session.base_url, "a1")
+        prereq_link = page.locator('#chapter-content a.tldr-prereq-link[href^="#f3"]').first
+        prereq_link.wait_for(state="visible", timeout=3000)
+        prereq_link.click()
+        wait_for_route_settled(page, expected_chapter="f3")
+
+        # 3. optional-primer on #a1 expands independently of #toggle-deep-dives
+        goto_llm(page, session.base_url, "a1")
+        primer = page.locator("#chapter-content details.optional-primer").first
+        primer.wait_for(state="visible", timeout=3000)
+        assert not primer.evaluate("el => el.open"), "details.optional-primer should start collapsed"
+        primer.locator("> summary").click()
+        assert primer.evaluate("el => el.open"), "details.optional-primer failed to expand on summary click"
+
+        st_open = toggle_all_deep_dives(page)
+        assert st_open["total"] >= 3 and st_open["openCount"] == st_open["total"]
+        st_closed = toggle_all_deep_dives(page)
+        assert st_closed["openCount"] == 0
+        # optional-primer stays open when #toggle-deep-dives collapses only .optional-deep
+        assert primer.evaluate("el => el.open"), "#toggle-deep-dives unexpectedly collapsed details.optional-primer"
+        assert_clean_page(tel, "T3_37")
+
+
 # ---------------------------------------------------------------------------
-# Tier 3 Registry (Exact 35 Tests: T3_01 - T3_35)
+# Tier 3 Registry (Exact 37 Tests: T3_01 - T3_37)
 # ---------------------------------------------------------------------------
 
 def get_tier3_tests() -> list[TestCase]:
@@ -1173,7 +1245,7 @@ def get_tier3_tests() -> list[TestCase]:
         make_test(3, "T3_04_search_button_gspo_into_calc5", "Search trigger 'GSPO' -> #b4 mounts & mutates calc-5", t3_04_search_button_gspo_into_calc5),
         make_test(3, "T3_05_search_esc_cancel_then_cross_track_jump", "Search Esc cancel keeps #a1, then 'CaMeL' jumps to #c6", t3_05_search_esc_cancel_then_cross_track_jump),
         make_test(3, "T3_06_calc1_dual_mode_a1_to_a3_isolation", "Dual-mode calc-1 isolates roofline (#a1) and kv (#a3) slots cleanly", t3_06_calc1_dual_mode_a1_to_a3_isolation),
-        make_test(3, "T3_07_embedded_lab_to_labs_hub_10_tab_cycle", "Embedded #b2 calc-2 -> #labs all 10 tabs -> return #b2 with zero leaks", t3_07_embedded_lab_to_labs_hub_10_tab_cycle),
+        make_test(3, "T3_07_embedded_lab_to_labs_hub_10_tab_cycle", "Embedded #b2 calc-2 -> #labs all 13 tabs -> return #b2 with zero leaks", t3_07_embedded_lab_to_labs_hub_10_tab_cycle),
         make_test(3, "T3_08_calc4_subtabs_and_chapter_return", "calc-4 3 sub-tabs work across navigate-away (#b3) and return (#b1)", t3_08_calc4_subtabs_and_chapter_return),
         make_test(3, "T3_09_copy_code_details_and_optional_deep", "Copy-code button (visible tab), thought-questions <details> & .optional-deep work together", t3_09_copy_code_details_and_optional_deep),
         make_test(3, "T3_10_pager_and_browser_history_sync", "Next/Prev pager + browser Back/Forward keep hash, title, nav & TOC in sync", t3_10_pager_and_browser_history_sync),
@@ -1182,10 +1254,10 @@ def get_tier3_tests() -> list[TestCase]:
         make_test(3, "T3_13_mobile_drawer_c1_react_stepper_dark", "Mobile 375px drawer auto-closes into #c1 react-stepper + dark mode", t3_13_mobile_drawer_c1_react_stepper_dark),
         make_test(3, "T3_14_mobile_diagram_scroll_font_l_dark", "Mobile 375px Font L + Dark keeps .diagram-scroll legible with zero overflow", t3_14_mobile_diagram_scroll_font_l_dark),
         make_test(3, "T3_15_cross_page_root_llm_trending_roundtrip", "Full cross-page / -> /llm/#a4 -> / -> /trending/ -> / round trip", t3_15_cross_page_root_llm_trending_roundtrip),
-        make_test(3, "T3_16_dark_mode_all_10_labs_contrast_no_purple", "Dark mode across all 10 #labs tabs has zero purple (232°-305°) & visible SVG text", t3_16_dark_mode_all_10_labs_contrast_no_purple),
+        make_test(3, "T3_16_dark_mode_all_10_labs_contrast_no_purple", "Dark mode across all 13 #labs tabs has zero purple (232°-305°) & visible SVG text", t3_16_dark_mode_all_10_labs_contrast_no_purple),
         make_test(3, "T3_17_light_dark_diagram_css_tokens_reactivity", "Light<->Dark toggle updates --diag-* tokens & SVG fills on a1, a5, b1, b6, c1, c6", t3_17_light_dark_diagram_css_tokens_reactivity),
         make_test(3, "T3_18_deeplink_fresh_load_then_search_jump", "Fresh deep-link #b4/<slug> + '/' search jump to #c6", t3_18_deeplink_fresh_load_then_search_jump),
-        make_test(3, "T3_19_rapid_21_route_and_lab_tab_stress", "Rapid 21-route sweep + double 10-tab lab switch leaves zero errors/duplicates", t3_19_rapid_21_route_and_lab_tab_stress),
+        make_test(3, "T3_19_rapid_21_route_and_lab_tab_stress", "Rapid 30-route sweep + double 13-tab lab switch leaves zero errors/duplicates", t3_19_rapid_21_route_and_lab_tab_stress),
         make_test(3, "T3_20_focus_mode_persists_across_pager_and_search", "Focus mode stays active across pager Next and search jump, then restores", t3_20_focus_mode_persists_across_pager_and_search),
         make_test(3, "T3_21_calc6_hygiene_compaction_multiagent_combo", "calc-6 prefix mutation, restoration & compaction/turns combine cleanly", t3_21_calc6_hygiene_compaction_multiagent_combo),
         make_test(3, "T3_22_react_stepper_ablation_mid_trajectory", "react-stepper mid-trajectory ablation toggle & scenario switch stay clean", t3_22_react_stepper_ablation_mid_trajectory),
@@ -1199,10 +1271,13 @@ def get_tier3_tests() -> list[TestCase]:
         make_test(3, "T3_29_mobile_375_toc_deep_dives_and_code_tabs_keyboard", "Mobile 375px #mobile-toc jump + #toggle-deep-dives + .code-tabs ArrowRight", t3_29_mobile_375_toc_deep_dives_and_code_tabs_keyboard),
         make_test(3, "T3_30_mastery_multi_chapter_reload_sidebar_and_resume_coexistence", "Mastery across 3 tracks (a5/b6/c6) persists reload, marks sidebar & coexists with #resume-banner", t3_30_mastery_multi_chapter_reload_sidebar_and_resume_coexistence),
         make_test(3, "T3_31_a4_dual_lab_calc3_and_calc7_reactive_independence", "#a4 dual embedded labs (calc-3 & calc-7) mutate independently with zero cross-talk", t3_31_a4_dual_lab_calc3_and_calc7_reactive_independence),
-        make_test(3, "T3_32_a5_calc8_c6_calc9_dark_mode_and_hub_10_tab_isolation", "Dark mode #a5 calc-8, #c6 calc-9 & #labs 10-tab v2 widgets have zero purple or leaks", t3_32_a5_calc8_c6_calc9_dark_mode_and_hub_10_tab_isolation),
+        make_test(3, "T3_32_a5_calc8_c6_calc9_dark_mode_and_hub_10_tab_isolation", "Dark mode #a5 calc-8, #c6 calc-9 & #labs 13-tab widgets have zero purple or leaks", t3_32_a5_calc8_c6_calc9_dark_mode_and_hub_10_tab_isolation),
         make_test(3, "T3_33_calc9_constrained_decoding_and_rogan_gladen_recovery", "calc-9 constrained decoding toggle & Rogan-Gladen singularity recovery stay clean", t3_33_calc9_constrained_decoding_and_rogan_gladen_recovery),
         make_test(3, "T3_34_cross_link_navigation_a5_b2_c6_and_history_back", ".cross-link inter-chapter chips across a5/b2/c6 sync nav/TOC & history.back()", t3_34_cross_link_navigation_a5_b2_c6_and_history_back),
         make_test(3, "T3_35_chapter_tldr_deep_dives_and_focus_mode_coexistence", ".chapter-tldr + #toggle-deep-dives + #focus-mode-toggle + dark mode coexist cleanly", t3_35_chapter_tldr_deep_dives_and_focus_mode_coexistence),
+        # v3 onboarding & scaffolding interactions (2: T3_36 - T3_37)
+        make_test(3, "T3_36_v3_route_activation_banner_sidebar_and_skip_a2_pager", "v3 Route activation (starter-0-to-1) -> .route-banner, sidebar dimming, #a1->#a3 skip & clear", t3_36_v3_route_activation_banner_sidebar_and_skip_a2_pager),
+        make_test(3, "T3_37_v3_glossary_search_prereq_chip_and_optional_primer", "v3 Glossary search -> #c7, clickable .tldr-prereq-link (#a1->#f3) & details.optional-primer isolation", t3_37_v3_glossary_search_prereq_chip_and_optional_primer),
     ]
-    assert len(tests) == 35, f"Expected exactly 35 Tier 3 tests, got {len(tests)}"
+    assert len(tests) == 37, f"Expected exactly 37 Tier 3 tests, got {len(tests)}"
     return tests

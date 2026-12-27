@@ -1489,15 +1489,15 @@ def _check_mobile_diagrams_for_chapters(session: TestSession, chapters: list[str
 
 
 def t2_063_mobile_375_diagrams_track_a(session: TestSession) -> None:
-    _check_mobile_diagrams_for_chapters(session, ["a1", "a2", "a3", "a4", "a5", "a6"], "T2_063")
+    _check_mobile_diagrams_for_chapters(session, ["f1", "f2", "f3", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"], "T2_063")
 
 
 def t2_064_mobile_375_diagrams_track_b(session: TestSession) -> None:
-    _check_mobile_diagrams_for_chapters(session, ["b1", "b2", "b3", "b4", "b5", "b6"], "T2_064")
+    _check_mobile_diagrams_for_chapters(session, ["b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"], "T2_064")
 
 
 def t2_065_mobile_375_diagrams_track_c(session: TestSession) -> None:
-    _check_mobile_diagrams_for_chapters(session, ["c1", "c2", "c3", "c4", "c5", "c6"], "T2_065")
+    _check_mobile_diagrams_for_chapters(session, ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8"], "T2_065")
 
 
 def t2_066_mobile_375_tables_scrollable(session: TestSession) -> None:
@@ -2264,7 +2264,7 @@ def t2_097_prefers_reduced_motion(session: TestSession) -> None:
 
 
 def t2_098_single_h1_all_21_routes(session: TestSession) -> None:
-    assert len(CANONICAL_ROUTES) == 21
+    assert len(CANONICAL_ROUTES) == 30
     page, tel = session.get_readonly_page()
     for route in CANONICAL_ROUTES:
         goto_llm(page, session.base_url, route)
@@ -2273,7 +2273,7 @@ def t2_098_single_h1_all_21_routes(session: TestSession) -> None:
 
 
 def t2_099_heading_hierarchy_and_unique_ids(session: TestSession) -> None:
-    assert len(CORE_CHAPTERS) == 18
+    assert len(CORE_CHAPTERS) == 27
     page, tel = session.get_readonly_page()
     for ch in CORE_CHAPTERS:
         goto_llm(page, session.base_url, ch)
@@ -3602,9 +3602,20 @@ def t2_137_search_track_filter_chips_narrow_results(session: TestSession) -> Non
         )
 
         r_all = _search_query_results(page, "KV", expect_match=True)
-        has_a = any(re.search(r"#?a[1-6](?:/|$)", t) for t in r_all["targets"])
-        has_bc = any(re.search(r"#?[bc][1-6](?:/|$)", t) for t in r_all["targets"])
+        has_a = any(re.search(r"#?a[1-8](?:/|$)", t) for t in r_all["targets"])
+        has_bc = any(re.search(r"#?[bc][1-8](?:/|$)", t) for t in r_all["targets"])
         assert has_a and has_bc, f"Expected cross-track hits for 'KV' under all, got {r_all['targets']}"
+
+        select_search_track_filter(page, "foundations")
+        r_found = page.evaluate(
+            """() => {
+                const items = Array.from(document.querySelectorAll('#search-results a[href], #search-results [data-chapter]'));
+                return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
+            }"""
+        )
+        assert len(r_found) >= 1 and all(re.search(r"#?f[1-3](?:/|$)", t) for t in r_found), (
+            f"Foundations filter leaked non-Track-0 results: {r_found}"
+        )
 
         select_search_track_filter(page, "infra")
         r_infra = page.evaluate(
@@ -3613,7 +3624,7 @@ def t2_137_search_track_filter_chips_narrow_results(session: TestSession) -> Non
                 return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
             }"""
         )
-        assert len(r_infra) >= 1 and all(re.search(r"#?a[1-6](?:/|$)", t) for t in r_infra), (
+        assert len(r_infra) >= 1 and all(re.search(r"#?a[1-8](?:/|$)", t) for t in r_infra), (
             f"Infra filter leaked non-Track-A results: {r_infra}"
         )
 
@@ -3624,9 +3635,13 @@ def t2_137_search_track_filter_chips_narrow_results(session: TestSession) -> Non
                 return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
             }"""
         )
-        assert len(r_agent) >= 1 and all(re.search(r"#?c[1-6](?:/|$)", t) for t in r_agent), (
+        assert len(r_agent) >= 1 and all(re.search(r"#?c[1-8](?:/|$)", t) for t in r_agent), (
             f"Agent filter leaked non-Track-C results: {r_agent}"
         )
+
+        select_search_track_filter(page, "glossary")
+        r_gloss_cnt = page.locator("#search-results .glossary-result-item").count()
+        assert r_gloss_cnt >= 1, f"Glossary filter returned 0 .glossary-result-item hits for 'KV'"
 
         select_search_track_filter(page, "all")
         r_restored = page.evaluate(
@@ -3635,7 +3650,7 @@ def t2_137_search_track_filter_chips_narrow_results(session: TestSession) -> Non
                 return items.map(el => (el.getAttribute('href') || el.dataset.chapter || '').toLowerCase());
             }"""
         )
-        assert len(r_restored) >= len(r_infra) and any(re.search(r"#?[bc][1-6](?:/|$)", t) for t in r_restored), (
+        assert len(r_restored) >= len(r_infra) and any(re.search(r"#?[bc][1-8](?:/|$)", t) for t in r_restored), (
             f"Resetting filter to 'all' did not restore multi-track results: {r_restored}"
         )
         assert_clean_page(tel, "T2_137")

@@ -2535,6 +2535,11 @@
     '  <li><strong>液冷冷板温差（Cold-Plate &Delta;T）与热降频早筛</strong>：迈入 <code>120–130 kW/柜</code> 的直触式液冷（Direct-to-Chip）NVL72 时代，哪怕某张卡的快拆液冷接头出现轻微气泡或微堵，单卡核心温度就会比同柜其余 71 张卡高出 <code>10–15&deg;C</code>，在满载半小时后悄悄触发 <code>HW_THERMAL_SLOWDOWN</code> 降频 15% 沦为永久 Straggler。运维大盘必须监控每台机柜内 <strong>72 卡温度极差（<code>T_max &minus; T_min</code>）</strong>，而非只看绝对高温红线，一旦单卡温差持续异常即刻预警维护液冷支路。</li>',
     '</ul>',
 
+    '<div class="callout callout-info">',
+    '  <p class="callout-title">延伸阅读：在线推理集群 SRE、Serverless 冷启动（CRIU）与 GPU TEE 机密计算 &rarr; 直达 A7</p>',
+    '  <p>本章（A6）核心聚焦于<strong>万卡同步训练集群</strong>的故障谱系、XID/SDC 排障与 Young-Daly 异步检查点。如果你的主战场是<strong>在线推理平台 SRE</strong>——包括 vLLM/SGLang 的 Prometheus/Grafana 四大黄金面板（P99 TTFT/ITL、<code>num_preemptions_total</code>、Prefix Hit Rate、KV 水位）、影子流量与金丝雀灰度发布、基于 <code>cuda-checkpoint</code> (CRIU) + Sleep Mode v2 的秒级冷启动恢复，以及金融/医疗合规场景下 <strong>NVIDIA GPU TEE（Confidential Computing）</strong> 推理开销实测评估（<code>2–7%</code> vs 跨 PCIe 卸载陷阱）——请直接衔接下一章 <a class="cross-link" href="#a7">A7 · 生产推理平台工程</a>（消费级/本地部署与多模态推理则见 <a class="cross-link" href="#a8">A8</a>）。</p>',
+    '</div>',
+
     '<h2 id="a6-runbook-pitfalls">四、万卡运维综合排障 Runbook 与高频陷阱</h2>',
     '<h3 id="a6-runbook">1. 线上值班全栈排障 Runbook（XID + SDC + Straggler + Profiling）</h3>',
     '<div class="runbook-box">',
