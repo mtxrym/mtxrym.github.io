@@ -15,6 +15,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import java.util.Locale
+
+const val MAX_SAVED_FEED_PAPERS = 1000
 
 enum class SortOrder(val label: String) {
     SCORE("按得分"),
@@ -73,26 +76,51 @@ fun dedupe(items: List<FeedItem>): List<FeedItem> {
 
 private fun FeedItem.popularity(): Double = scores?.popularity ?: (upvotes + likes + githubStars).toDouble()
 
+private fun Digest.matchesQuery(needle: String): Boolean =
+    problem.contains(needle, ignoreCase = true) ||
+        limitations.contains(needle, ignoreCase = true) ||
+        method.any { it.contains(needle, ignoreCase = true) } ||
+        results.any { it.contains(needle, ignoreCase = true) } ||
+        takeaways.any { it.contains(needle, ignoreCase = true) }
+
+/** 大小写不敏感匹配（不依赖地区大小写规则，避免土耳其语等区域故障及热路径临时拼接分配）。 */
+fun FeedItem.matchesQuery(query: String, labels: Map<String, String> = emptyMap()): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    return title.contains(needle, ignoreCase = true) ||
+        summaryZh.contains(needle, ignoreCase = true) ||
+        summary.contains(needle, ignoreCase = true) ||
+        digest?.matchesQuery(needle) == true ||
+        topics.any { it.contains(needle, ignoreCase = true) } ||
+        authors.any { it.contains(needle, ignoreCase = true) } ||
+        keywords.any { it.contains(needle, ignoreCase = true) } ||
+        signals.any { it.contains(needle, ignoreCase = true) || signalLabel(it).contains(needle, ignoreCase = true) } ||
+        effectiveSources.any { (labels[it] ?: it).contains(needle, ignoreCase = true) }
+}
+
+/** 往期收藏快照搜索：覆盖标题、中英文摘要、论文解读、作者、标签与信号。 */
+fun SavedFeedPaper.matchesQuery(query: String): Boolean {
+    val needle = query.trim()
+    if (needle.isEmpty()) return true
+    return title.contains(needle, ignoreCase = true) ||
+        summaryZh.contains(needle, ignoreCase = true) ||
+        summary.contains(needle, ignoreCase = true) ||
+        digest?.matchesQuery(needle) == true ||
+        authors.any { it.contains(needle, ignoreCase = true) } ||
+        tags.any { it.contains(needle, ignoreCase = true) } ||
+        signals.any { it.contains(needle, ignoreCase = true) || signalLabel(it).contains(needle, ignoreCase = true) }
+}
+
 fun applyFilter(
     items: List<FeedItem>,
     filter: FeedFilter,
     favorites: Set<String>,
     labels: Map<String, String>,
 ): List<FeedItem> {
-    val keyword = filter.query.trim().lowercase()
+    val keyword = filter.query.trim()
     return items
         .filter { item ->
-            val matchesKeyword = keyword.isEmpty() || listOf(
-                item.title,
-                item.summaryZh,
-                item.summary,
-                item.digest?.searchText.orEmpty(),
-                item.topics.joinToString(" "),
-                item.authors.joinToString(" "),
-                item.keywords.joinToString(" "),
-                item.effectiveSources.joinToString(" ") { labels[it] ?: it },
-            ).any { it.lowercase().contains(keyword) }
-            matchesKeyword &&
+            item.matchesQuery(keyword, labels) &&
                 (filter.category == null || item.effectiveCategory == filter.category) &&
                 (filter.source == null || filter.source in item.effectiveSources) &&
                 (!filter.favoritesOnly || item.id in favorites) &&
@@ -127,7 +155,7 @@ private val SIGNAL_LABELS = mapOf(
 
 fun signalLabel(signal: String): String {
     val trimmed = signal.trim()
-    return SIGNAL_LABELS[trimmed.lowercase()] ?: trimmed.replace('_', ' ')
+    return SIGNAL_LABELS[trimmed.lowercase(Locale.ROOT)] ?: trimmed.replace('_', ' ')
 }
 
 data class FeedFavoritesImportMerge(
@@ -281,7 +309,7 @@ internal fun SavedFeedPaper.mergeMissingFrom(candidate: SavedFeedPaper): SavedFe
     },
 )
 
-/** 合并导入的 AI Coding 资讯收藏（严格校验 type、去重、URL/arXiv 安全清理、字段级补齐不覆盖已有信息）。 */
+/** 合并导入的 AI Coding 资讯收藏（严格校验 type、去重、URL/arXiv 安全清理、字段级补齐不覆盖已有信息，且限制 1000 条上限）。 */
 fun mergeFeedFavoritesImport(
     existingFavorites: Set<String>,
     existingPapers: Map<String, SavedFeedPaper>,
@@ -301,12 +329,24 @@ fun mergeFeedFavoritesImport(
         importedIds += paper.id
     }
 
-    val mergedFavorites = LinkedHashSet<String>(existingFavorites.size + importedIds.size)
-    mergedFavorites.addAll(existingFavorites)
-    mergedFavorites.addAll(importedIds)
+    val mergedFavorites = LinkedHashSet<String>(minOf(existingFavorites.size + importedIds.size, MAX_SAVED_FEED_PAPERS))
+    for (id in existingFavorites) {
+        if (mergedFavorites.size >= MAX_SAVED_FEED_PAPERS) break
+        mergedFavorites += id
+    }
+    for (id in importedIds) {
+        if (mergedFavorites.size >= MAX_SAVED_FEED_PAPERS) break
+        mergedFavorites += id
+    }
 
-    val mergedPapers = existingPapers.toMutableMap()
+    val mergedPapers = LinkedHashMap<String, SavedFeedPaper>()
+    for ((id, paper) in existingPapers) {
+        if (id in mergedFavorites) {
+            mergedPapers[id] = paper
+        }
+    }
     for (paper in sanitizedPapers) {
+        if (paper.id !in mergedFavorites) continue
         val existing = mergedPapers[paper.id]
         if (existing == null) {
             mergedPapers[paper.id] = paper

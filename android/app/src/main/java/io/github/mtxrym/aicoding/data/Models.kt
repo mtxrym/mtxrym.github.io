@@ -60,7 +60,9 @@ data class FeedItem(
     val publishedInstant: Instant? get() = parseInstant(publishedAt)
     val firstSeenInstant: Instant? get() = parseInstant(firstSeenAt)
 
-    val link: String get() = safeHttpUrl(externalUrl) ?: "https://mtxrym.github.io/"
+    val directUrl: String? get() = safeHttpUrl(externalUrl)
+
+    val link: String get() = directUrl ?: "https://mtxrym.github.io/"
 
     val arxivAbsUrl: String? get() = safeArxivId(arxivId)?.let { "https://arxiv.org/abs/$it" }
     val arxivPdfUrl: String? get() = safeArxivId(arxivId)?.let { "https://arxiv.org/pdf/$it" }
@@ -72,7 +74,7 @@ data class FeedItem(
         summaryZh = summaryZh,
         summary = summary,
         category = effectiveCategory,
-        link = link,
+        link = directUrl.orEmpty(),
         score = effectiveScore,
         scores = scores,
         savedAt = savedAt,
@@ -100,14 +102,18 @@ data class FeedItem(
     }
 }
 
+private const val MAX_ARXIV_ID_LENGTH = 64
 private val SAFE_ARXIV_ID = Regex("""^[0-9A-Za-z][0-9A-Za-z._/-]*$""")
 
-/** 仅允许合法的 arXiv 编号字符，防止空白、协议头、路径穿越或查询参数注入。 */
+/** 仅允许合法的 arXiv 编号字符，限制长度 <= 64、至多一层路径且禁止 . / .. 段，防止路径穿越或参数注入。 */
 internal fun safeArxivId(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
-    if (trimmed.isEmpty()) return null
+    if (trimmed.isEmpty() || trimmed.length > MAX_ARXIV_ID_LENGTH) return null
     if (!SAFE_ARXIV_ID.matches(trimmed)) return null
     if (trimmed.contains("..") || trimmed.contains("//") || trimmed.endsWith("/")) return null
+    val segments = trimmed.split('/')
+    if (segments.size > 2) return null
+    if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
     return trimmed
 }
 

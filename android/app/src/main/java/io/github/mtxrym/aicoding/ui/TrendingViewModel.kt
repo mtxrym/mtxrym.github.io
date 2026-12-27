@@ -3,6 +3,7 @@ package io.github.mtxrym.aicoding.ui
 import android.app.Application
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import io.github.mtxrym.aicoding.data.BookmarkToggleResult
 import io.github.mtxrym.aicoding.data.TrendingBookmark
@@ -12,6 +13,7 @@ import io.github.mtxrym.aicoding.data.TrendingSnapshot
 import io.github.mtxrym.aicoding.data.TrendingSource
 import io.github.mtxrym.aicoding.data.UserPreferences
 import io.github.mtxrym.aicoding.data.parseInstant
+import io.github.mtxrym.aicoding.data.runSuspendCatching
 import io.github.mtxrym.aicoding.domain.TrendingTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class TrendingUiState(
     val loading: Boolean = true,
@@ -36,6 +39,7 @@ data class TrendingUiState(
     val favoriteSourceSet: Set<String> = emptySet(),
     val bookmarks: List<TrendingBookmark> = emptyList(),
     val bookmarkedKeys: Set<String> = emptySet(),
+    val errorDetail: String? = null,
     val message: UiMessage? = null,
 )
 
@@ -44,15 +48,19 @@ private data class TrendingLoadState(
     val refreshing: Boolean = false,
     val snapshot: TrendingSnapshot? = null,
     val hasUpdateAvailable: Boolean = false,
+    val errorDetail: String? = null,
     val message: UiMessage? = null,
 )
 
-class TrendingViewModel(application: Application) : AndroidViewModel(application) {
+class TrendingViewModel(
+    application: Application,
+    private val savedStateHandle: SavedStateHandle,
+) : AndroidViewModel(application) {
     private val repository = TrendingRepository(application)
     private val preferences = UserPreferences(application)
 
     private val load = MutableStateFlow(TrendingLoadState())
-    private val query = MutableStateFlow("")
+    private val query = MutableStateFlow(savedStateHandle.get<String>(KEY_QUERY).orEmpty())
     private val activeTab = MutableStateFlow(TrendingTab.HOTTEST)
     private val tabRestored = MutableStateFlow(false)
 
@@ -62,8 +70,8 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
     @Volatile
     private var lastCheckElapsedMs: Long = 0L
 
-    @Volatile
-    private var checkInFlight = false
+    private val initialLoadDone = AtomicBoolean(false)
+    private val checkInFlight = AtomicBoolean(false)
 
     private val tabFlow = combine(activeTab, tabRestored) { tab, restored -> tab to restored }
 
@@ -86,6 +94,7 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
             favoriteSourceSet = favSources.toSet(),
             bookmarks = bookmarks,
             bookmarkedKeys = bookmarks.mapTo(HashSet(bookmarks.size)) { it.key },
+            errorDetail = load.errorDetail,
             message = load.message,
         )
     }
@@ -102,25 +111,36 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
             tabRestored.value = true
         }
 
-        // 冷启动优先读本机缓存秒开，再通过极小的 index.json 判断是否需要拉取 425 KB all.json
+        // 冷启动先完成本机缓存读取再开放 checkForUpdate，避免 ON_RESUME 抢跑直接拉取 425 KB all.json
         viewModelScope.launch {
             val cached = repository.loadCached()
             if (cached != null) {
-                load.update { it.copy(loading = false, snapshot = cached) }
-                refreshColdStartIfChanged(cached.payload.generatedAt)
+                var appliedCache = false
+                load.update { current ->
+                    if (current.snapshot == null) {
+                        appliedCache = true
+                        current.copy(loading = false, snapshot = cached)
+                    } else {
+                        current
+                    }
+                }
+                initialLoadDone.set(true)
+                if (appliedCache) {
+                    refreshColdStartIfChanged(cached.payload.generatedAt)
+                }
             } else {
-                refresh()
+                initialLoadDone.set(true)
+                refresh(silent = true)
             }
         }
     }
 
     private suspend fun refreshColdStartIfChanged(cachedGeneratedAt: String?) {
-        if (checkInFlight) return
-        checkInFlight = true
+        if (!checkInFlight.compareAndSet(false, true)) return
         val remoteGenerated = try {
             repository.checkLatestGeneratedAt()
         } finally {
-            checkInFlight = false
+            checkInFlight.set(false)
         }
         if (remoteGenerated != null && cachedGeneratedAt != null && remoteGenerated == cachedGeneratedAt) {
             lastCheckElapsedMs = SystemClock.elapsedRealtime()
@@ -129,26 +149,42 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-        refresh()
+        refresh(silent = true)
     }
 
+    /**
+     * 刷新热榜数据：
+     * @param silent false 表示主动刷新（成功/失败都给出提示）；true 表示静默后台刷新（不弹提示）。
+     */
     fun refresh(silent: Boolean = false) {
-        if (load.value.refreshing) return
+        var started = false
+        load.update { current ->
+            if (current.refreshing) {
+                started = false
+                current
+            } else {
+                started = true
+                current.copy(refreshing = true)
+            }
+        }
+        if (!started) return
         viewModelScope.launch {
-            load.update { it.copy(refreshing = true) }
-            val result = runCatching { repository.fetch() }
+            val result = runSuspendCatching { repository.fetch() }
             if (result.isSuccess) {
                 lastCheckElapsedMs = SystemClock.elapsedRealtime()
             }
+            val fetched = result.getOrNull()
+            val errorText = result.exceptionOrNull()?.message?.trim()?.takeIf { it.isNotBlank() }
             load.update { current ->
                 current.copy(
                     loading = false,
                     refreshing = false,
-                    snapshot = result.getOrNull() ?: current.snapshot,
-                    hasUpdateAvailable = if (result.isSuccess) false else current.hasUpdateAvailable,
+                    snapshot = fetched ?: current.snapshot,
+                    hasUpdateAvailable = if (fetched != null) false else current.hasUpdateAvailable,
+                    errorDetail = if (fetched != null) null else errorText,
                     message = when {
-                        result.isSuccess && silent -> UiMessage("热榜已更新")
-                        result.isFailure -> UiMessage(
+                        fetched != null && !silent -> UiMessage("热榜已更新")
+                        fetched == null && !silent -> UiMessage(
                             if (current.snapshot != null) {
                                 "热榜刷新失败，正在显示离线缓存"
                             } else {
@@ -164,21 +200,22 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
 
     /**
      * 轻量轮询 / 回到前台时检查 index.json：
-     * 带 5 分钟节流；若冷启动失败（snapshot == null）则自动重试；
+     * 必须等冷启动缓存加载完成后再执行；带 5 分钟节流；若冷启动失败（snapshot == null）则静默重试；
      * 在 load.update 内部比对最新版本，避免与进行中的 refresh 竞态误报更新。
      */
     fun checkForUpdate(force: Boolean = false) {
+        if (!initialLoadDone.get()) return
         val now = SystemClock.elapsedRealtime()
         if (!force && lastCheckElapsedMs > 0L && (now - lastCheckElapsedMs) < CHECK_THROTTLE_MS) {
             return
         }
-        if (load.value.refreshing || checkInFlight) return
+        if (load.value.refreshing) return
         if (load.value.snapshot == null) {
             lastCheckElapsedMs = now
-            refresh()
+            refresh(silent = true)
             return
         }
-        checkInFlight = true
+        if (!checkInFlight.compareAndSet(false, true)) return
         lastCheckElapsedMs = now
         viewModelScope.launch {
             try {
@@ -195,7 +232,7 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
                     if (isNewer) current.copy(hasUpdateAvailable = true) else current
                 }
             } finally {
-                checkInFlight = false
+                checkInFlight.set(false)
             }
         }
     }
@@ -209,6 +246,7 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
 
     fun setQuery(newQuery: String) {
         query.value = newQuery
+        savedStateHandle[KEY_QUERY] = newQuery
     }
 
     fun toggleFavoriteSource(source: TrendingSource) {
@@ -255,7 +293,7 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
 
     fun importFavoritesJson(raw: String) {
         viewModelScope.launch {
-            runCatching { preferences.importTrendingFavoritesJson(raw) }
+            runSuspendCatching { preferences.importTrendingFavoritesJson(raw) }
                 .onSuccess { merged ->
                     load.update {
                         it.copy(message = UiMessage("已导入 ${merged.addedSources} 个热榜源、${merged.addedBookmarks} 条书签"))
@@ -272,11 +310,9 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
     fun clearCache() {
         viewModelScope.launch {
             repository.clearCache()
-            refresh()
+            refresh(silent = true)
         }
     }
-
-    fun showMessage(msg: String) = load.update { it.copy(message = UiMessage(msg)) }
 
     fun consumeMessage(id: Long? = null) {
         load.update { current ->
@@ -286,5 +322,6 @@ class TrendingViewModel(application: Application) : AndroidViewModel(application
 
     companion object {
         const val CHECK_THROTTLE_MS = 5 * 60 * 1000L
+        private const val KEY_QUERY = "trending_query"
     }
 }

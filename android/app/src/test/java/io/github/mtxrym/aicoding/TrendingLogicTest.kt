@@ -11,9 +11,11 @@ import io.github.mtxrym.aicoding.data.TrendingItem
 import io.github.mtxrym.aicoding.data.TrendingPayload
 import io.github.mtxrym.aicoding.data.safeHttpUrl
 import io.github.mtxrym.aicoding.domain.TrendingTab
+import io.github.mtxrym.aicoding.domain.deduplicateTrendingSources
 import io.github.mtxrym.aicoding.domain.filterTrendingSources
 import io.github.mtxrym.aicoding.domain.formatTrendingClock
 import io.github.mtxrym.aicoding.domain.isTrendingNew
+import io.github.mtxrym.aicoding.domain.matchesQuery
 import io.github.mtxrym.aicoding.domain.mergeTrendingFavoritesImport
 import io.github.mtxrym.aicoding.domain.parseTrendingFavoritesExport
 import io.github.mtxrym.aicoding.domain.relativeMinutes
@@ -29,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Locale
 
 class TrendingLogicTest {
     private val json = FeedRepository.defaultJson
@@ -122,9 +125,39 @@ class TrendingLogicTest {
     fun urlSafetyAndMobilePreference() {
         assertEquals("https://example.com/a", safeHttpUrl("  https://example.com/a "))
         assertEquals("http://example.com", safeHttpUrl("http://example.com"))
+        assertEquals("https://Example.COM/p?q=1#top", safeHttpUrl("HTTPS://Example.COM/p?q=1#top"))
         assertNull(safeHttpUrl("javascript:alert(1)"))
         assertNull(safeHttpUrl("file:///etc/passwd"))
         assertNull(safeHttpUrl(""))
+        // 硬化的 URL 安全边界：空 host、控制字符/空白、反斜杠、userInfo 钓鱼、回环与链路本地地址全部拒绝
+        for (bad in listOf(
+            "https://",
+            "http://",
+            "https://example.com/path with space",
+            "https://example.com/\nInjected",
+            "https://example.com/\r\nX-Header: 1",
+            "https://example.com/\u0000",
+            "https://evil.com\\@arxiv.org",
+            "https://example.com\\path",
+            "https://arxiv.org@evil.com/paper",
+            "https://user:pass@example.com/a",
+            "https://@example.com/a",
+            "http://localhost/admin",
+            "https://sub.localhost/test",
+            "http://127.0.0.1:8080/api",
+            "http://127.0.0.2/",
+            "http://[::1]/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[fe80::1]/",
+            "http://0.0.0.0/",
+            "foo?redirect=https://evil.com",
+            "foo#https://bar.com",
+            "?://",
+            "#://",
+        )) {
+            assertNull("Expected safeHttpUrl to reject '$bad'", safeHttpUrl(bad))
+        }
 
         val withMobile = TrendingItem(id = "1", title = "T", url = "https://a.com", mobileUrl = "https://m.a.com")
         assertEquals("https://m.a.com", withMobile.preferredUrl)
@@ -132,6 +165,46 @@ class TrendingLogicTest {
         assertEquals("https://a.com", badMobile.preferredUrl)
         val allUnsafe = TrendingItem(id = "3", title = "T", url = "javascript:bad()", mobileUrl = "file:///x")
         assertNull(allUnsafe.preferredUrl)
+    }
+
+    @Test
+    fun deduplicatesDuplicateSourceIdsAcrossTabsAndCounts() {
+        val payload = json.decodeFromString<TrendingPayload>(samplePayloadJson)
+        val duplicated = payload.copy(sources = payload.sources + payload.sources[0])
+        assertEquals(5, duplicated.sources.size)
+        val unique = deduplicateTrendingSources(duplicated.sources)
+        assertEquals(4, unique.size)
+        assertEquals(2, tabSourceCounts(duplicated.sources)[TrendingTab.HOTTEST])
+        assertEquals(1, filterTrendingSources(duplicated.sources, TrendingTab.CHINA, "").size)
+        assertEquals(2, totalFreshTrendingCount(duplicated))
+    }
+
+    @Test
+    fun bookmarkMatchesQueryAndRespectsTurkishLocale() {
+        val bm = TrendingBookmark(
+            key = "ithome|1",
+            source = "ithome",
+            label = "IT之家",
+            title = "Android IDE Integration",
+            url = "https://ithome.com/1",
+            info = "500万热度",
+        )
+        val prevLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+            assertTrue(bm.matchesQuery("ide"))
+            assertTrue(bm.matchesQuery("INTEGRATION"))
+            assertTrue(bm.matchesQuery("it之家"))
+            assertTrue(bm.matchesQuery("ithome"))
+            assertTrue(bm.matchesQuery("500万"))
+            assertFalse(bm.matchesQuery("nonexistent"))
+
+            val payload = json.decodeFromString<TrendingPayload>(samplePayloadJson)
+            assertEquals(1, filterTrendingSources(payload.sources, TrendingTab.ALL, "ai").size)
+            assertEquals(1, filterTrendingSources(payload.sources, TrendingTab.TECH, "android").size)
+        } finally {
+            Locale.setDefault(prevLocale)
+        }
     }
 
     @Test

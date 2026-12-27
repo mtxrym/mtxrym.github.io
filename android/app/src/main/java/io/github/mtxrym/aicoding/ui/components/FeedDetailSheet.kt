@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -101,13 +101,15 @@ fun FeedDetailSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val modelLabel = status?.llm?.displayName?.ifBlank { null } ?: "AI"
     val weights = status?.policy?.weights.orEmpty()
+    val openableUrl = item.directUrl ?: item.arxivAbsUrl
+    val hasValidLink = openableUrl != null
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(Modifier.navigationBarsPadding()) {
+        Column {
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
@@ -156,7 +158,7 @@ fun FeedDetailSheet(
                         Text(
                             relativeDay(date),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.outline,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 2.dp),
                         )
                     }
@@ -212,7 +214,7 @@ fun FeedDetailSheet(
                         modelLabel = modelLabel,
                         onCopy = {
                             copyToClipboard(context, "论文解读", digest.toPlainText(item.title))
-                            onToast("已复制论文解读")
+                            showCopyFeedback(context, "已复制论文解读", onToast)
                         },
                     )
                 }
@@ -244,6 +246,7 @@ fun FeedDetailSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .clickable { abstractOpen = !abstractOpen },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -292,7 +295,7 @@ fun FeedDetailSheet(
                             ) {
                                 Text(
                                     "#$tag",
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -356,7 +359,7 @@ fun FeedDetailSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.outline)
+                                    Icon(Icons.Rounded.Favorite, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text("${compactNumber(item.likes)} likes", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
@@ -369,7 +372,7 @@ fun FeedDetailSheet(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-            // 底部固定操作栏（单手拇指区）
+            // 底部固定操作栏（单手拇指区）；无外链的往期快照禁用打开/复制，避免误跳网站首页
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -378,18 +381,21 @@ fun FeedDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    onClick = { openUrl(context, item.link, darkTheme = isDark) },
+                    onClick = { openableUrl?.let { openUrl(context, it, darkTheme = isDark) } },
+                    enabled = hasValidLink,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("阅读原文")
+                    Text(if (hasValidLink) "阅读原文" else "暂无原文链接")
                 }
                 FilledTonalIconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val nextFav = !favorite
                         onToggleFavorite()
+                        onToast(if (nextFav) "已收藏" else "已取消收藏")
                     },
                 ) {
                     Icon(
@@ -400,16 +406,20 @@ fun FeedDetailSheet(
                 }
                 FilledTonalIconButton(
                     onClick = {
-                        shareLink(context, item.title, item.link, item.summaryZh)
+                        shareLink(context, item.title, openableUrl, item.summaryZh)
                     },
+                    enabled = item.title.isNotBlank() || hasValidLink,
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = "分享")
                 }
                 FilledTonalIconButton(
                     onClick = {
-                        copyToClipboard(context, item.title, item.link)
-                        onToast("已复制链接")
+                        openableUrl?.let {
+                            copyToClipboard(context, item.title, it)
+                            showCopyFeedback(context, "已复制链接", onToast)
+                        }
                     },
+                    enabled = hasValidLink,
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = "复制链接")
                 }
@@ -533,7 +543,7 @@ private fun ScoreBreakdownCard(
                     Text(
                         " / 100",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

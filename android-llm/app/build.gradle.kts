@@ -8,16 +8,24 @@ plugins {
 // CI 用 GitHub Actions 的运行序号作为 versionCode，保证每次发布都能覆盖安装
 val buildNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1").get().toInt()
 
-// 发布签名：配置了 GitHub Secrets 时用正式密钥；否则复用 ../android/keystore/shared-debug.jks，
+// 发布签名：四项 GitHub Secrets 均非空时用正式密钥；否则复用 ../android/keystore/shared-debug.jks，
 // 保证不同 CI 构建之间签名一致、可以直接覆盖升级（详见 android-llm/README.md）
-val releaseStoreFile = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull
+val releaseStorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+val releaseStorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = releaseStorePath != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 val sharedDebugStore = rootProject.file("../android/keystore/shared-debug.jks")
 
-// 零重复离线资源同步：构建时从仓库 ../llm 与 ../assets/icon.svg 同步到生成目录，
+// 零重复离线资源同步：构建时从仓库 ../llm 与 ../assets/icon.svg 按白名单同步到生成目录，
 // 通过 WebViewAssetLoader 以 https://appassets.androidplatform.net/llm/index.html 提供离线访问
 val generatedLlmAssetsDir = layout.buildDirectory.dir("generated/llm-assets")
 val syncLlmAssets = tasks.register<Sync>("syncLlmAssets") {
     from(rootProject.file("../llm")) {
+        include("index.html", "styles.css", "js/*.js")
         into("llm")
     }
     from(rootProject.file("../assets/icon.svg")) {
@@ -38,6 +46,14 @@ android {
         versionName = "1.0.$buildNumber"
     }
 
+    androidResources {
+        localeFilters += listOf("zh", "en")
+    }
+
+    lint {
+        textReport = true
+    }
+
     signingConfigs {
         create("shared") {
             storeFile = sharedDebugStore
@@ -45,12 +61,12 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
-        if (releaseStoreFile != null) {
+        if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(releaseStoreFile)
-                storePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").get()
-                keyAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").get()
-                keyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").get()
+                storeFile = file(releaseStorePath!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }

@@ -15,6 +15,8 @@ import io.github.mtxrym.llmguide.ui.GuideViewModel
 import io.github.mtxrym.llmguide.ui.theme.LLMGuideTheme
 import io.github.mtxrym.llmguide.ui.theme.resolveDarkTheme
 
+private val LIGHT_BAR_DARK_SCRIM = Color.argb(0x80, 0x1B, 0x1B, 0x1B)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -22,6 +24,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: GuideViewModel = viewModel()
             val state by viewModel.state.collectAsStateWithLifecycle()
+            if (!state.prefsLoaded) return@setContent
+
             val darkTheme = resolveDarkTheme(state.themeMode)
 
             LaunchedEffect(darkTheme) {
@@ -29,12 +33,12 @@ class MainActivity : ComponentActivity() {
                     statusBarStyle = if (darkTheme) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        SystemBarStyle.light(Color.TRANSPARENT, LIGHT_BAR_DARK_SCRIM)
                     },
                     navigationBarStyle = if (darkTheme) {
                         SystemBarStyle.dark(Color.TRANSPARENT)
                     } else {
-                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                        SystemBarStyle.light(Color.TRANSPARENT, LIGHT_BAR_DARK_SCRIM)
                     },
                 )
             }

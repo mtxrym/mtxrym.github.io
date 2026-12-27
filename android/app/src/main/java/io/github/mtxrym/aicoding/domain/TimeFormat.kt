@@ -7,11 +7,12 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** 精确到小时的相对时间，用于“最近更新”。 */
+/** 精确到分钟的相对时间，用于“最近更新”。 */
 fun relativeTime(instant: Instant, now: Instant = Instant.now()): String {
-    val minutes = Duration.between(instant, now).toMinutes()
+    val minutes = Duration.between(instant, now).toMinutes().coerceAtLeast(0)
     return when {
-        minutes < 60 -> "刚刚"
+        minutes < 1 -> "刚刚"
+        minutes < 60 -> "$minutes 分钟前"
         minutes < 24 * 60 -> "${minutes / 60} 小时前"
         else -> relativeDay(instant, now)
     }

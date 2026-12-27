@@ -4456,6 +4456,598 @@ process.stdout.write(JSON.stringify({
         self.assertGreaterEqual(st["rtx5090Bmax"], 16)
         self.assertAlmostEqual(st["m4Ridge"], 36.0 / 0.546, delta=0.5)
 
+    def test_webview_host_bridge_and_mobile_css_contracts(self):
+        """验证 Android WebView 宿主桥接钩子 (setThemeFromHost/closeTopOverlay/openCatalogFromHost/clipboard/overlay) 与移动端 CSS 退化/滑块触控契约。"""
+        css = (LLM_DIR / "styles.css").read_text(encoding="utf-8")
+        self.assertRegex(
+            css,
+            r"\.left-sidebar\s*\{[^}]*height\s*:\s*100vh\s*;\s*height\s*:\s*100dvh\s*;",
+            "llm/styles.css 必须在 .left-sidebar 的 height: 100dvh 前紧邻声明 height: 100vh 兜底（兼容 API 26-29 WebView）",
+        )
+        self.assertRegex(
+            css,
+            r"\.lab-field\s+input\[type=['\"]range['\"]\][\s\S]*?min-height\s*:\s*36px",
+            "llm/styles.css 必须为 .lab-field input[type='range'] 提供 >=36px 触控热区",
+        )
+        self.assertRegex(
+            css,
+            r"@media\s*\(\s*max-width\s*:\s*900px\s*\)\s*\{[\s\S]*?\.lab-field\s+input\[type=['\"]range['\"]\]\s*\{[^}]*min-height\s*:\s*44px",
+            "llm/styles.css 必须在移动端 (@media max-width: 900px) 为 .lab-field input[type='range'] 提供 44px 触控热区",
+        )
+
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node 未安装，跳过 WebView 宿主桥接行为测试")
+
+        node_script = r"""
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const jsDir = path.join(process.argv[1], 'llm', 'js');
+
+function makeClassList() {
+  const set = new Set();
+  return {
+    add(...cls) { cls.forEach((c) => c && set.add(c)); },
+    remove(...cls) { cls.forEach((c) => set.delete(c)); },
+    contains(c) { return set.has(c); },
+    toggle(c, force) {
+      if (force === undefined) {
+        if (set.has(c)) { set.delete(c); return false; }
+        set.add(c); return true;
+      }
+      if (force) { set.add(c); return true; }
+      set.delete(c); return false;
+    },
+    toArray() { return Array.from(set); },
+  };
+}
+
+function makeEl(tag, id, doc) {
+  const listeners = Object.create(null);
+  const attrs = Object.create(null);
+  const el = {
+    tagName: tag.toUpperCase(),
+    nodeType: 1,
+    id: id || '',
+    className: '',
+    classList: makeClassList(),
+    dataset: {},
+    style: {},
+    hidden: false,
+    disabled: false,
+    value: '',
+    textContent: '',
+    scrollTop: 0,
+    scrollLeft: 0,
+    offsetWidth: 320,
+    offsetHeight: 40,
+    children: [],
+    parentNode: null,
+    parentElement: null,
+    _doc: doc,
+    setAttribute(k, v) {
+      const sv = String(v);
+      attrs[k] = sv;
+      if (k === 'id') this.id = sv;
+      if (k === 'class') {
+        this.className = sv;
+        sv.split(/\s+/).filter(Boolean).forEach((c) => this.classList.add(c));
+      }
+    },
+    getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null; },
+    hasAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k); },
+    removeAttribute(k) { delete attrs[k]; },
+    addEventListener(type, fn) {
+      if (!listeners[type]) listeners[type] = [];
+      listeners[type].push(fn);
+    },
+    dispatch(type, ev) {
+      const list = listeners[type] || [];
+      for (const fn of list) fn(ev || { type, target: this, preventDefault() {}, stopPropagation() {} });
+    },
+    click() {
+      this._clicked = (this._clicked || 0) + 1;
+      this.dispatch('click', { type: 'click', target: this, detail: 1, preventDefault() {}, stopPropagation() {} });
+    },
+    focus() {
+      this._focused = (this._focused || 0) + 1;
+      doc.activeElement = this;
+    },
+    blur() {
+      if (doc.activeElement === this) doc.activeElement = doc.body;
+    },
+    select() {},
+    appendChild(child) {
+      if (!child) return child;
+      child.parentNode = this;
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    },
+    insertBefore(child, ref) {
+      if (!child) return child;
+      child.parentNode = this;
+      child.parentElement = this;
+      const idx = this.children.indexOf(ref);
+      if (idx >= 0) this.children.splice(idx, 0, child);
+      else this.children.push(child);
+      return child;
+    },
+    removeChild(child) {
+      const idx = this.children.indexOf(child);
+      if (idx >= 0) this.children.splice(idx, 1);
+      if (child) { child.parentNode = null; child.parentElement = null; }
+      return child;
+    },
+    contains(node) {
+      let cur = node;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentNode;
+      }
+      return false;
+    },
+    closest() { return null; },
+    querySelector(sel) {
+      if (sel === '.nav-chapter.active') return this._activeChapter || null;
+      if (sel === '.nav-chapter' || sel === '.nav-chapter.active, .nav-chapter') return this._activeChapter || this._firstChapter || null;
+      if (sel === '.diagram-caption') return null;
+      if (sel === 'svg.tech-diagram') return this._svgEl || null;
+      if (sel === '.diagram-scroll') return null;
+      if (sel === '.lightbox-dialog' || sel === '.search-dialog') return this;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel === 'pre.code-block') return this._preBlocks || [];
+      if (sel === '.diagram-figure') return this._diagramFigures || [];
+      return [];
+    },
+    getBoundingClientRect() { return { top: 0, bottom: 40, left: 0, right: 200, width: 200, height: 40 }; },
+    cloneNode() {
+      const cloned = makeEl(this.tagName, this.id, doc);
+      return cloned;
+    },
+    scrollIntoView() {},
+  };
+  Object.defineProperty(el, 'innerHTML', {
+    get() { return this._html || ''; },
+    set(v) { this._html = String(v); },
+  });
+  Object.defineProperty(el, 'firstChild', {
+    get() { return this.children[0] || null; },
+  });
+  return el;
+}
+
+const storageMap = new Map();
+storageMap.set('llm-guide:prefs', JSON.stringify({
+  theme: 'light',
+  fontSize: 'l',
+  focusMode: true,
+  lastChapter: 'a1',
+  activeRoute: 'all',
+  collapsedTracks: ['infra'],
+  completedChapters: ['a1', 'f1'],
+}));
+
+const localStorageMock = {
+  getItem(k) { return storageMap.has(k) ? storageMap.get(k) : null; },
+  setItem(k, v) { storageMap.set(k, String(v)); },
+  removeItem(k) { storageMap.delete(k); },
+};
+
+const docListeners = Object.create(null);
+const winListeners = Object.create(null);
+const elementsById = Object.create(null);
+
+const documentMock = {
+  readyState: 'complete',
+  title: '',
+  activeElement: null,
+  documentElement: null,
+  body: null,
+  getElementById(id) { return elementsById[id] || null; },
+  querySelector() { return null; },
+  createElement(tag) { return makeEl(tag, '', documentMock); },
+  createDocumentFragment() {
+    const f = makeEl('fragment', '', documentMock);
+    return f;
+  },
+  createTextNode(t) { return { nodeType: 3, nodeValue: String(t) }; },
+  contains(node) { return !!node; },
+  addEventListener(type, fn) {
+    if (!docListeners[type]) docListeners[type] = [];
+    docListeners[type].push(fn);
+  },
+  execCommand(cmd) {
+    documentMock._execCommands.push(cmd);
+    return documentMock._execResult;
+  },
+  _execCommands: [],
+  _execResult: true,
+};
+
+documentMock.documentElement = makeEl('html', '', documentMock);
+documentMock.body = makeEl('body', '', documentMock);
+documentMock.activeElement = documentMock.body;
+
+[
+  'llm-header', 'mobile-nav-toggle', 'mobile-nav-close', 'sidebar-backdrop',
+  'left-sidebar', 'chapter-nav', 'main-content', 'chapter-content',
+  'chapter-pager', 'prev-chapter-btn', 'next-chapter-btn', 'right-toc',
+  'toc-list', 'toc-progress', 'toc-toggle-deep-dives', 'back-to-top-btn',
+  'resume-banner', 'resume-text', 'resume-link', 'resume-dismiss',
+  'reading-progress-bar', 'search-trigger', 'search-modal', 'search-backdrop',
+  'search-input', 'search-track-filters', 'search-meta', 'search-results',
+  'search-close', 'diagram-lightbox', 'lightbox-backdrop', 'lightbox-stage',
+  'lightbox-caption', 'lightbox-close', 'font-size-toggle', 'focus-mode-toggle',
+  'theme-toggle', 'route-announcer',
+].forEach((id) => {
+  const el = makeEl('div', id, documentMock);
+  elementsById[id] = el;
+  documentMock.body.appendChild(el);
+});
+elementsById['sidebar-backdrop'].hidden = true;
+elementsById['search-modal'].setAttribute('aria-hidden', 'true');
+elementsById['diagram-lightbox'].setAttribute('aria-hidden', 'true');
+
+const activeNavChapter = makeEl('a', 'nav-a7', documentMock);
+activeNavChapter.classList.add('nav-chapter', 'active');
+elementsById['left-sidebar'].appendChild(activeNavChapter);
+elementsById['left-sidebar']._activeChapter = activeNavChapter;
+elementsById['left-sidebar']._firstChapter = activeNavChapter;
+
+const overlayEvents = [];
+const copiedNative = [];
+let nativeCopyBehavior = 'ok';
+let webClipboardCalls = 0;
+
+const bridgeMock = {
+  onOverlayStateChanged(isOpen) {
+    overlayEvents.push(Boolean(isOpen));
+    if (bridgeMock._throwOnOverlay) {
+      throw new Error('simulated bridge overlay failure');
+    }
+  },
+  copyText(text) {
+    copiedNative.push(text);
+    if (nativeCopyBehavior === 'throw') throw new Error('native copy error');
+    return nativeCopyBehavior === 'ok';
+  },
+  _throwOnOverlay: false,
+};
+
+const windowMock = {
+  innerWidth: 375,
+  innerHeight: 812,
+  scrollY: 0,
+  location: { hash: '#a7' },
+  history: { replaceState() {} },
+  localStorage: localStorageMock,
+  document: documentMock,
+  LlmAndroidBridge: bridgeMock,
+  navigator: {
+    clipboard: {
+      writeText(t) {
+        webClipboardCalls += 1;
+        return Promise.resolve(t);
+      },
+    },
+  },
+  matchMedia() { return { matches: false, addEventListener() {} }; },
+  getComputedStyle() { return { display: 'block', visibility: 'visible' }; },
+  addEventListener(type, fn) {
+    if (!winListeners[type]) winListeners[type] = [];
+    winListeners[type].push(fn);
+  },
+  scrollTo() {},
+  requestAnimationFrame(cb) { cb(); },
+  setTimeout,
+  clearTimeout,
+};
+
+const ctx = {
+  window: windowMock,
+  globalThis: windowMock,
+  document: documentMock,
+  localStorage: localStorageMock,
+  navigator: windowMock.navigator,
+  history: windowMock.history,
+  console,
+  setTimeout,
+  clearTimeout,
+  NodeFilter: { SHOW_ELEMENT: 1, SHOW_TEXT: 4 },
+};
+windowMock.window = windowMock;
+
+vm.runInNewContext(fs.readFileSync(path.join(jsDir, 'data-registry.js'), 'utf8'), ctx, { filename: 'data-registry.js' });
+vm.runInNewContext(fs.readFileSync(path.join(jsDir, 'app.js'), 'utf8'), ctx, { filename: 'app.js' });
+
+const G = windowMock.LLMGuide;
+
+// 1. setThemeFromHost syncs dataset.theme, ARIA, in-memory state.prefs & localStorage without clobbering
+const initOverlayEvents = overlayEvents.slice();
+const invalidRes = G.setThemeFromHost('purple');
+const afterInvalidTheme = documentMock.documentElement.dataset.theme;
+const setDarkRes = G.setThemeFromHost('dark');
+const darkThemeAttr = documentMock.documentElement.dataset.theme;
+const darkAriaPressed = elementsById['theme-toggle'].getAttribute('aria-pressed');
+const darkPrefsBeforeNav = JSON.parse(localStorageMock.getItem('llm-guide:prefs'));
+
+// Trigger hashchange to #b7 -> recordLastChapter writes state.prefs; theme must remain 'dark'!
+windowMock.location.hash = '#b7';
+(winListeners.hashchange || []).forEach((fn) => fn());
+const darkPrefsAfterNav = JSON.parse(localStorageMock.getItem('llm-guide:prefs'));
+
+const setLightRes = G.setThemeFromHost('light');
+const lightThemeAttr = documentMock.documentElement.dataset.theme;
+const lightAriaPressed = elementsById['theme-toggle'].getAttribute('aria-pressed');
+
+// 2. Overlay state notifications + closeTopOverlay Escape priority order
+overlayEvents.length = 0;
+windowMock.innerWidth = 375;
+G.openCatalogFromHost(); // opens mobile drawer -> overlay true
+const drawerOpenedOnPhone = documentMock.body.classList.contains('nav-open') && !elementsById['sidebar-backdrop'].hidden;
+elementsById['search-trigger'].click(); // opens search over drawer
+const searchOpenedOverDrawer = elementsById['search-modal'].getAttribute('aria-hidden') === 'false';
+
+// Priority check: closeTopOverlay #1 closes search (drawer stays open -> host stays true)
+const close1 = G.closeTopOverlay();
+const afterClose1 = {
+  searchHidden: elementsById['search-modal'].getAttribute('aria-hidden') === 'true',
+  drawerStillOpen: documentMock.body.classList.contains('nav-open'),
+  lastOverlayEvent: overlayEvents[overlayEvents.length - 1],
+};
+// Priority check: closeTopOverlay #2 closes drawer (all closed -> host false)
+const close2 = G.closeTopOverlay();
+const afterClose2 = {
+  drawerOpen: documentMock.body.classList.contains('nav-open'),
+  lastOverlayEvent: overlayEvents[overlayEvents.length - 1],
+};
+// Nothing open -> returns false
+const close3 = G.closeTopOverlay();
+
+// Open search then call openCatalogFromHost on phone -> closes search first and opens drawer
+elementsById['search-trigger'].click();
+const catalogPhoneRes = G.openCatalogFromHost();
+const afterCatalogPhone = {
+  searchHidden: elementsById['search-modal'].getAttribute('aria-hidden') === 'true',
+  drawerOpen: documentMock.body.classList.contains('nav-open'),
+  lastOverlayEvent: overlayEvents[overlayEvents.length - 1],
+};
+G.closeTopOverlay();
+
+// Verify bridge throwing inside onOverlayStateChanged never breaks closing
+bridgeMock._throwOnOverlay = true;
+elementsById['search-trigger'].click();
+const closeWithThrowingBridge = G.closeTopOverlay();
+bridgeMock._throwOnOverlay = false;
+
+// 3. openCatalogFromHost on wide viewport (> 900px)
+windowMock.innerWidth = 1024;
+elementsById['mobile-nav-toggle']._clicked = 0;
+elementsById['search-trigger'].click();
+overlayEvents.length = 0;
+const catalogWideRes = G.openCatalogFromHost();
+const afterCatalogWide = {
+  mobileToggleClicks: elementsById['mobile-nav-toggle']._clicked,
+  backdropHidden: elementsById['sidebar-backdrop'].hidden,
+  hasNavOpen: documentMock.body.classList.contains('nav-open'),
+  focusModeAttr: documentMock.documentElement.dataset.focus || '',
+  focusModeBodyClass: documentMock.body.classList.contains('focus-mode'),
+  focusModeStored: JSON.parse(localStorageMock.getItem('llm-guide:prefs')).focusMode,
+  searchHidden: elementsById['search-modal'].getAttribute('aria-hidden') === 'true',
+  activeFocusedId: documentMock.activeElement ? documentMock.activeElement.id : '',
+  lastOverlayEvent: overlayEvents[overlayEvents.length - 1],
+};
+
+// 4. copyTextToClipboard native Android bridge + fallback & 5. diagram lightbox priority
+const pre = makeEl('pre', '', documentMock);
+pre.classList.add('code-block');
+pre.setAttribute('data-lang', 'bash');
+const code = makeEl('code', '', documentMock);
+code.textContent = 'echo "hello-webview"';
+pre.querySelector = (s) => (s === 'code' ? code : null);
+elementsById['chapter-content'].appendChild(pre);
+elementsById['chapter-content']._preBlocks = [pre];
+
+const fig = makeEl('figure', '', documentMock);
+fig.classList.add('diagram-figure');
+const svg = makeEl('svg', 'diag-1', documentMock);
+svg.classList.add('tech-diagram');
+fig._svgEl = svg;
+fig.appendChild(svg);
+elementsById['chapter-content'].appendChild(fig);
+elementsById['chapter-content']._diagramFigures = [fig];
+
+// Trigger renderRoute on a fresh chapter to enhance code blocks & diagrams
+windowMock.location.hash = '#f1';
+(winListeners.hashchange || []).forEach((fn) => fn());
+// Find generated copy button inside wrapped pre
+const wrap = elementsById['chapter-content'].children.find((c) => c.className === 'code-wrap');
+const header = wrap && wrap.children.find((c) => c.className === 'code-header');
+const copyBtn = header && header.children.find((c) => c.className === 'copy-code-btn');
+
+// Find generated diagram zoom button
+const diagActions = fig.children.find((c) => c.className === 'diagram-actions');
+const zoomBtn = diagActions && diagActions.children.find((c) => c.className === 'diagram-zoom-btn');
+
+// 5. Lightbox priority #1 in closeTopOverlay & closed first in openCatalogFromHost
+windowMock.innerWidth = 375;
+overlayEvents.length = 0;
+G.openCatalogFromHost(); // drawer open
+zoomBtn.click(); // lightbox open over drawer
+const lbOpenedOverDrawer = (
+  documentMock.documentElement.classList.contains('lightbox-open') &&
+  elementsById['diagram-lightbox'].getAttribute('aria-hidden') === 'false' &&
+  overlayEvents[overlayEvents.length - 1] === true
+);
+const lbClose1 = G.closeTopOverlay(); // must close lightbox first, leaving drawer open
+const afterLbClose1 = {
+  lbHidden: elementsById['diagram-lightbox'].getAttribute('aria-hidden') === 'true',
+  hasLbClass: documentMock.documentElement.classList.contains('lightbox-open'),
+  drawerStillOpen: documentMock.body.classList.contains('nav-open'),
+  lastOverlayEvent: overlayEvents[overlayEvents.length - 1],
+};
+G.closeTopOverlay(); // closes drawer -> overlay false
+zoomBtn.click(); // re-open lightbox alone
+G.openCatalogFromHost(); // must close lightbox first and open drawer on phone
+const afterCatalogClosedLb = {
+  lbHidden: elementsById['diagram-lightbox'].getAttribute('aria-hidden') === 'true',
+  drawerOpen: documentMock.body.classList.contains('nav-open'),
+  lastOverlayEvent: overlayEvents[overlayEvents.length - 1],
+};
+G.closeTopOverlay();
+
+// Case A: native bridge returns true -> does not touch navigator.clipboard
+nativeCopyBehavior = 'ok';
+webClipboardCalls = 0;
+copyBtn.click();
+const copyNativeOk = {
+  btnText: copyBtn.textContent,
+  isCopied: copyBtn.classList.contains('is-copied'),
+  nativeCalls: copiedNative.length,
+  copiedText: copiedNative[copiedNative.length - 1],
+  webClipboardCalls,
+};
+
+// Case B: native bridge returns false -> falls through to navigator.clipboard
+nativeCopyBehavior = 'false';
+webClipboardCalls = 0;
+copyBtn.click();
+const copyNativeFalseWebCalls = webClipboardCalls;
+
+// Case C: native bridge throws -> falls through cleanly to navigator.clipboard
+nativeCopyBehavior = 'throw';
+webClipboardCalls = 0;
+copyBtn.click();
+const copyNativeThrowWebCalls = webClipboardCalls;
+
+process.stdout.write(JSON.stringify({
+  hasHooks: {
+    setThemeFromHost: typeof G.setThemeFromHost,
+    closeTopOverlay: typeof G.closeTopOverlay,
+    openCatalogFromHost: typeof G.openCatalogFromHost,
+  },
+  initOverlayEvents,
+  theme: {
+    invalidRes,
+    afterInvalidTheme,
+    setDarkRes,
+    darkThemeAttr,
+    darkAriaPressed,
+    darkPrefsBeforeNav,
+    darkPrefsAfterNav,
+    setLightRes,
+    lightThemeAttr,
+    lightAriaPressed,
+  },
+  overlays: {
+    drawerOpenedOnPhone,
+    searchOpenedOverDrawer,
+    close1,
+    afterClose1,
+    close2,
+    afterClose2,
+    close3,
+    catalogPhoneRes,
+    afterCatalogPhone,
+    closeWithThrowingBridge,
+    lbOpenedOverDrawer,
+    lbClose1,
+    afterLbClose1,
+    afterCatalogClosedLb,
+  },
+  wide: {
+    catalogWideRes,
+    afterCatalogWide,
+  },
+  clipboard: {
+    copyNativeOk,
+    copyNativeFalseWebCalls,
+    copyNativeThrowWebCalls,
+  },
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", node_script, str(ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, f"WebView 宿主桥接 Node 校验失败: {proc.stderr or proc.stdout}")
+        d = json.loads(proc.stdout)
+
+        self.assertEqual(d["hasHooks"]["setThemeFromHost"], "function")
+        self.assertEqual(d["hasHooks"]["closeTopOverlay"], "function")
+        self.assertEqual(d["hasHooks"]["openCatalogFromHost"], "function")
+        self.assertEqual(d["initOverlayEvents"], [False])
+
+        th = d["theme"]
+        self.assertFalse(th["invalidRes"])
+        self.assertEqual(th["afterInvalidTheme"], "light")
+        self.assertTrue(th["setDarkRes"])
+        self.assertEqual(th["darkThemeAttr"], "dark")
+        self.assertEqual(th["darkAriaPressed"], "true")
+        self.assertEqual(th["darkPrefsBeforeNav"]["theme"], "dark")
+        self.assertEqual(th["darkPrefsBeforeNav"]["completedChapters"], ["a1", "f1"])
+        self.assertEqual(th["darkPrefsBeforeNav"]["fontSize"], "l")
+        self.assertEqual(th["darkPrefsAfterNav"]["theme"], "dark")
+        self.assertEqual(th["darkPrefsAfterNav"]["lastChapter"], "b7")
+        self.assertTrue(th["setLightRes"])
+        self.assertEqual(th["lightThemeAttr"], "light")
+        self.assertEqual(th["lightAriaPressed"], "false")
+
+        ov = d["overlays"]
+        self.assertTrue(ov["drawerOpenedOnPhone"])
+        self.assertTrue(ov["searchOpenedOverDrawer"])
+        self.assertTrue(ov["close1"])
+        self.assertTrue(ov["afterClose1"]["searchHidden"])
+        self.assertTrue(ov["afterClose1"]["drawerStillOpen"])
+        self.assertTrue(ov["afterClose1"]["lastOverlayEvent"])
+        self.assertTrue(ov["close2"])
+        self.assertFalse(ov["afterClose2"]["drawerOpen"])
+        self.assertFalse(ov["afterClose2"]["lastOverlayEvent"])
+        self.assertFalse(ov["close3"])
+        self.assertTrue(ov["catalogPhoneRes"])
+        self.assertTrue(ov["afterCatalogPhone"]["searchHidden"])
+        self.assertTrue(ov["afterCatalogPhone"]["drawerOpen"])
+        self.assertTrue(ov["afterCatalogPhone"]["lastOverlayEvent"])
+        self.assertTrue(ov["closeWithThrowingBridge"])
+        self.assertTrue(ov["lbOpenedOverDrawer"])
+        self.assertTrue(ov["lbClose1"])
+        self.assertTrue(ov["afterLbClose1"]["lbHidden"])
+        self.assertFalse(ov["afterLbClose1"]["hasLbClass"])
+        self.assertTrue(ov["afterLbClose1"]["drawerStillOpen"])
+        self.assertTrue(ov["afterLbClose1"]["lastOverlayEvent"])
+        self.assertTrue(ov["afterCatalogClosedLb"]["lbHidden"])
+        self.assertTrue(ov["afterCatalogClosedLb"]["drawerOpen"])
+        self.assertTrue(ov["afterCatalogClosedLb"]["lastOverlayEvent"])
+
+        wd = d["wide"]
+        self.assertTrue(wd["catalogWideRes"])
+        self.assertEqual(wd["afterCatalogWide"]["mobileToggleClicks"], 0)
+        self.assertTrue(wd["afterCatalogWide"]["backdropHidden"])
+        self.assertFalse(wd["afterCatalogWide"]["hasNavOpen"])
+        self.assertEqual(wd["afterCatalogWide"]["focusModeAttr"], "")
+        self.assertFalse(wd["afterCatalogWide"]["focusModeBodyClass"])
+        self.assertFalse(wd["afterCatalogWide"]["focusModeStored"])
+        self.assertTrue(wd["afterCatalogWide"]["searchHidden"])
+        self.assertEqual(wd["afterCatalogWide"]["activeFocusedId"], "nav-a7")
+        self.assertFalse(wd["afterCatalogWide"]["lastOverlayEvent"])
+
+        cb = d["clipboard"]
+        self.assertEqual(cb["copyNativeOk"]["btnText"], "已复制 ✓")
+        self.assertTrue(cb["copyNativeOk"]["isCopied"])
+        self.assertEqual(cb["copyNativeOk"]["nativeCalls"], 1)
+        self.assertEqual(cb["copyNativeOk"]["copiedText"], 'echo "hello-webview"')
+        self.assertEqual(cb["copyNativeOk"]["webClipboardCalls"], 0)
+        self.assertEqual(cb["copyNativeFalseWebCalls"], 1)
+        self.assertEqual(cb["copyNativeThrowWebCalls"], 1)
+
     def test_stdlib_only_imports_ast(self):
         """AST 自检：tests/test_llm_guide.py 仅导入 Python 标准库，零 Playwright / 第三方依赖。"""
         src = Path(__file__).read_text(encoding="utf-8")

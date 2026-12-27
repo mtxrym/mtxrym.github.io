@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,6 +51,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -69,7 +76,7 @@ const val LLM_GUIDE_PACKAGE = "io.github.mtxrym.llmguide"
 private val DARK_TAB_COLOR = 0xFF0C0E13.toInt()
 private val LIGHT_TAB_COLOR = 0xFFF7F8FA.toInt()
 
-/** 优先用 Custom Tabs 在应用内打开安全的 http(s) 链接，失败时交给系统浏览器。 */
+/** 优先用 Custom Tabs 在应用内打开安全的 http(s) 链接，失败时交给系统浏览器，无浏览器时给出明确提示。 */
 fun openUrl(context: Context, url: String?, darkTheme: Boolean? = null) {
     val safe = safeHttpUrl(url) ?: return
     val uri = safe.toUri()
@@ -100,9 +107,20 @@ fun openUrl(context: Context, url: String?, darkTheme: Boolean? = null) {
             .build()
             .launchUrl(context, uri)
     } catch (_: Exception) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        val opened = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        if (!opened) {
+            showToast(context, "未找到可打开链接的浏览器")
+        }
     }
 }
+
+/** 判断设备是否安装了伴生应用「LLM 工程指南」独立离线 App。 */
+fun isLlmGuideAppInstalled(context: Context): Boolean =
+    runCatching {
+        context.packageManager.getLaunchIntentForPackage(LLM_GUIDE_PACKAGE) != null
+    }.getOrDefault(false)
 
 /** 已安装独立「LLM 工程指南」App 时直接启动，否则回退到 Custom Tabs 打开 /llm/。 */
 fun openLlmGuide(context: Context, darkTheme: Boolean? = null) {
@@ -140,6 +158,17 @@ fun shareLink(context: Context, title: String, url: String?, extra: String = "")
 fun copyToClipboard(context: Context, label: String, text: String) {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     manager.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/** Android 13+ 系统自带剪贴板浮层，避免重复弹出 Toast；低版本继续提示。 */
+fun showCopyFeedback(
+    context: Context,
+    message: String,
+    onToast: (String) -> Unit = { showToast(context, it) },
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        onToast(message)
+    }
 }
 
 /** 在 ModalBottomSheet 等弹窗之上也能立即可见的轻量系统提示。 */
@@ -195,7 +224,7 @@ fun highlightQuery(text: String, query: String): AnnotatedString {
     }
 }
 
-/** 顶栏展开态搜索框：自动聚焦、支持键盘搜索与一键清空/关闭。 */
+/** 顶栏展开态搜索框：自动聚焦、大字号不裁切、支持键盘搜索与一键清空/关闭。 */
 @Composable
 fun TopBarSearchField(
     query: String,
@@ -212,7 +241,7 @@ fun TopBarSearchField(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp),
+            .heightIn(min = 48.dp),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -222,7 +251,12 @@ fun TopBarSearchField(
                 .padding(start = 14.dp, end = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
                 if (query.isEmpty()) {
                     Text(
                         placeholder,
@@ -248,7 +282,7 @@ fun TopBarSearchField(
                 onClick = {
                     if (query.isNotEmpty()) onQueryChange("") else onClose()
                 },
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.Rounded.Close, contentDescription = if (query.isNotEmpty()) "清空" else "关闭搜索", modifier = Modifier.size(18.dp))
             }
@@ -354,16 +388,45 @@ fun healthStyle(health: Health, loading: Boolean = true): HealthStyle {
 }
 
 @Composable
-fun HealthBadge(health: Health, modifier: Modifier = Modifier, loading: Boolean = true) {
+fun HealthBadge(
+    health: Health,
+    modifier: Modifier = Modifier,
+    loading: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
     val style = healthStyle(health, loading)
-    Surface(color = style.container, contentColor = style.color, shape = CircleShape, modifier = modifier) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            color = style.container,
+            contentColor = style.color,
+            shape = CircleShape,
+            modifier = modifier
+                .minimumInteractiveComponentSize()
+                .semantics {
+                    role = Role.Button
+                    contentDescription = "数据源健康状态：${style.label}，点击查看详情"
+                },
         ) {
-            Box(Modifier.size(7.dp).clip(CircleShape).background(style.color))
-            Text(style.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(style.color))
+                Text(style.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    } else {
+        Surface(color = style.container, contentColor = style.color, shape = CircleShape, modifier = modifier) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(style.color))
+                Text(style.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }

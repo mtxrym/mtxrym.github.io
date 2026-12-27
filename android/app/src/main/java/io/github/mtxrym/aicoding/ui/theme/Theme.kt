@@ -88,11 +88,11 @@ private val LightStatus = StatusColors(
     star = Color(0xFFF79009),
     new = Color(0xFFC11574),
     newContainer = Color(0xFFFDF2FA),
-    hot1 = Color(0xFFD92D20),
-    hot2 = Color(0xFFF04438),
-    hot3 = Color(0xFFF79009),
-    rankUp = Color(0xFFD92D20),
-    rankDown = Color(0xFF12B76A),
+    hot1 = Color(0xFFB42318),
+    hot2 = Color(0xFFC83226),
+    hot3 = Color(0xFFB54708),
+    rankUp = Color(0xFFB42318),
+    rankDown = Color(0xFF067647),
 )
 
 private val DarkStatus = StatusColors(
@@ -116,7 +116,7 @@ val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 /** 对应 trending.css 的 9 种来源品牌色。 */
-fun trendingSourceColor(name: String): Color = when (name.lowercase()) {
+fun trendingSourceColor(name: String): Color = when (name.lowercase(java.util.Locale.ROOT)) {
     "red" -> Color(0xFFE5484D)
     "orange" -> Color(0xFFF76B15)
     "green" -> Color(0xFF30A46C)

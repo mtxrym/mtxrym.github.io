@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,8 +59,7 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding(),
+                .padding(horizontal = 20.dp),
         ) {
             Text("数据源与更新策略", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
 
@@ -76,9 +74,20 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
                     Dot(color)
                     Text(label + (run.updatedAt?.let { " · ${relativeTime(it)}" } ?: ""), color = color, fontWeight = FontWeight.Medium)
                 }
-                TextButton(onClick = { openUrl(context, run.htmlUrl, darkTheme = isDark) }, modifier = Modifier.padding(start = 0.dp)) { Text("在 GitHub Actions 中查看") }
+                if (run.htmlUrl.isNotBlank()) {
+                    TextButton(
+                        onClick = { openUrl(context, run.htmlUrl, darkTheme = isDark) },
+                        modifier = Modifier.padding(start = 0.dp),
+                    ) {
+                        Text("在 GitHub Actions 中查看")
+                    }
+                }
             } else {
-                Text("暂时无法读取 GitHub Pages 部署状态（可能触发了匿名访问频率限制）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                Text(
+                    "暂时无法读取 GitHub Pages 部署状态（可能触发了匿名访问频率限制）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             status?.generatedInstant?.let {
                 InfoRow("数据生成") { Text(relativeTime(it)) }
@@ -150,9 +159,9 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
 
                 SectionTitle("数据源（${status.totals.sourcesOk}/${status.totals.sourcesTotal} 正常）")
                 Row(Modifier.padding(vertical = 4.dp)) {
-                    Text("来源", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
-                    Text("抓取", Modifier.width(56.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.End)
-                    Text("相关", Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline, textAlign = TextAlign.End)
+                    Text("来源", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("抓取", Modifier.width(56.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                    Text("相关", Modifier.width(48.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
                 }
                 status.sources.forEach { source ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -167,7 +176,7 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
                             Text(
                                 if (source.ok) categoryLabel(source.category) else "失败：${source.error ?: "未知错误"}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (source.ok) MaterialTheme.colorScheme.outline else colors.error,
+                                color = if (source.ok) MaterialTheme.colorScheme.onSurfaceVariant else colors.error,
                             )
                         }
                         Text(if (source.ok) "${source.fetched}" else "–", Modifier.width(56.dp), textAlign = TextAlign.End)
@@ -178,7 +187,7 @@ fun StatusContent(snapshot: FeedSnapshot?, run: WorkflowRun?) {
                     "策略在仓库 config/update_policy.yaml 中维护",
                     modifier = Modifier.padding(top = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             TextButton(onClick = { openUrl(context, FeedRepository.REPO_URL, darkTheme = isDark) }) { Text("打开 GitHub 仓库") }
@@ -211,7 +220,7 @@ private fun InfoRow(label: String, content: @Composable () -> Unit) {
             label,
             Modifier.widthIn(min = 76.dp, max = 112.dp),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.outline,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }

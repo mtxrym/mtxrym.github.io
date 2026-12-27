@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mtxrym.aicoding.domain.FeedFilter
 import io.github.mtxrym.aicoding.domain.SortOrder
@@ -69,7 +69,6 @@ fun FeedFilterSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -95,8 +94,9 @@ fun FeedFilterSheet(
                             selected = filter.sort == option,
                             onClick = { onSort(option) },
                             shape = SegmentedButtonDefaults.itemShape(index, SortOrder.entries.size),
+                            icon = {},
                         ) {
-                            Text(option.label)
+                            Text(option.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -123,7 +123,7 @@ fun FeedFilterSheet(
                                 Icons.Rounded.Star,
                                 contentDescription = null,
                                 modifier = Modifier.size(FilterChipDefaults.IconSize),
-                                tint = if (filter.favoritesOnly) LocalStatusColors.current.star else MaterialTheme.colorScheme.outline,
+                                tint = if (filter.favoritesOnly) LocalStatusColors.current.star else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
                     )

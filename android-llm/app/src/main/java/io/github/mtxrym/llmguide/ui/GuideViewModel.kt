@@ -79,6 +79,7 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSourceMode(mode: SourceMode) {
+        if (_state.value.sourceMode == mode) return
         viewModelScope.launch {
             preferences.setSourceMode(mode)
         }
@@ -101,11 +102,26 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkForUpdate(currentVersionCode: Int = BuildConfig.VERSION_CODE) {
-        if (_state.value.checkingUpdate) return
-        _state.update { it.copy(checkingUpdate = true) }
+    private fun tryBeginUpdateCheck(): Boolean {
+        while (true) {
+            val current = _state.value
+            if (current.checkingUpdate) return false
+            if (_state.compareAndSet(current, current.copy(checkingUpdate = true))) {
+                return true
+            }
+        }
+    }
+
+    fun checkForUpdate(
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ) {
+        if (!tryBeginUpdateCheck()) return
         viewModelScope.launch {
-            val result = releaseChecker.latestLlmRelease(currentVersionCode)
+            val result = releaseChecker.latestLlmRelease(
+                currentVersionCode = currentVersionCode,
+                currentVersionName = currentVersionName,
+            )
             result.fold(
                 onSuccess = { release ->
                     if (release != null) {
@@ -119,7 +135,7 @@ class GuideViewModel(application: Application) : AndroidViewModel(application) {
                         _state.update {
                             it.copy(
                                 checkingUpdate = false,
-                                message = UiMessage("当前已是最新版本 v${BuildConfig.VERSION_NAME}"),
+                                message = UiMessage("当前已是最新版本 v$currentVersionName"),
                             )
                         }
                     }

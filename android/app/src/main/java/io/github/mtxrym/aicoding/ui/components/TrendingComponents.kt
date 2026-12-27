@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +61,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -94,9 +93,12 @@ import io.github.mtxrym.aicoding.ui.theme.LocalIsDarkTheme
 import io.github.mtxrym.aicoding.ui.theme.LocalStatusColors
 import io.github.mtxrym.aicoding.ui.theme.trendingSourceColor
 
+private const val SEARCH_PREVIEW_LIMIT = 10
+
 /**
  * 单个平台热榜卡片：
- * 顶部带平台品牌色条；默认展示前 [previewLimit] 条，避免嵌套滚动；点击顶栏或底部“查看全部”进入完整榜单弹窗。
+ * 顶部带平台品牌色条；默认展示前 [previewLimit] 条（搜索态最多展示 [SEARCH_PREVIEW_LIMIT] 条），
+ * 避免嵌套大列表重组卡顿；点击顶栏或底部“查看全部”进入完整榜单弹窗。
  */
 @Composable
 fun TrendingBoardCard(
@@ -124,7 +126,13 @@ fun TrendingBoardCard(
     val statusColors = LocalStatusColors.current
     val brandColor = remember(source.color) { trendingSourceColor(source.color) }
     val freshCount = remember(payload, source) { source.items.count { isTrendingNew(payload, source, it) } }
-    val displayed = if (query.isNotBlank()) items else items.take(previewLimit)
+    val rankById = remember(source.items) {
+        HashMap<String, Int>(source.items.size * 2).apply {
+            source.items.forEachIndexed { idx, item -> putIfAbsent(item.id, idx + 1) }
+        }
+    }
+    val effectiveLimit = if (query.isNotBlank()) maxOf(previewLimit, SEARCH_PREVIEW_LIMIT) else previewLimit
+    val displayed = remember(items, effectiveLimit) { items.take(effectiveLimit) }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -145,7 +153,7 @@ fun TrendingBoardCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenBoard)
+                    .clickable(onClickLabel = "打开 ${source.displayLabel} 完整榜单", onClick = onOpenBoard)
                     .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -197,7 +205,7 @@ fun TrendingBoardCard(
                             Text(
                                 "${updatedText}更新",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (freshCount > 0) {
@@ -222,18 +230,14 @@ fun TrendingBoardCard(
                     IconButton(
                         onClick = onMoveUp,
                         enabled = canMoveUp,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Rounded.ArrowUpward, contentDescription = "上移", modifier = Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = onMoveDown,
                         enabled = canMoveDown,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Rounded.ArrowDownward, contentDescription = "下移", modifier = Modifier.size(18.dp))
                     }
@@ -249,7 +253,7 @@ fun TrendingBoardCard(
                     Icon(
                         if (isFavoriteSource) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                         contentDescription = if (isFavoriteSource) "取消收藏该源" else "收藏该源",
-                        tint = if (isFavoriteSource) statusColors.star else MaterialTheme.colorScheme.outline,
+                        tint = if (isFavoriteSource) statusColors.star else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -260,11 +264,11 @@ fun TrendingBoardCard(
                     "暂时拿不到：${source.error ?: "没有数据"}",
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 displayed.forEachIndexed { idx, item ->
-                    val realRank = if (query.isBlank()) idx + 1 else (source.items.indexOfFirst { it.id == item.id }.takeIf { it >= 0 }?.plus(1) ?: idx + 1)
+                    val realRank = if (query.isBlank()) idx + 1 else (rankById[item.id] ?: (idx + 1))
                     TrendingItemRow(
                         source = source,
                         item = item,
@@ -285,18 +289,23 @@ fun TrendingBoardCard(
                     }
                 }
 
-                if (query.isBlank() && items.size > previewLimit) {
+                if (items.size > displayed.size) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable(onClick = onOpenBoard)
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            "查看完整榜单（共 ${items.size} 条）",
+                            if (query.isNotBlank()) {
+                                "查看全部 ${items.size} 条匹配（打开完整榜单）"
+                            } else {
+                                "查看完整榜单（共 ${items.size} 条）"
+                            },
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Medium,
@@ -353,29 +362,31 @@ fun TrendingItemRow(
             Text(
                 text = clock.ifBlank { "··" },
                 modifier = Modifier
-                    .width(38.dp)
+                    .widthIn(min = 38.dp)
                     .padding(top = 2.dp),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
             )
         } else {
             val rankColor = when {
                 source.isHottest && query.isBlank() && rank == 1 -> statusColors.hot1
                 source.isHottest && query.isBlank() && rank == 2 -> statusColors.hot2
                 source.isHottest && query.isBlank() && rank == 3 -> statusColors.hot3
-                else -> MaterialTheme.colorScheme.outline
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
             }
             Text(
                 text = rank.toString(),
                 modifier = Modifier
-                    .width(26.dp)
+                    .widthIn(min = 26.dp)
                     .padding(top = 1.dp),
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.5.sp,
                 fontWeight = if (rank <= 3 && source.isHottest) FontWeight.Bold else FontWeight.SemiBold,
                 color = rankColor,
                 textAlign = TextAlign.Center,
+                maxLines = 1,
             )
         }
 
@@ -424,7 +435,7 @@ fun TrendingItemRow(
                         Text(
                             text = item.info,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -434,13 +445,12 @@ fun TrendingItemRow(
                             onClick = onLongClick,
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.heightIn(min = 28.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     "摘要",
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -470,7 +480,7 @@ fun TrendingItemRow(
             Icon(
                 if (bookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                 contentDescription = if (bookmarked) "取消收藏这条" else "收藏这条",
-                tint = if (bookmarked) statusColors.star else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                tint = if (bookmarked) statusColors.star else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
         }
@@ -501,9 +511,11 @@ fun TrendingSourceSheet(
 
     val freshCount = remember(payload, source) { source.items.count { isTrendingNew(payload, source, it) } }
     val filtered = remember(source, boardQuery, newOnly, payload) {
-        val q = boardQuery.trim().lowercase()
+        val q = boardQuery.trim()
         source.items.mapIndexedNotNull { idx, item ->
-            val matchQ = q.isEmpty() || item.title.lowercase().contains(q) || item.hover.lowercase().contains(q)
+            val matchQ = q.isEmpty() ||
+                item.title.contains(q, ignoreCase = true) ||
+                item.hover.contains(q, ignoreCase = true)
             val matchNew = !newOnly || isTrendingNew(payload, source, item)
             if (matchQ && matchNew) (idx + 1) to item else null
         }
@@ -514,11 +526,7 @@ fun TrendingSourceSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(
-            Modifier
-                .navigationBarsPadding()
-                .imePadding(),
-        ) {
+        Column(Modifier.imePadding()) {
             // 平台标题栏
             Row(
                 modifier = Modifier
@@ -554,7 +562,7 @@ fun TrendingSourceSheet(
                     Icon(
                         if (isFavoriteSource) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                         contentDescription = if (isFavoriteSource) "取消收藏该源" else "收藏该源",
-                        tint = if (isFavoriteSource) statusColors.star else MaterialTheme.colorScheme.outline,
+                        tint = if (isFavoriteSource) statusColors.star else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 source.safeHomeUrl?.let { homeUrl ->
@@ -606,7 +614,7 @@ fun TrendingSourceSheet(
                     source.note,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -659,7 +667,7 @@ fun TrendingSourceSheet(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 if (filtered.isEmpty()) {
-                    item {
+                    item(key = "board_empty", contentType = "empty") {
                         val emptyText = when {
                             source.items.isEmpty() -> "暂时拿不到该源数据：${source.error?.takeIf { it.isNotBlank() } ?: "暂无条目"}"
                             boardQuery.isNotBlank() -> "没有匹配“$boardQuery”的条目"
@@ -676,7 +684,11 @@ fun TrendingSourceSheet(
                         )
                     }
                 } else {
-                    itemsIndexed(filtered, key = { _, (realRank, item) -> "${realRank}_${item.id}" }) { index, (realRank, item) ->
+                    itemsIndexed(
+                        items = filtered,
+                        key = { _, (realRank, item) -> "${realRank}_${item.id}" },
+                        contentType = { _, _ -> "trending_item" },
+                    ) { index, (realRank, item) ->
                         TrendingItemRow(
                             source = source,
                             item = item,
@@ -726,19 +738,17 @@ fun TrendingItemActionSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            modifier = Modifier
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(brandColor))
                 Text(source.displayLabel, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 if (item.info.isNotBlank()) {
-                    Text("· ${item.info}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                    Text("· ${item.info}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 item.timeInstant?.let {
-                    Text("· ${relativeMinutes(it)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+                    Text("· ${relativeMinutes(it)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -816,7 +826,7 @@ fun TrendingItemActionSheet(
                     onClick = {
                         item.preferredUrl?.let {
                             copyToClipboard(context, item.title, it)
-                            onToast("已复制链接")
+                            showCopyFeedback(context, "已复制链接", onToast)
                         }
                         onDismiss()
                     },
@@ -849,7 +859,6 @@ fun TrendingStatusSheet(
     ) {
         Column(
             modifier = Modifier
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -888,7 +897,7 @@ fun TrendingStatusSheet(
                         Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(16.dp), tint = statusColors.warn)
                         Column {
                             Text(src.displayLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            src.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline) }
+                            src.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
@@ -901,7 +910,7 @@ fun TrendingStatusSheet(
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, modifier = Modifier.size(16.dp).padding(top = 2.dp), tint = statusColors.error)
                         Column {
                             Text(src.displayLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(src.error ?: "没有数据", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
+                            Text(src.error ?: "没有数据", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -913,7 +922,7 @@ fun TrendingStatusSheet(
                 "每小时由 GitHub Actions 自动抓取，只发普通公开请求，需要登录、签名或反爬验证的源会如实标记为暂不可用。" +
                     (payload?.attribution?.takeIf { it.isNotBlank() }?.let { "\n$it" } ?: ""),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.outline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 19.sp,
             )
 
