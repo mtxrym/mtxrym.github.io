@@ -1,7 +1,7 @@
 [
   {
     "title": "3DGameAgentBench: Evaluating Coding Agents under Changing Game Requirements",
-    "sub_title": "papers · source=arxiv_cs_se · score=79.2",
+    "sub_title": "papers · source=arxiv_cs_se · score=79.3",
     "url_title": "3dgameagentbench-evaluating-coding-agents-under-changing-game-requirements",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.41291",
@@ -15,10 +15,10 @@
     "category": "papers",
     "published_at": "2026-12-25T05:00:00Z",
     "first_seen_at": "2026-12-25T05:35:24Z",
-    "score": 79.2,
+    "score": 79.3,
     "scores": {
       "relevance": 95.0,
-      "popularity": 71.1,
+      "popularity": 71.5,
       "freshness": 50.0,
       "impact": 75.0
     },
@@ -47,10 +47,10 @@
       "Ruiqi Chen"
     ],
     "author_count": 93,
-    "upvotes": 234,
+    "upvotes": 240,
     "likes": 0,
     "github_url": "https://github.com/suyoumo/3DGameAgentBench",
-    "github_stars": 37,
+    "github_stars": 44,
     "hf_url": "https://huggingface.co/papers/2612.41291",
     "arxiv_id": "2612.41291",
     "digest": {
@@ -122,7 +122,7 @@
     "upvotes": 236,
     "likes": 0,
     "github_url": "https://github.com/TIGER-AI-Lab/WebsiteBench",
-    "github_stars": 1256,
+    "github_stars": 1257,
     "hf_url": "https://huggingface.co/papers/2612.39766",
     "arxiv_id": "2612.39766",
     "digest": {
@@ -163,7 +163,7 @@
     "score": 70.2,
     "scores": {
       "relevance": 78.0,
-      "popularity": 68.4,
+      "popularity": 68.6,
       "freshness": 50.0,
       "impact": 75.0
     },
@@ -189,10 +189,10 @@
       "Yiwen Xie"
     ],
     "author_count": 62,
-    "upvotes": 189,
+    "upvotes": 192,
     "likes": 0,
     "github_url": "https://github.com/AgentExams/RSIBench",
-    "github_stars": 65,
+    "github_stars": 71,
     "hf_url": "https://huggingface.co/papers/2612.41450",
     "arxiv_id": "2612.41450",
     "digest": {
@@ -283,6 +283,79 @@
         "语义重排过滤与难负例收益可媲美 0.5B→7B 扩容，利于打造轻量强检索器。"
       ],
       "limitations": "人工仅复核原负/GPT 正的 1,543 对，未测 prompt 敏感性，仅截断重标 top-10。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "NumericBridge: Mitigating Numerical Discrepancies in Existing GPU and NPU Stacks at Scale",
+    "sub_title": "papers · source=arxiv_cs_ai · score=69.1",
+    "url_title": "numericbridge-mitigating-numerical-discrepancies-in-existing-gpu-and-npu-stacks-",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.41334",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
+      "arxiv_cs_lg",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-25T05:00:00Z",
+    "first_seen_at": "2026-12-25T05:35:24Z",
+    "score": 69.1,
+    "scores": {
+      "relevance": 76.0,
+      "popularity": 35.3,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "pull request"
+    ],
+    "topics": [
+      "编程智能体",
+      "程序修复",
+      "测试与验证"
+    ],
+    "summary_zh": "提出 NumericBridge 框架，让智能体自动诊断、修复并验证 GPU/NPU 数值差异。",
+    "reason_zh": "特定场景下的自主诊断修复智能体，与 AI 编程密切相关",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "Moving large language models between existing GPU and NPU stacks can change their predictions and parameter updates. For AI infrastructure engineers, reproducing, diagnosing, and fixing these discrepancies across software versions can be time-consuming. Users with limited NPU experience may be unsure what to change when their results differ from a GPU…",
+    "authors": [
+      "Xinyuan Xie",
+      "Zheng Yu",
+      "Ruijie Zhang",
+      "Yibo Feng",
+      "Peizheng Yuan",
+      "Yexing Zhang"
+    ],
+    "author_count": 13,
+    "upvotes": 14,
+    "likes": 0,
+    "github_url": "https://github.com/FreedomIntelligence/NumericBridge",
+    "github_stars": 18,
+    "hf_url": "https://huggingface.co/papers/2612.41334",
+    "arxiv_id": "2612.41334",
+    "digest": {
+      "problem": "跨 GPU 与 NPU 栈迁移 LLM 易致推理和训练数值偏差（源于软件、算子或硬件），跨版本排查耗时，缺经验者难判该改配置、升级还是补丁。",
+      "method": [
+        "单条自然语言驱动（评测用 gpt-6.1-sol-medium），配双环境、锁规则并按逻辑坐标比对输出。",
+        "三步闭环：单机测敏感度，回放并对照 FP64 定位，按配置、升级到改码双门禁验证并起草 PR。",
+        "建开源社区案例库，按硬件、模型、库与任务检索复用测试和修复，脱敏回传版本记录以减少重复排查。"
+      ],
+      "results": [
+        "393失败负载验收0.0%→98.7%；最大相对误差均降83.5%(N=342)，RL最高达89.8%。",
+        "1,109案例含279修复；向21上游提45 PR/MR，合并3个(含Transformers 5.24.1)。",
+        "677问题中确认缺陷通过227/230(98.7%)，未确认假设仅10.0%有方案且0/1通过。"
+      ],
+      "takeaways": [
+        "对齐瓶颈在定位而非补丁；单算子变准可能破坏误差抵消，每次改动须在完整原负载下重测。",
+        "前置锁定规则并沉淀跨版本回归测试（如 CPU 小张量测试），便于快速判断升级后是否仍需补丁。"
+      ],
+      "limitations": "未评测复用案例能否提速或省 token；默认配置外量化路径无正式判定；5/393 负载因局部算子试用未达标。",
       "basis": "fulltext"
     }
   },
@@ -554,77 +627,6 @@
     "hf_url": "",
     "arxiv_id": "",
     "digest": null
-  },
-  {
-    "title": "Recursive Task Evolution: Learner-Guided Task Construction for Terminal Agents",
-    "sub_title": "papers · source=hf_daily_papers · score=62.3",
-    "url_title": "recursive-task-evolution-learner-guided-task-construction-for-terminal-agents",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.10994",
-    "source_id": "hf_daily_papers",
-    "source_ids": [
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-07T12:52:03Z",
-    "first_seen_at": "2026-12-21T05:32:18Z",
-    "score": 62.3,
-    "scores": {
-      "relevance": 86.0,
-      "popularity": 56.6,
-      "freshness": 19.8,
-      "impact": 40.0
-    },
-    "keywords": [
-      "terminal-bench"
-    ],
-    "topics": [
-      "编程智能体",
-      "训练数据",
-      "模型训练与推理"
-    ],
-    "summary_zh": "提出 RTE，利用失败轨迹进行技能与状态嫁接构造终端任务，提升 Terminal-Bench 2.1 成绩。",
-    "reason_zh": "面向终端编程智能体的任务演化与训练方法",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code"
-    ],
-    "summary": "Environment scaling expands the set of executable tasks available for training terminal agents. We introduce Recursive Task Evolution (RTE), which uses a model's attempts on existing tasks to decide what to build next. A terminal agent's attempts can reveal operations it misses and intermediate states where it could use more practice. Recursive Task…",
-    "authors": [
-      "Derek Li",
-      "Shaopeng Guo",
-      "Chen Zhong",
-      "Zhenhang Weng",
-      "Siyu Qi",
-      "Qianyi Sun"
-    ],
-    "author_count": 10,
-    "upvotes": 76,
-    "likes": 0,
-    "github_url": "https://github.com/Recursive-Task-Evolution/recursive-task-evolution.github.io",
-    "github_stars": 2,
-    "hf_url": "https://huggingface.co/papers/2612.10994",
-    "arxiv_id": "2612.10994",
-    "digest": {
-      "problem": "终端智能体训练任务依赖固定种子，既难匹配当前模型短板，也缺乏从模型自身出错后的中间状态继续恢复的示例。",
-      "method": [
-        "技能嫁接将模型反复遗漏的技能转化为另一新任务要求。",
-        "状态嫁接重放轨迹至关键决策点，构造续作、恢复与目标扩展任务。",
-        "独立的 Verifier Author 在不见目标技能与参考解下编写测试。"
-      ],
-      "results": [
-        "5.8k 轨迹 SFT 后，Qwen3.5-27B 在 TB 2.1 pass@1 42.70%→62.64%。",
-        "pass@4 61.80%→76.40%；Gen 1 结束为 49.16%，Gen 2 达 62.64%。",
-        "85 个 Nemotron-Terminal 失败种子上，255 变体有 174 个通过构建。"
-      ],
-      "takeaways": [
-        "围绕当前模型真实失败点与中间状态演化任务，比静态扩充任务集更精准。",
-        "验证器编写时屏蔽目标技能和参考解，有助于减少任务被绕过。"
-      ],
-      "limitations": "初始种子池规模有限，对后续代际所练技能的影响尚不明确。",
-      "basis": "fulltext"
-    }
   },
   {
     "title": "Session Master Kit: Running a Long-Lived Autonomous Loop",
@@ -1133,55 +1135,6 @@
     }
   },
   {
-    "title": "nebius/SWE-agent-trajectories",
-    "sub_title": "datasets · source=hf_datasets_swe · score=59.7",
-    "url_title": "nebiusswe-agent-trajectories",
-    "top_image": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://huggingface.co/datasets/nebius/SWE-agent-trajectories",
-    "source_id": "hf_datasets_swe",
-    "source_ids": [
-      "hf_datasets_swe"
-    ],
-    "source_host": "huggingface.co",
-    "category": "datasets",
-    "published_at": "2024-12-23T12:42:05Z",
-    "first_seen_at": "2026-12-21T05:32:18Z",
-    "score": 59.7,
-    "scores": {
-      "relevance": 95.0,
-      "popularity": 40.9,
-      "freshness": 0.0,
-      "impact": 40.0
-    },
-    "keywords": [
-      "swe-agent",
-      "swe-bench",
-      "software engineering agent",
-      "github issue"
-    ],
-    "topics": [
-      "训练数据",
-      "编程智能体",
-      "程序修复"
-    ],
-    "summary_zh": "Nebius 开源 80,036 条 SWE-agent 轨迹，覆盖 SWE-bench-extra 与 dev 集。",
-    "reason_zh": "大规模开源 SWE-agent 代码修复轨迹数据集",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code"
-    ],
-    "summary": "Dataset Summary This dataset contains 80,036 trajectories generated by a software engineering agent based on the SWE-agent framework, using various models as action generators. In these trajectories, the agent attempts to solve GitHub issues from the nebius/SWE-bench-extra and the dev split of princeton-nlp/SWE-bench. Dataset Description This dataset was…",
-    "authors": [],
-    "author_count": 0,
-    "upvotes": 0,
-    "likes": 110,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "",
-    "digest": null
-  },
-  {
     "title": "DeeperSWE: Same Repository, Deeper Tasks for Coding Agents",
     "sub_title": "papers · source=arxiv_cs_se · score=59.5",
     "url_title": "deeperswe-same-repository-deeper-tasks-for-coding-agents",
@@ -1488,72 +1441,51 @@
     "digest": null
   },
   {
-    "title": "vHarness: Formally Verifying AI Agent Harnesses via a Microkernel Architecture",
-    "sub_title": "papers · source=hf_daily_papers · score=58.3",
-    "url_title": "vharness-formally-verifying-ai-agent-harnesses-via-a-microkernel-architecture",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.20556",
-    "source_id": "hf_daily_papers",
+    "title": "SWE-Gym/SWE-Gym",
+    "sub_title": "datasets · source=hf_datasets_swe · score=58.1",
+    "url_title": "swe-gymswe-gym",
+    "top_image": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://huggingface.co/datasets/SWE-Gym/SWE-Gym",
+    "source_id": "hf_datasets_swe",
     "source_ids": [
-      "hf_daily_papers"
+      "hf_datasets_swe"
     ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-13T00:00:00Z",
-    "first_seen_at": "2026-12-21T05:32:18Z",
-    "score": 58.3,
+    "source_host": "huggingface.co",
+    "category": "datasets",
+    "published_at": "2025-05-10T03:27:03Z",
+    "first_seen_at": "2026-12-24T17:35:57Z",
+    "score": 58.1,
     "scores": {
-      "relevance": 82.0,
-      "popularity": 46.8,
-      "freshness": 19.8,
+      "relevance": 96.0,
+      "popularity": 30.6,
+      "freshness": 0.0,
       "impact": 40.0
     },
-    "keywords": [],
-    "topics": [
-      "编程智能体",
-      "测试与验证"
+    "keywords": [
+      "swe-bench",
+      "github"
     ],
-    "summary_zh": "提出 vHarness 微内核，用 Verus 形式化验证异步安全性，拦截 Pi 与 DSH 52% 历史 Bug。",
-    "reason_zh": "面向编程智能体 Harness 的形式化验证方案",
+    "topics": [
+      "训练数据",
+      "编程智能体",
+      "程序修复"
+    ],
+    "summary_zh": "遵循SWE-bench流程从11个Python仓库构建的2438个软件工程智能体训练实例。",
+    "reason_zh": "遵循SWE-bench流程的编程智能体训练数据集。",
     "relevance_source": "llm",
     "signals": [
       "open_source_code"
     ],
-    "summary": "Agent harnesses control what large language models (LLMs) see and what they can do on a user's machine. Bugs in a harness can silently corrupt agent reasoning and local execution. E.g., mis-paired tool results can cause repeated work that burns tokens without progress, while unrevoked tool calls can modify files after user cancellation. Preventing these…",
-    "authors": [
-      "Hengbin Zhang",
-      "Dong Du",
-      "Erhu Feng",
-      "Ming Fu",
-      "Yubin Xia",
-      "Haibo Chen"
-    ],
-    "author_count": 6,
-    "upvotes": 13,
-    "likes": 0,
-    "github_url": "https://github.com/vharness/veriDSH",
-    "github_stars": 218,
-    "hf_url": "https://huggingface.co/papers/2612.20556",
-    "arxiv_id": "2612.20556",
-    "digest": {
-      "problem": "Agent Harness 在漫长 await 期间共享状态，取消、回调、热重载等异步事件易破坏配对、绕过授权并引发竞态。",
-      "method": [
-        "微内核隔离关键控制状态，设 AgentTask/ContextSpace/ActionCap 等抽象。",
-        "用单调 epoch 撤销过期回调，以一次性 ActionCap 绑定批准参数并分离在途状态。",
-        "Rust+Verus（14,320 行零公理）完成三层证明并编译为 Wasm 接入 Pi 与 DSH。"
-      ],
-      "results": [
-        "1,093 个核心修复中 88.8% 属三类异步问题；拦下 440/846（52.0%）历史 Bug。",
-        "veriPi 与 veriDSH 通过 17,719 个上游测试，拦截全部 63 个故障场景。",
-        "每回合中位延迟仅增约 1 ms（开销 <0.5%），复用超 50% 已验证内核代码。"
-      ],
-      "takeaways": [
-        "仅隔离验证紧凑的状态控制内核，即可在不重写生态下系统消除异步竞态。",
-        "用 epoch 围栏与一次性能力令牌管理取消后在途工具调用，工程性价比高。"
-      ],
-      "limitations": "假设单会话运行在单事件循环线程，不防范直接系统调用的恶意插件。",
-      "basis": "fulltext"
-    }
+    "summary": "SWE-Gym contains 2438 instances sourced from 11 Python repos, following SWE-Bench data collection procedure. Get started at project page github.com/SWE-Gym/SWE-Gym",
+    "authors": [],
+    "author_count": 0,
+    "upvotes": 0,
+    "likes": 33,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "",
+    "digest": null
   },
   {
     "title": "Big Agent is Watching You: An Empirical Study of Things That Should Probably Not Work",
@@ -1774,78 +1706,6 @@
     }
   },
   {
-    "title": "CAESR-Bench: Benchmarking Coding Agents for Executable Scene Replication",
-    "sub_title": "papers · source=hf_daily_papers · score=57.4",
-    "url_title": "caesr-bench-benchmarking-coding-agents-for-executable-scene-replication",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.19738",
-    "source_id": "hf_daily_papers",
-    "source_ids": [
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-12T00:00:00Z",
-    "first_seen_at": "2026-12-21T05:32:18Z",
-    "score": 57.4,
-    "scores": {
-      "relevance": 88.0,
-      "popularity": 9.5,
-      "freshness": 19.8,
-      "impact": 75.0
-    },
-    "keywords": [
-      "coding agent",
-      "code generation"
-    ],
-    "topics": [
-      "编程智能体",
-      "评测基准"
-    ],
-    "summary_zh": "提出 CAESR-Bench，以 60 个可执行测试任务评测 11 种编程智能体构建 3D/4D 场景副本的能力。",
-    "reason_zh": "直接评测编程智能体，但聚焦特定场景复现领域",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark",
-      "open_source_code"
-    ],
-    "summary": "Executable digital scene replicas for a target scene provide scalable environments for data generation, model training, and interactive experimentation. Coding agents offer a promising route to building these scene replicas by combining visual observation, code generation, and tool use. A useful scene replica requires not only 3D/4D visual fidelity, but…",
-    "authors": [
-      "Lin Zhang",
-      "Zhuoming Liu",
-      "Zhuoran Yu",
-      "Yue Fan",
-      "Xinyi Wang",
-      "Bangzheng Li"
-    ],
-    "author_count": 10,
-    "upvotes": 1,
-    "likes": 0,
-    "github_url": "https://github.com/lzhangbj/CAESR-Bench",
-    "github_stars": 2,
-    "hf_url": "https://huggingface.co/papers/2612.19738",
-    "arxiv_id": "2612.19738",
-    "digest": {
-      "problem": "现有基准多依赖视觉相似度或 LLM 评判，难以量化编程智能体构建 3D/4D 场景副本时的物理保真与控制诊断能力。",
-      "method": [
-        "设重建、仿真、控制、诊断四类能力，含 12 族 60 任务 15 领域。",
-        "采用可执行测试与几何/外观/动力学定量指标，不依赖主观偏好或 LLM 评委。",
-        "1 小时预算下对 11 个编程智能体完成 1,320 次运行并开展轨迹瓶颈分析。"
-      ],
-      "results": [
-        "GPT 6 Astra 四类均居首：76.36/57.52/65.90/72.05。",
-        "最低 39.16/14.99/2.89/17.81；Sol 为 74.63/53.23/56.63/71.55。",
-        "Claude Fable 5.2 在 Control 近 Astra（65.50 vs 65.90）。"
-      ],
-      "takeaways": [
-        "评测编程智能体应同时检验新输入响应与可复用策略，而非只看单次跑通。",
-        "结合量化可执行测试与轨迹分析，可更准确暴露工具使用与建模瓶颈。"
-      ],
-      "limitations": "仅 60 任务、每任务 2 次、测 11 个智能体；独立评测未衡量上游误差传导。",
-      "basis": "fulltext"
-    }
-  },
-  {
     "title": "The Price of Control: An Empirical Study of Programming Representations and Profiling for LLM-Driven GPU Kernel Optimization",
     "sub_title": "papers · source=arxiv_cs_ai · score=57.0",
     "url_title": "the-price-of-control-an-empirical-study-of-programming-representations-and-profi",
@@ -1907,6 +1767,74 @@
         "面向 LLM 的 GPU 表示须兼顾结构抽象与显式控制，并校验精度防降精度或偷换实现。"
       ],
       "limitations": "置信区间仅反映任务差异而非多次独立运行；结论受限于 25 个 L1 算子、RTX 4090 及固定搜索策略。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Where Ribs Meet Walls: Junction Evidence for CAD Agents on Partially Scanned Thin-Walled Parts",
+    "sub_title": "papers · source=hf_daily_papers · score=56.9",
+    "url_title": "where-ribs-meet-walls-junction-evidence-for-cad-agents-on-partially-scanned-thin",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.40423",
+    "source_id": "hf_daily_papers",
+    "source_ids": [
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-24T00:00:00Z",
+    "first_seen_at": "2026-12-28T05:31:02Z",
+    "score": 56.9,
+    "scores": {
+      "relevance": 68.0,
+      "popularity": 14.3,
+      "freshness": 100.0,
+      "impact": 0.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "测试与验证",
+      "代码生成"
+    ],
+    "summary_zh": "提出 JunctionAgent 与 TWJ 基准，通过逐接缝几何验证改进 CAD 编程智能体生成质量。",
+    "reason_zh": "编程智能体生成 CAD 代码，偏三维建模特定场景。",
+    "relevance_source": "llm",
+    "signals": [],
+    "summary": "Coding agents can now write editable CAD programs for 3D scans, yet on thin-walled parts they get the overall shape right and the junctions wrong: where walls, ribs and bosses meet, fillets are left sharp, ribs stop short of their wall, and gussets go missing. Such errors barely change IoU or Chamfer distance, so neither the agent nor standard benchmarks…",
+    "authors": [
+      "Shaocong Dong",
+      "Xiangjun Gao",
+      "Lihe Ding",
+      "Ping Yin",
+      "Dan Xu"
+    ],
+    "author_count": 5,
+    "upvotes": 2,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "https://huggingface.co/papers/2612.40423",
+    "arxiv_id": "2612.40423",
+    "digest": {
+      "problem": "编程智能体从残缺扫描重建薄壁件时结构准，但连接处易漏圆角或筋板未贴壁；去全圆角中位IoU仍0.996且扫描遮挡糊边，全局指标存在盲区。",
+      "method": [
+        "提出JunctionAgent：整体成形后逐处复核连接，配免训练确定性工具junctions查候选B-rep。",
+        "接缝切5正交截面按角隙估圆角半径，用锐凸边标定模糊阈值τ，判定issue/unresolved/unseen。",
+        "构建TWJ基准(5子集含9个冻结后新族)、虚拟扫描器与三类连接处指标，采用预注册配对实验。"
+      ],
+      "results": [
+        "TWJ-Core(112件)较Base错降65%(615→217)，无错率75%→86%；新族降58–100%。",
+        "首轮TWJ-Core正确率85.3%(Base 76.8%，CADENA-RL 1.3%，CADFit 0%)。",
+        "截面/测厚工具无增益；无此工具复核多耗时约1/3，且无圆角件被倒角84%(本法14%)。"
+      ],
+      "takeaways": [
+        "智能体缺的并非建模技能或通用测量工具，而是指向全局指标盲区、按缺陷粒度组织的局部反馈。",
+        "工具诚实标注不可见/无法判定并配合逐处复核，可避免默认加圆角并节省约1/4运行时间。"
+      ],
+      "limitations": "仅测gpt-6-astra与模拟扫描；TWJ-ABC首轮65.8%对Base 66.5%；指标不罚误加圆角。",
       "basis": "fulltext"
     }
   },
@@ -1979,6 +1907,81 @@
         "维护证据到实现的溯源记忆库，可在演化轮次间复用方案并加快收敛(中位第 4 轮)。"
       ],
       "limitations": "仅在基准环境验证未证实生产安全性；三轮独立运行不足以确立统计显著性。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Runtime Intervention for Reliable Coding Agents",
+    "sub_title": "papers · source=arxiv_cs_se · score=56.5",
+    "url_title": "runtime-intervention-for-reliable-coding-agents",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.32257",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_cl",
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-22T05:00:00Z",
+    "first_seen_at": "2026-12-22T17:36:40Z",
+    "score": 56.5,
+    "scores": {
+      "relevance": 95.0,
+      "popularity": 0.0,
+      "freshness": 25.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "coding agent",
+      "swe-bench",
+      "repository-level"
+    ],
+    "topics": [
+      "编程智能体",
+      "模型训练与推理",
+      "训练数据"
+    ],
+    "summary_zh": "研究长程编程智能体的运行时子智能体监控纠偏，兼顾任务修复与单智能体训练兼容。",
+    "reason_zh": "核心编程智能体运行时可靠性与训练轨迹研究",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "Large language model-based coding agents resolve repository-level software engineering tasks through long-horizon autonomous execution. During such executions, they are prone to process defects that undermine both task resolution and the value of the resulting trajectories as training data. Human developers already mitigate such defects by intervening at…",
+    "authors": [
+      "Zhonghao Jiang",
+      "Haoye Wang",
+      "Jiakun Liu",
+      "Meng Yan",
+      "David Lo",
+      "Zhongxin Liu"
+    ],
+    "author_count": 6,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.32257",
+    "digest": {
+      "problem": "仓库级代理长程执行易现冗余探索、目标漂移和未验证提交；仅追加提示词约束弱，且破坏单代理轨迹格式与训练兼容性。",
+      "method": [
+        "提出ProcPilot框架，用可插拔intervener按触发-诊断-修复-状态转移四组件闭环干预。",
+        "直接编辑轨迹并注入原生动作，同时回滚或清理工作区以保持历史与仓库状态一致。",
+        "实例化TrajReducer、GoalMaintainer和PatchReviewer分别处理三类过程缺陷。"
+      ],
+      "results": [
+        "在SWE-bench Verified/Pro上，4个开闭源模型解决率相对提升5.73%–17.39%。",
+        "微调Qwen3-4B/8B/14B，两基准较原始轨迹升10.43%–32.26%、30%–100%。",
+        "4.2k轨迹训ProcPilot-8B/14B达33.2%/44.8%，14B测试扩展51.8%。"
+      ],
+      "takeaways": [
+        "运行时纠偏应写入代理原生动作空间并同步恢复工作区，兼顾纠偏效果与训练格式兼容。",
+        "将干预后的干净单代理轨迹用于微调，可用较少样本大幅提升开源小模型修复能力。"
+      ],
+      "limitations": "",
       "basis": "fulltext"
     }
   }
