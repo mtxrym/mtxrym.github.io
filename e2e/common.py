@@ -153,6 +153,8 @@ REQUIRED_MODEL_PRESETS: list[str] = [
     "llama3_8b",
     "qwen25_7b",
     "qwen3_14b",
+    "ling33_flash",
+    "hy41_flash",
 ]
 
 REQUIRED_CALC_FUNCTIONS: list[str] = [

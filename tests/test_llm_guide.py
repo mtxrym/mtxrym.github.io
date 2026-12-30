@@ -1755,6 +1755,8 @@ process.stdout.write(JSON.stringify({
                 "llama3_8b",
                 "qwen25_7b",
                 "qwen3_14b",
+                "ling33_flash",
+                "hy41_flash",
             },
         )
         self.assertEqual(
@@ -4063,8 +4065,159 @@ process.stdout.write(JSON.stringify({
         for token in required_citations:
             self.assertTrue(token in combined, f"llm/js/ 全站语料缺少 2026-12 已核验引用/术语 {token!r}")
 
+    def test_dec30_2026_community_update_contracts(self):
+        """校验 2026-12-30 社区更新契约：SM103/SM107/gfx1250 架构标签、Ling-3.3-flash/Hy4.1-flash 计算器全有限输出、Score Centering 注解与关键章节事实修正。"""
+        node_bin = shutil.which("node")
+        if not node_bin:
+            self.skipTest("node 未安装，跳过 2026-12-30 Node 校验")
+
+        node_script = r"""
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const root = process.argv[1];
+const jsDir = path.join(root, 'llm', 'js');
+const CE = require(path.join(jsDir, 'calc-engine.js'));
+
+function collectNonFinite(val, pth, out) {
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) out.push(pth + '=' + String(val));
+  } else if (Array.isArray(val)) {
+    for (let i = 0; i < val.length; i++) collectNonFinite(val[i], pth + '[' + i + ']', out);
+  } else if (val && typeof val === 'object') {
+    for (const k of Object.keys(val)) collectNonFinite(val[k], pth + '.' + k, out);
+  }
+}
+
+const calcChecks = {
+  lingRoofline: CE.calcRooflineAndMemory({ gpu: 'gb300_gpu', model: 'ling33_flash', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 4, promptLen: 8192, seqLen: 131072, batchSize: 32 }),
+  hyRoofline: CE.calcRooflineAndMemory({ gpu: 'h200_sxm', model: 'hy41_flash', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 2, promptLen: 8192, seqLen: 1048576, batchSize: 8 }),
+  lingParallel: CE.calcParallelism5D({ gpu: 'gb300_gpu', model: 'ling33_flash', worldSize: 64, tp: 4, pp: 2, cp: 1, ep: 8, microbatches: 32, seqLen: 8192, zeroStage: 1 }),
+  hyParallel: CE.calcParallelism5D({ gpu: 'h200_sxm', model: 'hy41_flash', worldSize: 64, tp: 2, pp: 2, cp: 1, ep: 16, microbatches: 32, seqLen: 8192, zeroStage: 1 }),
+  lingAttn: CE.calcAttentionRoPEMoE({ model: 'ling33_flash', seqLen: 131072, kvPrecision: 'fp8' }),
+  hyAttn: CE.calcAttentionRoPEMoE({ model: 'hy41_flash', seqLen: 1048576, kvPrecision: 'fp8' }),
+  rlRes: CE.calcReasoningRL({ preset: 'mixed' }),
+};
+
+const bad = [];
+collectNonFinite(calcChecks, 'dec30', bad);
+
+const ctx = { window: {}, globalThis: null, console };
+ctx.globalThis = ctx.window;
+for (const fname of [
+  'data-registry.js',
+  'content-overview.js',
+  'content-foundations.js',
+  'content-infra.js',
+  'content-infra-2.js',
+  'content-infra-3.js',
+  'content-training.js',
+  'content-training-2.js',
+  'content-training-3.js',
+  'content-agent.js',
+  'content-agent-2.js',
+  'content-agent-3.js',
+]) {
+  vm.runInNewContext(fs.readFileSync(path.join(jsDir, fname), 'utf8'), ctx, { filename: fname });
+}
+const G = ctx.window.LLMGuide;
+const chHtml = (id) => String((G.chapters[id] && G.chapters[id].html) || '');
+
+process.stdout.write(JSON.stringify({
+  bad,
+  arch: {
+    gb300: CE.GPU_PRESETS.gb300_gpu && CE.GPU_PRESETS.gb300_gpu.arch,
+    veraRubin: CE.GPU_PRESETS.vera_rubin_gpu && CE.GPU_PRESETS.vera_rubin_gpu.arch,
+    mi455x: CE.GPU_PRESETS.amd_mi455x && CE.GPU_PRESETS.amd_mi455x.arch,
+  },
+  presets: {
+    lingAttnType: CE.MODEL_PRESETS.ling33_flash && CE.MODEL_PRESETS.ling33_flash.attentionType,
+    hyAttnType: CE.MODEL_PRESETS.hy41_flash && CE.MODEL_PRESETS.hy41_flash.attentionType,
+    hyHostNgramParams: CE.MODEL_PRESETS.hy41_flash && CE.MODEL_PRESETS.hy41_flash.hostNgramParams,
+    lingKvPerTok: calcChecks.lingRoofline.kv.bytesPerToken,
+    hyKvPerTok: calcChecks.hyRoofline.kv.bytesPerToken,
+    lingTotalMemGB: calcChecks.lingParallel.memory.totalMemGB,
+    hyTotalMemGB: calcChecks.hyParallel.memory.totalMemGB,
+    lingAttnModelId: calcChecks.lingAttn.attention && calcChecks.lingAttn.attention.modelId,
+    hyAttnModelId: calcChecks.hyAttn.attention && calcChecks.hyAttn.attention.modelId,
+    lingAttnCompression: calcChecks.lingAttn.attention && calcChecks.lingAttn.attention.mlaDecodeHbmCompression,
+    hyAttnCompression: calcChecks.hyAttn.attention && calcChecks.hyAttn.attention.mlaDecodeHbmCompression,
+  },
+  scoreCenteringNote: calcChecks.rlRes.scoreCenteringNote || '',
+  tisScoreCenteringNote: (calcChecks.rlRes.tis && calcChecks.rlRes.tis.scoreCenteringNote) || '',
+  glossaryCount: (G.glossary || []).length,
+  glossaryTerms: (G.glossary || []).map((g) => g.term),
+  chapters: {
+    c6HasCacheWrite: chHtml('c6').includes('gen_ai.usage.cache_write.input_tokens'),
+    c8HasMaf: chHtml('c8').includes('Microsoft Agent Framework'),
+    c7HasPgvector10: chHtml('c7').includes('pgvector 1.0'),
+    a3HasV036: chHtml('a3').includes('v0.36.0'),
+    b7HasTorchTitan: chHtml('b7').includes('TorchTitan'),
+    b1HasLing33: chHtml('b1').includes('Ling-3.3-flash'),
+    overviewHasLing33: chHtml('overview').includes('Ling-3.3-flash'),
+    b1HasHy41: chHtml('b1').includes('Hy4.1-flash'),
+    overviewHasHy41: chHtml('overview').includes('Hy4.1-flash'),
+    b4HasScoreCentering: chHtml('b4').includes('Score Centering'),
+    b6HasScoreCentering: chHtml('b6').includes('Score Centering'),
+    f1HasALaMTypo: chHtml('f1').includes('ALaM'),
+  },
+}));
+"""
+        proc = subprocess.run(
+            [node_bin, "-e", node_script, str(ROOT)],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        self.assertEqual(proc.returncode, 0, f"2026-12-30 Node 校验失败: {proc.stderr or proc.stdout}")
+        d = json.loads(proc.stdout)
+
+        self.assertEqual(d["bad"], [], f"2026-12-30 新增预设/计算器出现非有限值: {d['bad'][:10]}")
+        self.assertIn("SM103", d["arch"]["gb300"] or "")
+        self.assertIn("SM107", d["arch"]["veraRubin"] or "")
+        self.assertIn("gfx1250", d["arch"]["mi455x"] or "")
+
+        p = d["presets"]
+        self.assertEqual(p["lingAttnType"], "hybrid_kda_mla")
+        self.assertEqual(p["hyAttnType"], "hybrid_swa_mla")
+        self.assertEqual(p["hyHostNgramParams"], 63.5e9)
+        self.assertGreater(p["lingKvPerTok"], 0)
+        self.assertGreater(p["hyKvPerTok"], 0)
+        self.assertGreater(p["lingTotalMemGB"], 0)
+        self.assertGreater(p["hyTotalMemGB"], 0)
+        self.assertEqual(p["lingAttnModelId"], "ling33_flash")
+        self.assertEqual(p["hyAttnModelId"], "hy41_flash")
+        self.assertGreater(p["lingAttnCompression"], 10.0)
+        self.assertGreater(p["hyAttnCompression"], 10.0)
+
+        self.assertIn("Score Centering", d["scoreCenteringNote"])
+        self.assertIn("2609.20807", d["scoreCenteringNote"])
+        self.assertEqual(d["scoreCenteringNote"], d["tisScoreCenteringNote"])
+
+        self.assertGreaterEqual(d["glossaryCount"], 68)
+        for term in (
+            "Compute Capability (SM103/SM107)",
+            "Block-Diffusion LLM (dLLM)",
+            "Score Centering",
+            "Microsoft Agent Framework",
+        ):
+            self.assertIn(term, d["glossaryTerms"], f"GLOSSARY 缺少 2026-12-30 新增词条: {term!r}")
+
+        ch = d["chapters"]
+        self.assertTrue(ch["c6HasCacheWrite"], "c6 缺少 OTel v0.1.0 gen_ai.usage.cache_write.input_tokens")
+        self.assertTrue(ch["c8HasMaf"], "c8 缺少 Microsoft Agent Framework")
+        self.assertTrue(ch["c7HasPgvector10"], "c7 缺少 pgvector 1.0")
+        self.assertTrue(ch["a3HasV036"], "a3 缺少 vLLM v0.36.0")
+        self.assertTrue(ch["b7HasTorchTitan"], "b7 缺少 TorchTitan")
+        self.assertTrue(ch["b1HasLing33"] and ch["overviewHasLing33"], "b1/overview 缺少 Ling-3.3-flash")
+        self.assertTrue(ch["b1HasHy41"] and ch["overviewHasHy41"], "b1/overview 缺少 Hy4.1-flash")
+        self.assertTrue(ch["b4HasScoreCentering"] and ch["b6HasScoreCentering"], "b4/b6 缺少 Score Centering")
+        self.assertFalse(ch["f1HasALaMTypo"], "f1 仍存在未修复的 ALaM 拼写错误")
+
     def test_v3_manifest_tracks_routes_glossary_and_primers(self):
-        """校验 v3 完整课程结构：7 轨道、6 条学习路线与 getNeighbors 跳章、>=55 双语术语锚点、13 实验室分层、optional-primer 与 data-activate-route 对齐。"""
+        """校验 v3 完整课程结构：7 轨道、6 条学习路线与 getNeighbors 跳章、>=68 双语术语锚点、13 实验室分层、optional-primer 与 data-activate-route 对齐。"""
         css_text = (LLM_DIR / "styles.css").read_text(encoding="utf-8")
         for token in V3_REQUIRED_TRACK_TOKENS:
             self.assertIn(token, css_text, f"llm/styles.css 缺少 Track 0 变量: {token}")
@@ -4232,7 +4385,7 @@ process.stdout.write(JSON.stringify({
         for btn in d["activateAttrs"]:
             self.assertIn(btn["startChapter"], REQUIRED_MANIFEST_IDS, f"data-start-chapter 非法: {btn}")
 
-        self.assertGreaterEqual(d["glossaryCount"], 55, f"双语术语表条目不足 55 条: {d['glossaryCount']}")
+        self.assertGreaterEqual(d["glossaryCount"], 68, f"双语术语表条目不足 68 条: {d['glossaryCount']}")
         self.assertEqual(d["glossaryBad"], [], f"双语术语表存在断链/非法字段: {d['glossaryBad']}")
 
         expected_primers = {"a1", "a2", "a3", "b1", "b2", "b4", "c1", "c2", "c6"}

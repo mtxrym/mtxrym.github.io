@@ -100,7 +100,7 @@
     }
   }
 
-  var VALID_ATTN_MODES = ['mha', 'gqa', 'gqa8', 'gqa16', 'mla', 'flashmla_fp8', 'hybrid_gdn', 'hybrid_kda_mla', 'swa_5_1'];
+  var VALID_ATTN_MODES = ['mha', 'gqa', 'gqa8', 'gqa16', 'mla', 'flashmla_fp8', 'hybrid_gdn', 'hybrid_kda_mla', 'swa_5_1', 'hybrid_swa_mla'];
 
   /* ------------------------------------------------------------------------
      Authoritative Hardware Presets (DENSE TFLOPS Primary, Sparse Noted)
@@ -198,7 +198,7 @@
       id: 'gb300_gpu',
       name: 'GB300 NVL72 (单 GPU)',
       shortName: 'GB300 GPU',
-      arch: 'Blackwell Ultra (SM100a)',
+      arch: 'Blackwell Ultra (SM103)',
       hbmType: 'HBM3e (12-Hi)',
       hbmGB: 279,
       hbmRawGB: 288,
@@ -220,7 +220,7 @@
       id: 'vera_rubin_gpu',
       name: 'Vera Rubin NVL72 (单 GPU)',
       shortName: 'Vera Rubin GPU',
-      arch: 'Rubin (Dual-Die NV-HBI)',
+      arch: 'Rubin (SM107)',
       hbmType: 'HBM4',
       hbmGB: 288,
       hbmRawGB: 288,
@@ -242,7 +242,7 @@
       id: 'amd_mi455x',
       name: 'AMD Instinct MI455X (Helios 72-GPU 单卡)',
       shortName: 'AMD MI455X',
-      arch: 'CDNA Next (Helios 72-GPU)',
+      arch: 'CDNA 5 (gfx1250)',
       hbmType: 'HBM4',
       hbmGB: 432,
       hbmRawGB: 432,
@@ -705,6 +705,76 @@
       topKExperts: 1,
       numSharedExperts: 0,
       moeLayers: 0
+    },
+    ling33_flash: {
+      id: 'ling33_flash',
+      name: 'Ant Ling-3.3-flash (560B-A25B, 7:1 KDA+CSA)',
+      shortName: 'Ling-3.3-flash',
+      totalParams: 560e9,
+      activeParams: 25e9,
+      layers: 72,
+      hiddenDim: 4096,
+      ffnDim: 10240,
+      vocabSize: 157184,
+      maxContext: 1048576,
+      numHeads: 64,
+      numKvHeads: 64,
+      headDim: 128,
+      attentionType: 'hybrid_kda_mla',
+      defaultKvPrecision: 'fp8',
+      d_c: 512,
+      d_hR: 64,
+      d_cQ: 1536,
+      flashMlaScaleBytes: 16,
+      linearFraction: 0.875,
+      linearNumHeads: 32,
+      linearDk: 128,
+      linearDv: 128,
+      linearStateBytes: 2,
+      swaWindow: 0,
+      globalFraction: 0.125,
+      isMoE: true,
+      numRoutedExperts: 512,
+      topKExperts: 8,
+      numSharedExperts: 1,
+      moeLayers: 68,
+      hostNgramParams: 0,
+      hostMemoryNote: 'Ant Ling-3.3-flash（2026-12-26，MIT，原生文本/图像/视频，1M 上下文）：560B 总参 / 25B 激活，72 层 = 63 层 KDA 线性注意力（常量 O(1) 状态 63 MiB/序列）+ 9 层 CSA 稀疏 MLA（7:1，kv_lora_rank=512，Top-k 2048），4 层稠密 + 68 层 MoE（512 路由 Top-8 + 1 共享）；配套 DSpark 草稿模型。'
+    },
+    hy41_flash: {
+      id: 'hy41_flash',
+      name: 'Tencent Hy4.1-flash (220B-A12B: 155.5B+63.5B Engram, 1:3 Sparse+SWA MLA)',
+      shortName: 'Hy4.1-flash',
+      totalParams: 155.5e9,
+      activeParams: 12e9,
+      layers: 42,
+      hiddenDim: 3072,
+      ffnDim: 8192,
+      vocabSize: 120832,
+      maxContext: 1048576,
+      numHeads: 64,
+      numKvHeads: 64,
+      headDim: 128,
+      attentionType: 'hybrid_swa_mla',
+      defaultKvPrecision: 'fp8',
+      d_c: 512,
+      d_hR: 64,
+      d_cQ: 1024,
+      flashMlaScaleBytes: 16,
+      linearFraction: 0,
+      linearNumHeads: 0,
+      linearDk: 0,
+      linearDv: 0,
+      linearStateBytes: 2,
+      swaWindow: 512,
+      globalFraction: 12 / 42,
+      isMoE: true,
+      numRoutedExperts: 512,
+      topKExperts: 16,
+      numSharedExperts: 1,
+      moeLayers: 41,
+      hostNgramParams: 63.5e9,
+      hostMemoryNote: 'Tencent Hy4.1-flash（2026-12-24，1M 上下文，文本/图像）：220B 总参 = 155.5B GPU 骨干 + 63.5B Host Engram N-gram 查表（不占 GPU HBM，层 1/11/21/31）+ 0.43B SigLIP2 ViT + 0.85B DFly2.1 草稿，激活约 ~12B；42 层 = 12 层 Sparse MLA + 30 层 SWA(512) MLA（均采用 kv_lora_rank=512），41 层 LatentMoE（512 路由 Top-16 + 1 共享）。'
     }
   };
 
@@ -1077,6 +1147,29 @@
         linearFraction: 0
       };
     }
+    if (mode === 'hybrid_swa_mla') {
+      var globalFracM = clamp(toFinite(model.globalFraction, 12 / 42), 1 / L, 1.0);
+      var swaWinM = isPosFinite(model.swaWindow) ? toPosInt(model.swaWindow, 512, 64, 262144) : 512;
+      var globalLayersM = clamp(Math.round(L * globalFracM), 1, L);
+      var localLayersM = Math.max(0, L - globalLayersM);
+      var mlaLayerBM = Math.abs(bKv - 1.0) < 1e-9
+        ? (dC * 1 + dHR * 2 + scaleB)
+        : (bKv < 1.0 ? (dC * bKv + dHR * 2) : ((dC + dHR) * 2));
+      var swaMlaGlobalBytesPerTok = globalLayersM * mlaLayerBM;
+      var swaMlaLocalBytesPerTok = localLayersM * mlaLayerBM;
+      var swaMlaState128K = swaMlaLocalBytesPerTok * Math.min(CONTEXT_128K, swaWinM);
+      return {
+        mode: 'hybrid_swa_mla',
+        bytesPerLayer: swaMlaGlobalBytesPerTok / L,
+        bytesPerToken: swaMlaGlobalBytesPerTok,
+        stateBytesPerSeq: swaMlaState128K,
+        swaLocalBytesPerTok: swaMlaLocalBytesPerTok,
+        swaWindow: swaWinM,
+        globalLayers: globalLayersM,
+        localLayers: localLayersM,
+        linearFraction: 0
+      };
+    }
     var gqaLayer = 2 * nKv * dH * bKv;
     return { mode: 'gqa', bytesPerLayer: gqaLayer, bytesPerToken: L * gqaLayer, stateBytesPerSeq: 0, linearFraction: 0 };
   }
@@ -1177,10 +1270,16 @@
       compareDefs.push({ id: 'hybrid_gdn', label: 'Hybrid GDN (3:1 BF16)', mode: 'hybrid_gdn', b: 2 });
     }
     if (model.attentionType === 'hybrid_kda_mla' || effectiveAttnMode === 'hybrid_kda_mla') {
-      compareDefs.push({ id: 'hybrid_kda_mla', label: 'Kimi 3:1 KDA+MLA (' + kvShortTag + ')', mode: 'hybrid_kda_mla', b: kvElemBytes });
+      var kdaRowLabel = model.id === 'ling33_flash'
+        ? ('7:1 KDA+CSA/MLA (' + kvShortTag + ')')
+        : ('Kimi 3:1 KDA+MLA (' + kvShortTag + ')');
+      compareDefs.push({ id: 'hybrid_kda_mla', label: kdaRowLabel, mode: 'hybrid_kda_mla', b: kvElemBytes });
     }
     if (model.attentionType === 'swa_5_1' || effectiveAttnMode === 'swa_5_1') {
       compareDefs.push({ id: 'swa_5_1', label: 'Gemma 5:1 SWA (' + kvShortTag + ')', mode: 'swa_5_1', b: kvElemBytes });
+    }
+    if (model.attentionType === 'hybrid_swa_mla' || effectiveAttnMode === 'hybrid_swa_mla') {
+      compareDefs.push({ id: 'hybrid_swa_mla', label: '1:3 Sparse+SWA MLA (' + kvShortTag + ')', mode: 'hybrid_swa_mla', b: kvElemBytes });
     }
     var kvComparison = [];
     var hasActiveRow = false;
@@ -1231,7 +1330,7 @@
     var headroomBytes = totalHbmBytes * headroomFraction;
     var usableHbmBytes = totalHbmBytes - headroomBytes;
     var availableKvBytes = usableHbmBytes - weightsBytes;
-    var activeStateBytes = kvSpec.mode === 'swa_5_1'
+    var activeStateBytes = (kvSpec.mode === 'swa_5_1' || kvSpec.mode === 'hybrid_swa_mla')
       ? (kvSpec.swaLocalBytesPerTok * Math.min(seqLen, kvSpec.swaWindow))
       : kvSpec.stateBytesPerSeq;
     var kvPerSeqBytes = kvSpec.bytesPerToken * seqLen + activeStateBytes;
@@ -1287,7 +1386,7 @@
 
     /* Prefill metrics */
     var prefillAttnFlops;
-    if (kvSpec.mode === 'swa_5_1') {
+    if (kvSpec.mode === 'swa_5_1' || kvSpec.mode === 'hybrid_swa_mla') {
       prefillAttnFlops = 2 * kvSpec.globalLayers * model.numHeads * model.headDim * promptLen * promptLen
         + 2 * kvSpec.localLayers * model.numHeads * model.headDim * promptLen * Math.min(promptLen, kvSpec.swaWindow);
     } else {
@@ -1319,6 +1418,9 @@
       var linDvK2 = isPosFinite(model.linearDv) ? toPosInt(model.linearDv, 128, 1) : 128;
       decodeAttnFlops = 2 * batchSize * (1 - fLinCompute) * model.layers * model.numHeads * (2 * model.d_c + model.d_hR) * seqLen
         + 6 * batchSize * fLinCompute * model.layers * linHK * linDkK2 * linDvK2;
+    } else if (kvSpec.mode === 'hybrid_swa_mla') {
+      decodeAttnFlops = 2 * batchSize * kvSpec.globalLayers * model.numHeads * (2 * model.d_c + model.d_hR) * seqLen
+        + 2 * batchSize * kvSpec.localLayers * model.numHeads * (2 * model.d_c + model.d_hR) * Math.min(seqLen, kvSpec.swaWindow);
     } else if (kvSpec.mode === 'swa_5_1') {
       decodeAttnFlops = 4 * batchSize * kvSpec.globalLayers * model.numHeads * model.headDim * seqLen
         + 4 * batchSize * kvSpec.localLayers * model.numHeads * model.headDim * Math.min(seqLen, kvSpec.swaWindow);
@@ -2201,7 +2303,7 @@
     var tdMs = fullRes.decode.tpotMs;
     var kvStateTransferBytes = fullRes.kv.stateBytesPerSeq;
     var pdKvSpec = null;
-    if (fullRes.kv.mode === 'swa_5_1') {
+    if (fullRes.kv.mode === 'swa_5_1' || fullRes.kv.mode === 'hybrid_swa_mla') {
       pdKvSpec = computeKvForMode(model.attentionType, model, fullRes.inputs.kvBytesPerElem, false);
       kvStateTransferBytes = pdKvSpec.swaLocalBytesPerTok * Math.min(promptLen, pdKvSpec.swaWindow);
     }
@@ -2228,7 +2330,7 @@
       });
       var prefixReloadStateBytes = 0;
       if (cachedPrefixTokens > 0) {
-        if (fullRes.kv.mode === 'swa_5_1' && pdKvSpec) {
+        if ((fullRes.kv.mode === 'swa_5_1' || fullRes.kv.mode === 'hybrid_swa_mla') && pdKvSpec) {
           prefixReloadStateBytes = pdKvSpec.swaLocalBytesPerTok * Math.min(cachedPrefixTokens, pdKvSpec.swaWindow);
         } else {
           prefixReloadStateBytes = fullRes.kv.stateBytesPerSeq;
@@ -3172,6 +3274,7 @@
     /* Truncated Importance Sampling (TIS) for train/rollout logprob mismatch */
     var tisRawRatio = Math.exp(safeTisDrift);
     var wTis = Math.min(tisRawRatio, tisCap);
+    var scoreCenteringNote = 'Score Centering（arXiv:2609.20807，veRL v0.10 / TRL v1.20 / Axolotl v0.22 / SkyRL v0.5 / slime v0.4 通用标准）：与乘法型 TIS/MIS（当前 w_tis=' + wTis.toFixed(4) + '）正交，通过在 top-k/top-p 采样支集上减去采样器期望得分实现无超参加法型训推失配（TIM）漂移校正，并可与 TIS/MIS 组合叠加。';
 
     var grpoWrongLengthBiasRatio = (!isDegenerate && wrongMaxLen > 0 && wrongMinLen < Infinity)
       ? (wrongMaxLen / wrongMinLen)
@@ -3261,8 +3364,10 @@
         tisCap: tisCap,
         rawRatio: tisRawRatio,
         wTis: wTis,
-        wasCapped: tisRawRatio > tisCap
+        wasCapped: tisRawRatio > tisCap,
+        scoreCenteringNote: scoreCenteringNote
       },
+      scoreCenteringNote: scoreCenteringNote,
       rollouts: perRollout,
       warnings: warnings
     };
@@ -4312,7 +4417,7 @@
     }
 
     var kvSpec = computeKvForMode(model.attentionType, model, kvPrecSpec.bytesPerElem, false);
-    var activeStateBytes = kvSpec.mode === 'swa_5_1'
+    var activeStateBytes = (kvSpec.mode === 'swa_5_1' || kvSpec.mode === 'hybrid_swa_mla')
       ? (kvSpec.swaLocalBytesPerTok * Math.min(seqLen, kvSpec.swaWindow))
       : kvSpec.stateBytesPerSeq;
     var kvPerSeqBytes = kvSpec.bytesPerToken * seqLen + activeStateBytes;
@@ -4336,6 +4441,10 @@
         var linDvK = isPosFinite(model.linearDv) ? toPosInt(model.linearDv, 128, 1) : 128;
         return 2 * bVal * vVal * (1 - fLinK) * model.layers * model.numHeads * (2 * model.d_c + model.d_hR) * seqLen
           + 6 * bVal * vVal * fLinK * model.layers * linHK * linDkK * linDvK;
+      }
+      if (kvSpec.mode === 'hybrid_swa_mla') {
+        return 2 * bVal * vVal * kvSpec.globalLayers * model.numHeads * (2 * model.d_c + model.d_hR) * seqLen
+          + 2 * bVal * vVal * kvSpec.localLayers * model.numHeads * (2 * model.d_c + model.d_hR) * Math.min(seqLen, kvSpec.swaWindow);
       }
       if (kvSpec.mode === 'swa_5_1') {
         return 4 * bVal * vVal * kvSpec.globalLayers * model.numHeads * model.headDim * seqLen
