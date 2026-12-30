@@ -92,14 +92,22 @@
     '<h2 id="a7-routing-autoscale">二、KV 感知推理路由与弹性扩缩容：从 EPP/llm-d 到 KEDA 指标闭环</h2>',
     '<p>容器编排只解决了“如何把 GPU Pod 稳定跑起来”，而决定线上集群吞吐上限与单位 Token 成本的真正胜负手在于<strong>流量如何路由</strong>与<strong>副本何时扩缩</strong>。传统微服务默认每个后端实例完全无状态且每个 HTTP 请求计算成本近乎相等；而大模型推理恰好完全相反——<strong>后端因 Radix/APC 前缀缓存而强有状态，且单条请求计算量横跨 3 个数量级（50 tokens vs 64,000 tokens）</strong>。</p>',
 
-    '<h3 id="a7-epp-llmd">1. Gateway API Inference Extension（InferencePool / EPP）与 llm-d 分布式推理栈</h3>',
+    '<h3 id="a7-epp-llmd">1. Gateway API Inference Extension（GAIE v1.6 规范）与 <code>llm-d v1.1.0</code> 分布式推理栈</h3>',
     '<p>在多轮对话、Coding Agent 与企业 RAG 场景下，如果前端使用标准 Round-Robin 或随机负载均衡向 <code>R = 8</code> 个副本派发流量，同一会话连续两轮落在同一副本的概率仅 <code>1 / R = 12.5%</code>，直接把单机 <code>85–90%</code> 的前缀缓存命中率碾成碎片；反之，如果死板采用 <code>session_id</code> 一致性哈希强粘滞，一旦某个大租户瞬间涌入 50 条共享系统提示词的长请求，单一热节点立刻 KV 爆仓抢占，而旁边 7 台机器却在晒太阳。</p>',
-    '<p>为了在云原生生态统一解决这一难题，Kubernetes SIG-Network 与 vLLM / Google / Red Hat / NVIDIA 社区联合推出了 <strong>Gateway API Inference Extension（GAIE）</strong>，并在其之上演化出开源云原生分布式推理栈 <strong><code>llm-d</code></strong>。其核心抽象非常优雅：</p>',
+    '<p>为了在云原生生态统一解决这一难题，Kubernetes SIG-Network 与 vLLM / Google / Red Hat / NVIDIA 社区联合推出了 <strong>Gateway API Inference Extension（GAIE）</strong> 与开源分布式推理栈 <strong><code>llm-d</code></strong>。<strong>特别注意 2026 年 8–9 月 GAIE <code>v1.6.0 &rarr; v1.6.2</code> 的架构分界重构</strong>（切勿再沿用旧版 <code>InferenceModel</code> 等已移除 CRD）：</p>',
     '<ul>',
-    '  <li><strong><code>InferencePool</code> 与 <code>InferenceModel</code> CRD</strong>：将一组同构 GPU 推理 Pod（及其上挂载的多路 LoRA 适配器与请求优先级策略，如 <code>Critical</code> 交互流量 vs <code>Sheddable</code> 离线批任务）注册为一个语义池，与底层的 <code>Envoy AI Gateway</code> / <code>kgateway</code> 数据面解耦。</li>',
-    '  <li><strong>Endpoint Picker（EPP）智能选点器</strong>：作为 Envoy 的高性能 <code>ext-proc</code> 扩展插件，EPP 一方面以亚秒级频率拉取所有后端 Pod 的轻量遥测指标（<code>vllm:gpu_cache_usage_perc</code>、<code>num_requests_waiting</code>、<code>num_requests_running</code>、已加载 LoRA 列表），另一方面在内存中维护近似的<strong>分块前缀哈希索引（Prefix-Cache Indexer）</strong>。每当一条请求抵达网关，EPP 对全部健康副本执行联合打分：在目标节点 KV 负载健康时优先路由至前缀重合度最高的副本以吃满缓存红利；一旦该副本排队加深或 KV 逼近红线，打分函数自动平滑溢出到最轻载副本，并在极端过载时按优先级直接对 <code>Sheddable</code> 低优流量执行早拒（Load Shedding），死守 <code>Critical</code> 线上用户的 TTFT/ITL 红线。</li>',
-    '  <li><strong><code>llm-d</code> 的进阶协同</strong>：在 GAIE + EPP 路由之上，<code>llm-d</code> 将 vLLM、<strong>NIXL</strong> 零拷贝 KV 传输与分级 KV 卸载（Host DRAM / 共享存储）编排为标准 K8s 工作负载，使中小团队无需自研整套 C++ 控制面即可平滑演进至 <a class="cross-link" href="#a4">A4</a> 中的 <strong>PD 分离</strong>与跨副本前缀复用。</li>',
+    '  <li><strong>GAIE <code>v1.6.0–v1.6.2</code> 核心职责收缩（仅保留标准规范 + <code>InferencePool</code> + <code>lwepp</code>）</strong>：自 <code>v1.6.0</code>（2026-08-17）至 <code>v1.6.2</code>（2026-09-17）起，GAIE 彻底回归中立的 Gateway API 核心规范与 CRD 定义——仅保留核心 <strong><code>InferencePool</code></strong>（其中 <code>spec.endpointPickerRef</code> 现改为可选）以及仅供一致性测试（Conformance）使用的轻量选点器 <strong>Lightweight EPP（<code>lwepp</code>）</strong>；原实验性 CRD <strong><code>InferenceObjective</code>、<code>InferenceModelRewrite</code>、<code>EndpointPickerConfig</code></strong>（以及更早的 <strong><code>InferenceModel</code></strong>）已从 GAIE 正式移除，全功能 <strong>EPP、Body-Based Routing（BBR）与 Latency Predictor</strong> 全部迁出并移交至 <strong><code>llm-d</code>（<code>llm-d/llm-d-router</code>）</strong>！</li>',
+    '  <li><strong><code>llm-d</code> 全功能 Endpoint Picker（EPP）智能选点与联合打分</strong>：作为 <code>Envoy AI Gateway</code> / <code>kgateway</code> 的高性能 <code>ext-proc</code> 扩展，<code>llm-d</code> EPP 一方面以亚秒级频率采集后端 Pod 遥测（<code>vllm:gpu_cache_usage_perc</code>、<code>num_requests_waiting</code>、<code>num_requests_running</code>、已加载 LoRA 列表），另一方面在内存中维护<strong>分块前缀哈希索引（Prefix-Cache Indexer）</strong>。请求抵达时，EPP 在目标副本 KV 负载健康前提下优先导向最高前缀命中节点；一旦队列加深或 KV 触顶则平滑溢出到轻载节点，并在过载时对 <code>Sheddable</code> 低优批任务早拒（Load Shedding），死守 <code>Critical</code> 用户的 TTFT/ITL 红线。</li>',
+    '  <li><strong><code>llm-d v1.1.0</code>（2026-12-06）分布式编排全栈</strong>：升级至 <strong><code>DisaggregatedSet</code></strong>（基于 LWS <code>v1.0.0</code>），集成 Alpha 级 <strong>P2P 双活 EPP 同步器</strong>、<strong>EPP 配置热重载</strong>、<strong>多集群路由（Multi-Cluster Routing）</strong>、<strong><code>ThunderAgent</code> 会话准入控制</strong>、面向未命中并发的 <strong>P/D 弹性扩缩容</strong>、超融合 <strong>CephFS KV 卸载</strong>，以及集成 <strong><code>ai-dynamo/modelexpress</code> P2P 权重分发</strong>，使中小团队无需自研 C++ 控制面即可在 K8s 上平滑落地 <a class="cross-link" href="#a4">A4</a> 的 PD 分离与跨副本前缀复用。</li>',
     '</ul>',
+    '<div class="callout callout-info">',
+    '  <p class="callout-title">2026-12-20 至 12-22 <code>llm-d</code> 三项一线生产运维实证（必看调优基准）</p>',
+    '  <ul>',
+    '    <li><strong>Pod 故障引发的级联过载与前缀路由抗抖（2026-12-22）</strong>：8 副本集群瞬间损失 4 副本时，朴素前缀路由会触发 <code>load_override</code> 剧烈颠簸，使请求完成率直接卡死在 <strong><code>33.8%</code></strong>；联合开启 <strong><code>full</code> 模式 TTFT 估算器 + 冷目标 KV 防线（<code>maxColdKVCacheUsage: 0.85</code>，抖动骤降 <code>&minus;94.2%</code>）+ EPP Flow Control + <code>prefix-cache-aware-admitter</code></strong> 后，完成率飙升至 <strong><code>91.5%</code></strong>（0 超时、P90 TTFT 仅 <code>0.71 s</code>、峰值排队从 <code>2,373 &rarr; 9</code>）。</li>',
+    '    <li><strong>无状态 <code>llm-d Coordinator</code> 告别 Decode Sidecar（2026-12-20）</strong>：将 P/D 与 E/P/D 编排逻辑从 Decode Pod 内的 Sidecar 剥离为独立无状态 Go 服务，支持在 <strong>Prefill 完成后再动态择优挑选 Decode 副本</strong>（配合 RFC 7240 <code>Prefer: if-available</code> 条件解码），在 Qwen3-VL-235B 突发负载下净增 <strong><code>+4–10%</code> 吞吐</strong>。</li>',
+    '    <li><strong>EPP OpenTelemetry 链路追踪采样税（2026-12-21）</strong>：生产默认 <strong><code>10%</code> 采样率</strong>对路由延迟几乎零开销；若全量开启 <strong><code>100%</code> 采样</strong>，EPP 进程 CPU 占用暴涨 <strong><code>+11–26%</code></strong>，调度器 P99 延迟从 <code>&lt;100 &mu;s</code> 恶化至 <strong><code>160–199 &mu;s</code></strong>，高 QPS 网关严禁无脑开全采样。</li>',
+    '  </ul>',
+    '</div>',
 
     '<figure class="diagram-figure">',
     '  <div class="diagram-scroll">',
@@ -238,16 +246,16 @@
     '    <div class="step-body">多阶段构建剔除 <code>nvcc</code> 头文件、调试符号与非目标 SM 架构编译产物（例如纯 H100/B200 集群只保留 <code>SM90/SM100</code>，镜像可从 18 GB 瘦身至 ~7 GB）；生产节点通过轻量 <code>DaemonSet</code> 预拉取基础推理镜像，或在 Serverless 节点池启用 <strong>SOCI / eStargz / Nydus</strong> 按需只读懒加载容器文件系统层，容器拉起耗时瞬间压至 <strong><code>2–4 秒</code></strong>。</div>',
     '  </li>',
     '  <li class="step-item">',
-    '    <div class="step-head"><span class="step-num">STAGE 2</span><span class="step-title">绕开落盘：流式并行直读权重（FastSafetensors / Run:ai Streamer / Tensorizer）</span><span class="step-badge">210 s &rarr; 10–16 s</span></div>',
-    '    <div class="step-body">传统 <code>huggingface_hub</code> 下载会把几十 GB 权重先写满本地盘、再由单线程 Python 读入系统内存、再拷贝到 GPU，白白浪费两次 IO 往返。生产级方案直接打通“存储 &rarr; GPU”高并发流水线：① <strong><code>FastSafetensors</code></strong>（vLLM 原生集成 <code>--load-format fastsafetensors</code>）：利用多线程异步 IO 与 NVIDIA <strong>GPUDirect Storage (GDS)</strong> 将本地 NVMe / 高速并行文件系统上的 Safetensors 分片直接 DMA 送入 GPU 显存，绕开 CPU 页缓存；② <strong><code>Run:ai Model Streamer</code></strong>（<code>--load-format runai_streamer</code>）：直接从 S3 / GCS / POSIX 以高并发分块流式拉取权重到锁页内存再异步流水拷贝进 GPU，在 100 Gbps 网卡下流式加载 70B FP8（<code>70.55 GB</code>，线速 <code>~9.5 GB/s</code>）仅需 <strong><code>~12–16 秒</code></strong>；③ <strong><code>Tensorizer</code></strong>（CoreWeave 开源）：将张量按 GPU 布局预序列化为连续字节流，消除元数据解析开销；④ 对核心常驻主力模型，直接用节点本地 <strong>RAID-0 NVMe 预缓存池</strong>（实测读速 <code>12–24 GB/s</code>）配合 <code>FastSafetensors</code> 做到 <strong><code>~8–12 秒</code></strong> 满载入卡。</div>',
+    '    <div class="step-head"><span class="step-num">STAGE 2</span><span class="step-title">绕开落盘：流式并行直读权重（FastSafetensors / Run:ai Streamer / Fast Start / ModelExpress）</span><span class="step-badge">210 s &rarr; 10–16 s</span></div>',
+    '    <div class="step-body">传统 <code>huggingface_hub</code> 下载会把几十 GB 权重先写满本地盘、再由单线程 Python 读入系统内存、再拷贝到 GPU，白白浪费两次 IO 往返。生产级方案直接打通“存储 &rarr; GPU”高并发流水线：① <strong><code>FastSafetensors</code></strong>（<code>--load-format fastsafetensors</code>）：利用多线程异步 IO 与 NVIDIA <strong>GPUDirect Storage (GDS)</strong> 将本地 NVMe / 高速并行文件系统上的 Safetensors 分片直接 DMA 送入 GPU 显存，绕开 CPU 页缓存；② <strong><code>Run:ai Model Streamer</code> 直达 GPU（vLLM <code>v0.36.0</code> <code>#71321</code>）</strong>：直接从 S3 / GCS / POSIX 高并发分块流式直达 GPU（TRT-LLM <code>v1.4.0rc8</code> 亦提供 <code>checkpoint_io_policy=model_streamer</code>），在 100 Gbps 网卡下流式加载 70B FP8（<code>70.55 GB</code>，线速 <code>~9.5 GB/s</code>）仅需 <strong><code>~12–16 秒</code></strong>；③ <strong>引擎间内存共享与 P2P 权重分发</strong>：vLLM <code>v0.36.0</code> 新增 <strong>Fast Start 引擎间模型共享（<code>#73272</code>）</strong>，<code>llm-d v1.1.0</code> 集成 <strong><code>ai-dynamo/modelexpress</code> P2P 权重加载</strong>，同机/同集群扩容可直接从热副本拉取权重；④ 对核心常驻主力模型，直接用节点本地 <strong>RAID-0 NVMe 预缓存池</strong>（实测读速 <code>12–24 GB/s</code>）配合 <code>FastSafetensors</code> 做到 <strong><code>~8–12 秒</code></strong> 满载入卡。</div>',
     '  </li>',
     '  <li class="step-item">',
     '    <div class="step-head"><span class="step-num">STAGE 3</span><span class="step-title">持久化编译产物缓存，跳过每次重启 JIT 重编</span><span class="step-badge">50 s &rarr; 6 s</span></div>',
     '    <div class="step-body">把 <code>TORCHINDUCTOR_CACHE_DIR</code>、<code>TRITON_CACHE_DIR</code> 与 <code>VLLM_CACHE_ROOT</code> 挂载到节点只读共享缓存卷（或随模型制品一并离线预热，配合 PyTorch 2.16 <code>torch.compiler.precompile</code>），消除容器冷启动阶段长达半分钟的 Triton/Inductor 编译卡顿，仅保留约 <code>5–8 秒</code> 的轻量化 Piecewise CUDA Graph 捕获。</div>',
     '  </li>',
     '  <li class="step-item">',
-    '    <div class="step-head"><span class="step-num">STAGE 4</span><span class="step-title">GPU 状态快照恢复（cuda-checkpoint + CRIU）与 vLLM Sleep Mode v2 联动</span><span class="step-badge">Serverless 缩零 2–5 s</span></div>',
-    '    <div class="step-body">对于夜间低峰需要“缩容到零（Scale-to-Zero）”的 Serverless GPU 端点或百款 LoRA 长尾模型，哪怕权重加载缩到 15 秒仍不够极致。NVIDIA 官方开源的 <strong><code>cuda-checkpoint</code></strong> 搭配 Linux <strong>CRIU</strong> 实现了 GPU 进程级透明冻结与恢复：在模型完成权重加载与 CUDA Graph 捕获的干净就绪点，将 GPU 显存上下文整体转移至主机内存/NVMe 快照并落盘；流量到来时直接恢复进程与 GPU 上下文，彻底跳过 Python 导入、权重反序列化与图捕获全流程，将 8B 恢复压至 <strong><code>~2 秒</code></strong>、70B 压至 <strong><code>~5–10 秒</code></strong>！而对于希望在同节点快速切换模型或实现训推分时复卡（如夜间跑 RLVR、白天承接在线流量）的集群，直接联动 <a class="cross-link" href="#a3">A3</a> 中的 <strong>vLLM Sleep Mode v2</strong>（Level 2 仅占 <strong><code>~3 MiB/GPU</code></strong> 显存），即可在 1–3 秒内从主机内存/权重池唤醒热备副本。</div>',
+    '    <div class="step-head"><span class="step-num">STAGE 4</span><span class="step-title">原生 CRIU + <code>cuda-checkpoint</code> HTTP API（vLLM v0.36）与 Sleep Mode v2 联动</span><span class="step-badge">Serverless 缩零 2–5 s</span></div>',
+    '    <div class="step-body">对于夜间低峰需要“缩容到零（Scale-to-Zero）”的 Serverless GPU 端点或百款 LoRA 长尾模型，哪怕权重加载缩到 15 秒仍不够极致。NVIDIA 官方开源的 <strong><code>cuda-checkpoint</code></strong> 搭配 Linux <strong>CRIU</strong> 实现了 GPU 进程级透明冻结与恢复——<strong>vLLM <code>v0.36.0</code>（<code>#62570</code>）现已原生暴露标准 CRIU 检查点 HTTP API（<code>/checkpoint/prepare</code>、<code>/status</code>、<code>/restore</code>）</strong>（TRT-LLM <code>v1.4.0rc8</code> 同步提供实验性 <code>--enable_checkpoint_mode</code> / <code>/checkpoint/*</code>）：运维平台无需再手工拼装外挂脚本，在模型完成权重加载与 CUDA Graph 捕获的干净就绪点触发 <code>/checkpoint/prepare</code> 将 GPU 显存上下文整体转移至主机内存/NVMe 快照并落盘；流量到来时通过 <code>/restore</code> 直接恢复进程与 GPU 上下文，彻底跳过 Python 导入、权重反序列化与图捕获全流程，将 8B 恢复压至 <strong><code>~2 秒</code></strong>、70B 压至 <strong><code>~5–10 秒</code></strong>！而对于希望在同节点快速切换模型或实现训推分时复卡的集群，直接联动 <a class="cross-link" href="#a3">A3</a> 中的 <strong>vLLM Sleep Mode v2</strong>（Level 2 仅占 <strong><code>~3 MiB/GPU</code></strong> 显存），即可在 1–3 秒内从主机内存/权重池唤醒热备副本。</div>',
     '  </li>',
     '</ol>',
 
@@ -263,9 +271,9 @@
     '    </thead>',
     '    <tbody>',
     '      <tr><td><strong>朴素 S3/HF 下载 + 默认反序列化</strong></td><td class="num">95–140 s</td><td class="num">280–420 s</td><td>无额外组件；限速与双次 IO 拷贝导致扩容彻底滞后于流量尖峰</td></tr>',
-    '      <tr><td><strong>Run:ai Model Streamer（直读 S3）</strong></td><td class="num">12–18 s</td><td class="num">22–32 s</td><td>需 <code>&ge;100 Gbps</code> 节点带宽 + 对象存储高并发分片；无本地盘状态，云原生弹性最佳</td></tr>',
+    '      <tr><td><strong>Run:ai Model Streamer（直读 S3 &rarr; GPU）</strong></td><td class="num">12–18 s</td><td class="num">22–32 s</td><td>vLLM <code>v0.36.0</code> 直达 GPU；需 <code>&ge;100 Gbps</code> 带宽 + 高并发分片；无本地盘状态，云原生弹性最佳</td></tr>',
     '      <tr><td><strong>本地 NVMe 预缓存 + FastSafetensors</strong></td><td class="num">8–13 s</td><td class="num">15–24 s</td><td>需节点本地 NVMe 盘（<code>12+ GB/s</code>）与镜像/权重 DaemonSet 预拉；主力热模型性价比最高</td></tr>',
-    '      <tr><td><strong>CRIU + <code>cuda-checkpoint</code> 快照恢复</strong></td><td class="num"><strong>2–4 s</strong></td><td class="num"><strong>6–12 s</strong></td><td>依赖驱动 <code>&ge;550</code> + 内存/NVMe 快照镜像；Serverless 缩零与极速弹起终极形态</td></tr>',
+    '      <tr><td><strong>CRIU + <code>cuda-checkpoint</code>（vLLM 原生 API）</strong></td><td class="num"><strong>2–4 s</strong></td><td class="num"><strong>6–12 s</strong></td><td>vLLM <code>v0.36.0</code> <code>/checkpoint/prepare|status|restore</code> + 驱动 <code>&ge;550</code>；Serverless 缩零终极形态</td></tr>',
     '      <tr><td><strong>vLLM Sleep Mode v2 热备唤醒</strong></td><td class="num"><strong>&lt;1.5 s</strong></td><td class="num"><strong>2–5 s</strong></td><td>常驻进程仅占 <code>~3 MiB/GPU</code> 显存（权重暂驻主机 DRAM 或释放重载）；适合多模型热切与训推混部</td></tr>',
     '    </tbody>',
     '  </table>',
@@ -296,7 +304,7 @@
     '    <tbody>',
     '      <tr><td><strong>LiteLLM Proxy</strong></td><td>Python (FastAPI)<br><small>高并发受 GIL/协程限制，&gt;2K RPS 需横向扩多副本</small></td><td>接入 100+ 厂商/自托管模型、虚拟 Key、租户 TPM/预算限额与成本账单开箱即用</td><td>中小团队快速统一多模型入口首选；超高并发场景注意关闭同步 DB 日志阻塞主路径</td></tr>',
     '      <tr><td><strong>Portkey AI Gateway</strong></td><td>TypeScript / Edge<br><small>轻量化亚毫秒代理开销</small></td><td>声明式 Fallback/重试、语义缓存、护栏插件与简洁多厂商路由配置</td><td>偏应用侧与云 API 聚合团队；深度 K8s GPU KV 感知调度需配合底层路由器</td></tr>',
-    '      <tr><td><strong>Envoy AI Gateway</strong><br><small>(+ GAIE EPP)</small></td><td>C++ (Envoy) + Go EPP<br><small>亚毫秒，轻松承载 10K+ RPS</small></td><td>原生实现 K8s <code>InferencePool</code> / EPP 前缀与 KV 感知路由、企业级 mTLS 与可观测性</td><td><strong>自建 K8s GPU 推理集群的绝对主力</strong>；配置偏云原生声明式 YAML，学习曲线略陡</td></tr>',
+    '      <tr><td><strong>Envoy AI Gateway</strong><br><small>(+ GAIE <code>InferencePool</code> / <code>llm-d</code> EPP)</small></td><td>C++ (Envoy) + Go <code>llm-d</code> EPP<br><small>亚毫秒，轻松承载 10K+ RPS</small></td><td>原生对接 GAIE v1.6 <code>InferencePool</code> 与 <code>llm-d-router</code> 前缀/KV 感知路由、企业级 mTLS 与可观测性</td><td><strong>自建 K8s GPU 推理集群的绝对主力</strong>；配置偏云原生声明式 YAML，学习曲线略陡</td></tr>',
     '      <tr><td><strong>agentgateway</strong><br><small>(Linux Foundation / AAIF)</small></td><td>Rust<br><small>极低内存占用与微秒级延迟</small></td><td>专为 <strong>LLM + MCP + A2A</strong> 代理流量设计，统一治理工具鉴权、SSE 流控与安全审计</td><td>同时托管模型与大规模 MCP 工具网关的现代化 Agent 平台（详见 <a class="cross-link" href="#c8">C8</a>）</td></tr>',
     '    </tbody>',
     '  </table>',
@@ -463,7 +471,7 @@
     '  <li><strong>面板一 · 体验与合规性（SLO &amp; Goodput）</strong>：P50 / P95 / P99 <code>vllm:time_to_first_token_seconds</code>、<code>vllm:inter_token_latency_seconds</code>、网关 HTTP <code>429/5xx</code> 比例及客户端主动取消率（<code>client_cancel_ratio</code>，若突升往往意味着前端感知卡顿导致用户反复点停止/刷新）。</li>',
     '  <li><strong>面板二 · 调度器健康与显存抢占（Scheduler Pressure）</strong>：<code>vllm:gpu_cache_usage_perc</code>、<code>vllm:num_requests_waiting</code>，以及最关键的 P0 早期预警指标 <strong><code>vllm:num_preemptions_total</code></strong>——一旦抢占速率持续非零，说明活跃请求的 KV Cache 已撑爆显存池被迫逐出重算，ITL 会在几秒内全面崩坏，必须立即扩容或触发入口限流。</li>',
     '  <li><strong>面板三 · 缓存经济学健康度（Prefix Cache Efficiency）</strong>：<code>rate(vllm:prefix_cache_hits_total[5m]) / rate(vllm:prefix_cache_queries_total[5m])</code>。如果某次发布后命中率从 <code>85%</code> 骤降至 <code>20%</code>，99% 是 EPP 路由配置退化、网关改写了请求头，或者业务方误在 System Prompt 开头插入了实时秒级时间戳（详见 <a class="cross-link" href="#c2">C2 缓存破坏排障</a>）。</li>',
-    '  <li><strong>面板四 · 底层硬件与灰度对比（Hardware &amp; Canary）</strong>：DCGM XID 计数、PCIe Replay 错误与温度降频（与 <a class="cross-link" href="#a6">A6</a> 共享底座）。每次升级引擎版本、替换量化格式（如 BF16 &rarr; FP8/AWQ）或迭代模型权重时，必须执行三步发布门禁：① <strong>影子流量镜像（Shadow Traffic Mirroring）</strong>——异步复制 <code>1–5%</code> 线上真实请求至候选池，离线比对输出分布 KL 散度、JSON Schema 合法率与拒答率变化（零影响用户）；② <strong>会话粘滞金丝雀（Session-Pinned Canary 5% &rarr; 25% &rarr; 100%）</strong>——确保同一多轮会话固定落在旧版或新版，避免中途切换 Chat Template；③ <strong>跨可用区双活容灾（Multi-AZ Active-Active）</strong>，单区失联时网关 5 秒内自动摘流。</li>',
+    '  <li><strong>面板四 · 底层硬件、灰度对比与追踪采样预算（Hardware, Canary &amp; OTel Budget）</strong>：DCGM XID 计数、PCIe Replay 错误与温度降频（与 <a class="cross-link" href="#a6">A6</a> 共享底座）；同时在 <code>llm-d</code> EPP 网关开启 OpenTelemetry 链路追踪时严守 <strong><code>10%</code> 生产默认采样率</strong>（<code>100%</code> 全采样会推高 EPP CPU <code>+11–26%</code>、调度 P99 从 <code>&lt;100 &mu;s</code> 飙至 <code>160–199 &mu;s</code>）。每次升级引擎版本、替换量化格式（如 BF16 &rarr; FP8/AWQ）或迭代模型权重时，必须执行三步发布门禁：① <strong>影子流量镜像（Shadow Traffic Mirroring）</strong>——异步复制 <code>1–5%</code> 线上真实请求至候选池，离线比对输出分布 KL 散度、JSON Schema 合法率与拒答率变化（零影响用户）；② <strong>会话粘滞金丝雀（Session-Pinned Canary 5% &rarr; 25% &rarr; 100%）</strong>——确保同一多轮会话固定落在旧版或新版，避免中途切换 Chat Template；③ <strong>跨可用区双活容灾（Multi-AZ Active-Active）</strong>，单区失联时网关 5 秒内自动摘流。</li>',
     '</ul>',
 
     '<h3 id="a7-gpu-tee">2. GPU 机密计算（Confidential Computing / GPU TEE）推理开销实测评估</h3>',
@@ -498,16 +506,17 @@
     '        terminationGracePeriodSeconds: 180  # 等待在途 SSE 流优雅完结\n' +
     '        containers:\n' +
     '          - name: vllm\n' +
-    '            image: vllm/vllm-openai:v0.11.0-cu128-slim\n' +
+    '            image: vllm/vllm-openai:v0.36.0-cu132\n' +
     '            args:\n' +
     '              - "serve"\n' +
     '              - "s3://model-registry/meta-llama-3.3-70b-fp8"\n' +
-    '              - "--load-format=runai_streamer"      # 并行流式直读权重\n' +
+    '              - "--load-format=runai_streamer"      # v0.36.0 并行流式直达 GPU (#71321)\n' +
     '              - "--tensor-parallel-size=4"\n' +
     '              - "--pipeline-parallel-size=2"\n' +
     '              - "--enable-prefix-caching"\n' +
     '              - "--enable-chunked-prefill"\n' +
-    '              - "--gpu-memory-utilization=0.90"\n' +
+    '              # 注：v0.34–v0.36.0 默认开启 Extensible KV (gpu_memory_utilization=1.0)\n' +
+    '              #     及 block_size=64；独占 GPU 省略 --gpu-memory-utilization（仅共卡时显式设置）\n' +
     '            env:\n' +
     '              - name: TORCHINDUCTOR_CACHE_DIR\n' +
     '                value: "/cache/inductor"\n' +
@@ -518,7 +527,7 @@
     '            lifecycle:\n' +
     '              preStop:\n' +
     '                exec:\n' +
-    '                  command: ["/bin/sh", "-c", "sleep 25"]  # 给 EPP 摘流窗口\n' +
+    '                  command: ["/bin/sh", "-c", "sleep 25"]  # 给 llm-d EPP 摘流窗口\n' +
     '            volumeMounts:\n' +
     '              - { name: dshm, mountPath: /dev/shm }\n' +
     '              - { name: compile-cache, mountPath: /cache }\n' +
@@ -528,8 +537,8 @@
     '          - name: compile-cache\n' +
     '            hostPath: { path: /mnt/nvme/vllm-cache, type: DirectoryOrCreate }\n' +
     '---\n' +
-    '# 2. Gateway API Inference Extension: 前缀与 KV 感知路由池\n' +
-    'apiVersion: inference.networking.x-k8s.io/v1alpha2\n' +
+    '# 2. GAIE v1.6+ InferencePool（全功能 EPP/BBR/Latency Predictor 由 llm-d-router 提供）\n' +
+    'apiVersion: inference.networking.k8s.io/v1\n' +
     'kind: InferencePool\n' +
     'metadata:\n' +
     '  name: llama3-70b-pool\n' +
@@ -537,10 +546,11 @@
     'spec:\n' +
     '  targetPortNumber: 8000\n' +
     '  selector:\n' +
-    '    app: llama3-70b-fp8\n' +
-    '    role: leader\n' +
-    '  extensionRef:\n' +
-    '    name: llama3-70b-epp  # Endpoint Picker ext-proc 选点服务\n' +
+    '    matchLabels:\n' +
+    '      app: llama3-70b-fp8\n' +
+    '      role: leader\n' +
+    '  endpointPickerRef:\n' +
+    '    name: llama3-70b-llmd-epp  # GAIE v1.6 可选字段：指向 llm-d EPP ext-proc 服务\n' +
     '---\n' +
     '# 3. KEDA ScaledObject: 基于 KV 水位与等待队列（绝非 CPU）弹性扩缩 LWS\n' +
     'apiVersion: keda.sh/v1alpha1\n' +
@@ -794,8 +804,8 @@
     '      </thead>',
     '      <tbody>',
     '        <tr><td><strong>K8s GPU 编排</strong></td><td>GPU Operator + MIG/DRA + <code>LeaderWorkerSet</code></td><td class="num"><code>/dev/shm &ge; 16Gi</code><br>单 NUMA 拓扑对齐</td><td>防 64 MB 共享内存崩与多机升级割裂</td></tr>',
-    '        <tr><td><strong>KV 路由与扩缩</strong></td><td>GAIE (<code>InferencePool</code>/EPP) + <code>llm-d</code> + KEDA</td><td class="num">KV <code>&gt;75%</code> / Wait <code>&gt;4</code><br>缩容防抖 <code>300–600s</code></td><td>保 85%+ 前缀命中，杜绝按 CPU/GPU Util 扩缩</td></tr>',
-    '        <tr><td><strong>极速冷启动</strong></td><td><code>FastSafetensors</code> / Streamer / <code>cuda-checkpoint</code></td><td class="num">70B: <code>420s &rarr; 8–18s</code><br>Sleep v2 <code>~3 MiB</code></td><td>消除 7 分钟扩容黑洞与高额热备浪费</td></tr>',
+    '        <tr><td><strong>KV 路由与扩缩</strong></td><td>GAIE v1.6 (<code>InferencePool</code>) + <strong><code>llm-d v1.1.0</code></strong> (EPP / Coordinator) + KEDA</td><td class="num">KV <code>&gt;75%</code> / Wait <code>&gt;4</code><br><code>maxColdKVCacheUsage: 0.85</code></td><td>防 Pod 震荡雪崩 (<code>33.8% &rarr; 91.5%</code>)；OTel 守 <code>10%</code> 采样</td></tr>',
+    '        <tr><td><strong>极速冷启动</strong></td><td><code>FastSafetensors</code> / Streamer / <strong>vLLM v0.36 CRIU API</strong> / <code>modelexpress</code></td><td class="num">70B: <code>420s &rarr; 8–18s</code><br>Sleep v2 <code>~3 MiB</code></td><td>消除 7 分钟扩容黑洞与高额热备浪费</td></tr>',
     '        <tr><td><strong>API 网关</strong></td><td>Envoy AI Gateway / LiteLLM / <code>agentgateway</code></td><td class="num">禁缓冲 + 禁流式 gzip<br>两阶段 TPM 预扣结算</td><td>客户端断连秒触发 <code>AbortRequest</code> 止损空烧</td></tr>',
     '        <tr><td><strong>压测与 SRE/TEE</strong></td><td><code>vllm bench</code> 开环 Poisson + Grafana + GPU TEE</td><td class="num"><code>U_safe = 0.75</code><br>TEE 损耗 <code>2–7%</code></td><td>防 Coordinated Omission；禁机密态高频 PCIe KV 卸载</td></tr>',
     '      </tbody>',
@@ -806,8 +816,8 @@
     '<div class="chapter-summary">',
     '  <h3 id="a7-summary">2. 本章小结</h3>',
     '  <ul>',
-    '    <li>生产推理平台的核心矛盾在于用无状态云原生基础设施去托管<strong>强状态（前缀 KV）、重尾分布、硬件拓扑敏感</strong>的 GPU 工作负载：底层需以 GPU Operator、MIG/DRA、Topology Manager 与 <code>LeaderWorkerSet</code> 夯实编排确定性，中层需以 Gateway API Inference Extension（EPP）与 KEDA（KV 水位 + 排队深度）建立感知闭环。</li>',
-    '    <li>冷启动时长直接决定弹性成本：通过瘦身预拉镜像、<code>FastSafetensors</code>/<code>Run:ai Model Streamer</code> 流式直读、持久化 Inductor 缓存以及 <code>cuda-checkpoint</code> (CRIU) / Sleep Mode v2，可将 70B 副本拉起从 7 分钟压进秒级，同时 API 网关必须严守零缓冲 SSE、断连秒级取消与两阶段 TPM 令牌桶结算。</li>',
+    '    <li>生产推理平台的核心矛盾在于用无状态云原生基础设施去托管<strong>强状态（前缀 KV）、重尾分布、硬件拓扑敏感</strong>的 GPU 工作负载：底层需以 GPU Operator、MIG/DRA、Topology Manager 与 <code>LeaderWorkerSet</code> 夯实编排确定性，中层需以 <strong>GAIE v1.6 核心 <code>InferencePool</code> + <code>llm-d v1.1.0</code>（全功能 EPP / <code>DisaggregatedSet</code> / 无状态 Coordinator / 防Pod震荡限流）</strong> 与 KEDA（KV 水位 + 排队深度）建立感知闭环，同时控制 EPP OTel 追踪采样在 <code>10%</code> 以免 CPU 激增。</li>',
+    '    <li>冷启动时长直接决定弹性成本：通过瘦身预拉镜像、<code>FastSafetensors</code> / <strong>vLLM <code>v0.36.0</code> <code>runai_streamer</code> 直达 GPU &amp; Fast Start</strong> / <code>modelexpress</code> P2P 分发、持久化 Inductor 缓存以及 <strong>vLLM 原生 CRIU <code>/checkpoint/*</code> HTTP API</strong> / Sleep Mode v2，可将 70B 副本拉起从 7 分钟压进秒级，同时 API 网关必须严守零缓冲 SSE、断连秒级取消与两阶段 TPM 令牌桶结算。</li>',
     '    <li>容量规划绝不轻信闭环压测与合成等长数据——必须用开环 Poisson + ShareGPT/Agent 真实剖面找到 SLO 合规 Goodput 拐点并按 <code>0.75&times;</code> 安全水位与跨区容灾核算卡数；下一章 <a class="cross-link" href="#a8">A8 本地消费级部署、量化选型与多模态推理架构</a> 将把视角转向同样高频的消费级/本地单卡优化与多模态 VLM/视频推理工程。</li>',
     '  </ul>',
     '</div>',
@@ -816,7 +826,7 @@
     '<div class="thought-questions">',
     '  <ol>',
     '    <li><span class="badge-diff">★☆☆</span> 某团队将 <code>Llama-3.1 8B</code> 部署在 4 个 K8s vLLM 副本上，发现用户偶尔抱怨中途卡死重启，且多轮对话首字延迟比单机测试慢了 3 倍。请结合本章内容，写出检查 <code>/dev/shm</code>、Ingress 缓冲与前端路由策略的三步速查清单。',
-    '      <details><summary>展开参考思路</summary><p>(1) 查 <code>df -h /dev/shm</code> 与 Pod 退出码（<code>Exit 135 / SIGBUS</code>）：确认是否沿用默认 64 MB 共享内存导致多进程 IPC/NCCL 崩溃，立即挂载 <code>16Gi</code> 内存型 <code>emptyDir</code>；(2) 用 <code>curl -N -i</code> 直测网关 SSE 响应头：核查是否存在 <code>X-Accel-Buffering: no</code> 且关闭了 <code>text/event-stream</code> 的 gzip 压缩，防止流式块被代理攒包卡顿；(3) 查 <code>vllm:prefix_cache_hits_total</code>：若 4 副本命中率跌至 ~25%，说明标准 K8s Service 轮询打散了前缀缓存，需切换至 Gateway API Inference Extension（EPP）或前缀感知路由器。</p></details>',
+    '      <details><summary>展开参考思路</summary><p>(1) 查 <code>df -h /dev/shm</code> 与 Pod 退出码（<code>Exit 135 / SIGBUS</code>）：确认是否沿用默认 64 MB 共享内存导致多进程 IPC/NCCL 崩溃，立即挂载 <code>16Gi</code> 内存型 <code>emptyDir</code>；(2) 用 <code>curl -N -i</code> 直测网关 SSE 响应头：核查是否存在 <code>X-Accel-Buffering: no</code> 且关闭了 <code>text/event-stream</code> 的 gzip 压缩，防止流式块被代理攒包卡顿；(3) 查 <code>vllm:prefix_cache_hits_total</code>：若 4 副本命中率跌至 ~25%，说明标准 K8s Service 轮询打散了前缀缓存，需切换至 GAIE <code>InferencePool</code> + <code>llm-d</code> EPP 前缀感知路由器。</p></details>',
     '    </li>',
     '    <li><span class="badge-diff">★★☆</span> 某生产 70B FP8 服务单副本在开环 Poisson 压测下满足 <code>P95 TTFT &le; 1.0 s</code> 且 <code>P99 ITL &le; 50 ms</code> 的最大速率为 <code>&lambda;_max_slo = 5.0 req/s</code>。业务高峰均值 <code>30 req/s</code>、峰值突发系数 <code>F_burst = 1.5</code>、排队安全系数 <code>U_safe = 0.75</code>，要求满足单可用区故障（<code>N+2</code> 冗余）。至少需要部署多少个副本？如果误按闭环压测得出的 <code>8.5 req/s</code> 且不留安全系数直接除以 <code>30</code> 只部署 4 个副本，早高峰会发生什么？',
     '      <details><summary>展开参考思路</summary><p>设计峰值速率 <code>&lambda;_design = 30 &times; 1.5 = 45.0 req/s</code>；单副本安全规划容量 <code>5.0 &times; 0.75 = 3.75 req/s</code>；活跃副本数 <code>ceil(45.0 / 3.75) = 12</code> 副本；叠加 <code>N+2</code> 跨区容灾冗余，至少需部署 <strong><code>14</code> 个副本</strong>。若仅部署 4 个副本（实际合规极限仅 <code>4 &times; 5.0 = 20 req/s</code>），早高峰哪怕均值 <code>30 req/s</code> 也已超过处理上限 <code>150%</code>，开环等待队列无限发散，所有请求 TTFT 迅速飙破数十秒，有效 <strong>Goodput 直接归零</strong>，用户疯狂超时重试还会进一步放大流量雪崩。</p></details>',
@@ -825,20 +835,19 @@
     '      <details><summary>展开参考思路</summary><p>三层物理原因：(1) <strong>保护有状态热前缀缓存</strong>：推理副本内存里温养着数十 GB 共享系统提示词与多轮会话 KV Cache，一旦因 1 分钟短暂流量低谷过早缩容，下一次小波峰立刻又得冷启动并付出全量重算 Prefill 的高额延迟与算力税；(2) <strong>防止扩缩震荡（Flapping）</strong>：GPU 副本冷启动耗时显著高于 CPU 微服务，快缩快扩会导致集群长期处于“一半在重启加载、一半过载抢占”的震荡态；(3) <strong>长流优雅排空（Graceful Drain）</strong>：一条长推理/思考链 SSE 流可能持续 60–180 秒，必须先通过 <code>preStop</code> 让 EPP/Ingress 将该 Pod 标为不可路由停止接新流量，再留足 <code>180s+</code> 宽限期让存量请求体面吐完，杜绝用户端半截断流报错。</p></details>',
     '    </li>',
     '    <li><span class="badge-diff">★★★</span> 某金融机构要求在 H200 集群上部署高合规私有代码补全服务，开启 NVIDIA GPU TEE 机密计算并计划通过 <code>LMCache</code> 将 32K 仓库前缀卸载至节点主机 DRAM 以节省 GPU 采购量。请定量评估该方案的潜在性能陷阱，并给出兼顾机密合规、TTFT 红线与总拥有成本（TCO）的替代架构。',
-    '      <details><summary>展开参考思路</summary><p>核心陷阱：H200 开启 GPU TEE 后，片内 HBM 计算与标准 LLM 推理端到端开销仅 <code>2–7%</code>，但<strong>所有跨 PCIe 的 H2D/D2H 流量必须经由 AES-GCM-256 加密弹跳缓冲区</strong>。32K 仓库前缀在 70B FP8 KV 下体积达 <code>5.37 GB</code>，高频跨 PCIe 从 Host DRAM 回灌不仅会遭遇 <code>30–45%</code> 带宽折损（回灌耗时从 <code>107 ms</code> 恶化至 <code>160–190 ms+</code>），还会额外挤占主机 CPU 加密周期与并发通道。更优架构：(1) 优先升级为 <strong>FP8 KV 量化</strong>或采用 <strong>MLA / 混合线性架构模型</strong>（如 DeepSeek MLA 32K 仅 <code>1.31 GB</code>），让热点仓库前缀尽可能 100% 驻留在 H200 <code>141 GB</code> 加密 HBM 内部；(2) 在前端部署 <strong>EPP 前缀感知路由</strong>，将同一代码仓的所有开发者固定亲和到同一组 2 个 HBM 热副本，将 HBM 命中率推至 <code>90%+</code>，仅对极少数冷仓偶发回退至加密 Host DRAM。</p></details>',
+    '      <details><summary>展开参考思路</summary><p>核心陷阱：H200 开启 GPU TEE 后，片内 HBM 计算与标准 LLM 推理端到端开销仅 <code>2–7%</code>，但<strong>所有跨 PCIe 的 H2D/D2H 流量必须经由 AES-GCM-256 加密弹跳缓冲区</strong>。32K 仓库前缀在 70B FP8 KV 下体积达 <code>5.37 GB</code>，高频跨 PCIe 从 Host DRAM 回灌不仅会遭遇 <code>30–45%</code> 带宽折损（回灌耗时从 <code>107 ms</code> 恶化至 <code>160–190 ms+</code>），还会额外挤占主机 CPU 加密周期与并发通道。更优架构：(1) 优先升级为 <strong>FP8 KV 量化</strong>或采用 <strong>MLA / 混合线性架构模型</strong>（如 DeepSeek MLA 32K 仅 <code>1.31 GB</code>），让热点仓库前缀尽可能 100% 驻留在 H200 <code>141 GB</code> 加密 HBM 内部；(2) 在前端部署 <strong><code>llm-d</code> EPP 前缀感知路由</strong>，将同一代码仓的所有开发者固定亲和到同一组 2 个 HBM 热副本，将 HBM 命中率推至 <code>90%+</code>，仅对极少数冷仓偶发回退至加密 Host DRAM。</p></details>',
     '    </li>',
     '  </ol>',
     '</div>',
 
     '<h3 id="a7-refs">4. 参考文献</h3>',
     '<ol class="ref-list">',
-    '  <li><span class="ref-venue">Kubernetes SIG-Network</span> <strong>Gateway API Inference Extension (GAIE)</strong>. <em>InferencePool, InferenceModel &amp; Endpoint Picker (EPP) Specification</em>. <a href="https://gateway-api-inference-extension.sigs.k8s.io/" target="_blank" rel="noopener noreferrer">gateway-api-inference-extension.sigs.k8s.io</a></li>',
+    '  <li><span class="ref-venue">Kubernetes SIG-Network · Aug–Sep 2026</span> <strong>Gateway API Inference Extension (GAIE) <code>v1.6.0–v1.6.2</code></strong>. <em>Core <code>InferencePool</code> Spec, <code>lwepp</code> Conformance &amp; EPP/BBR/CRD Migration to <code>llm-d</code></em>. <a href="https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases" target="_blank" rel="noopener noreferrer">GAIE Releases</a> · <a href="https://gateway-api-inference-extension.sigs.k8s.io/" target="_blank" rel="noopener noreferrer">GAIE Docs</a></li>',
     '  <li><span class="ref-venue">Kubernetes SIG-Apps</span> <strong>LeaderWorkerSet (LWS)</strong>. <em>Multi-Node AI/ML Inference Orchestration API for Kubernetes</em>. <a href="https://lws.sigs.k8s.io/" target="_blank" rel="noopener noreferrer">lws.sigs.k8s.io</a></li>',
-    '  <li><span class="ref-venue">CNCF / vLLM Ecosystem 2025–2026</span> <strong>llm-d Project</strong>. <em>Kubernetes-Native Distributed Inference with Prefix-Aware Routing &amp; P/D Disaggregation</em>. <a href="https://llm-d.ai/" target="_blank" rel="noopener noreferrer">llm-d.ai</a></li>',
+    '  <li><span class="ref-venue">llm-d Dec 2026</span> <strong><code>llm-d v1.1.0</code> &amp; Production Ops Studies</strong>: <a href="https://github.com/llm-d/llm-d/releases" target="_blank" rel="noopener noreferrer">llm-d v1.1.0 Releases</a> · <em>Keeping Prefix-Cache Routing Resilient Under Pod Disruptions (33.8% &rarr; 91.5%)</em> (<a href="https://llm-d.ai/blog/keeping-prefix-cache-routing-resilient-under-pod-disruptions" target="_blank" rel="noopener noreferrer">Dec 22</a>) · <em>Stateless Coordinator Disaggregation Without a Sidecar (+4–10%)</em> (<a href="https://llm-d.ai/blog/coordinator-disaggregation-without-a-sidecar" target="_blank" rel="noopener noreferrer">Dec 20</a>) · <em>EPP OpenTelemetry Tracing Overhead (10% vs 100%)</em> (<a href="https://llm-d.ai/blog/epp-tracing-overhead-in-llm-d" target="_blank" rel="noopener noreferrer">Dec 21</a>).</li>',
     '  <li><span class="ref-venue">CNCF Graduated</span> <strong>KEDA (Kubernetes Event-driven Autoscaling)</strong>. <em>Prometheus Scaler &amp; Stabilization Behavior for Stateful GPU Workloads</em>. <a href="https://keda.sh/docs/" target="_blank" rel="noopener noreferrer">keda.sh/docs</a></li>',
     '  <li><span class="ref-venue">NVIDIA Docs</span> <strong>NVIDIA GPU Operator, MIG, MPS &amp; Kubernetes DRA Driver</strong>. <em>Dynamic Resource Allocation &amp; NVLink ComputeDomain for Multi-Node Fabrics</em>. <a href="https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/" target="_blank" rel="noopener noreferrer">NVIDIA Cloud-Native Docs</a></li>',
-    '  <li><span class="ref-venue">NVIDIA Open Source</span> <strong>NVIDIA cuda-checkpoint &amp; CRIU</strong>. <em>Transparent Checkpointing and Restoring of CUDA State for Serverless GPU Cold-Start Reduction</em>. <a href="https://github.com/NVIDIA/cuda-checkpoint" target="_blank" rel="noopener noreferrer">github.com/NVIDIA/cuda-checkpoint</a></li>',
-    '  <li><span class="ref-venue">vLLM / Run:ai</span> <strong>Run:ai Model Streamer &amp; FastSafetensors</strong>. <em>High-Concurrency Direct Streaming Model Loading from S3 and GPUDirect Storage</em>. <a href="https://github.com/run-ai/runai-model-streamer" target="_blank" rel="noopener noreferrer">github.com/run-ai/runai-model-streamer</a></li>',
+    '  <li><span class="ref-venue">vLLM v0.36.0 / NVIDIA Dec 2026</span> <strong>vLLM Native CRIU API, <code>cuda-checkpoint</code>, Fast Start &amp; <code>runai_streamer</code> Direct-to-GPU</strong>. <a href="https://github.com/vllm-project/vllm/releases" target="_blank" rel="noopener noreferrer">vLLM v0.36.0 Releases</a> · <a href="https://github.com/NVIDIA/cuda-checkpoint" target="_blank" rel="noopener noreferrer">NVIDIA/cuda-checkpoint</a> · <a href="https://github.com/run-ai/runai-model-streamer" target="_blank" rel="noopener noreferrer">runai-model-streamer</a></li>',
     '  <li><span class="ref-venue">vLLM / NVIDIA / Neural Magic</span> <strong>LLM Serving Benchmarking Suite</strong>. <em>vLLM Bench Serve</em> (<a href="https://docs.vllm.ai/en/latest/benchmarking/" target="_blank" rel="noopener noreferrer">vLLM Docs</a>), <em>NVIDIA GenAI-Perf</em> (<a href="https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/client/src/c%2B%2B/perf_analyzer/genai-perf/README.html" target="_blank" rel="noopener noreferrer">GenAI-Perf</a>) &amp; <em>GuideLLM</em> (<a href="https://github.com/vllm-project/guidellm" target="_blank" rel="noopener noreferrer">github.com/vllm-project/guidellm</a>).</li>',
     '  <li><span class="ref-venue">Systems Performance Classic</span> <strong>Gil Tene</strong>. <em>How NOT to Measure Latency — Coordinated Omission in Open vs. Closed Loop Load Testing</em>. <a href="https://www.infoq.com/presentations/latency-response-time/" target="_blank" rel="noopener noreferrer">InfoQ Keynote</a></li>',
     '  <li><span class="ref-venue">NVIDIA Security 2024–2026</span> <strong>NVIDIA Confidential Computing on Hopper &amp; Blackwell</strong>. <em>GPU TEE Attestation, Encrypted PCIe Bounce Buffers &amp; LLM Serving Performance Characterization</em>. <a href="https://www.nvidia.com/en-us/data-center/solutions/confidential-computing/" target="_blank" rel="noopener noreferrer">NVIDIA Confidential Computing</a></li>',
@@ -912,12 +921,12 @@
     '  </table>',
     '</div>',
 
-    '<h3 id="a8-llamacpp-ollama-mlx">2. 三大本地推理运行时剖析：llama.cpp (GGUF/imatrix)、Ollama 与 Apple MLX</h3>',
-    '<p>在单卡与笔记本/工作站生态中，工程落地高度收敛为三大核心引擎，选型取决于操作系统、硬件形态与是否需要并发服务化：</p>',
+    '<h3 id="a8-llamacpp-ollama-mlx">2. 三大本地推理运行时剖析：llama.cpp (GGUF/imatrix)、Ollama v0.40 与跨平台 MLX v0.33</h3>',
+    '<p>在单卡、边缘与桌面工作站生态中，工程落地高度收敛为三大核心引擎——截至 2026 年 12 月底，三者均已打破早期的硬件边界限制：</p>',
     '<ul>',
-    '  <li><strong><code>llama.cpp</code>（<code>llama-server</code>）与 GGUF + <code>imatrix</code> 精度密码</strong>：纯 C++/CUDA/Metal/Vulkan 零 Python 依赖运行时，采用单文件自描述的 <strong>GGUF</strong> 二进制格式（支持 <code>mmap</code> 瞬时零拷贝加载）。GGUF 量化绝非粗暴等宽截断——<strong>K-Quants</strong> 采用双层超块缩放，并对敏感张量（如 <code>attn_v</code> 与 <code>ffn_down</code>）自动分配更高比特：例如黄金甜点 <strong><code>Q4_K_M</code></strong> 平均仅 <code>4.85 bpw</code>（<code>~0.606 B/param</code>），困惑度损失极小；若显存宽裕优先 <strong><code>Q5_K_M</code></strong>（<code>5.69 bpw</code>）或 <strong><code>Q6_K</code></strong>（<code>6.56 bpw</code>）；若追求极致压榨 24 GB 装下 32B，可选非线性码本 <strong><code>IQ4_XS</code></strong>（<code>4.25 bpw</code>）。在 4-bit 及以下量化中，<strong><code>imatrix</code>（Importance Matrix，重要性矩阵）校准</strong>是决定质量生死的胜负手：它先用一段覆盖代码、中文与指令的代表性语料跑一遍前向，记录每个权重通道的输入激活平方和 <code>&sum; x_j&sup2;</code>，量化时把更高量化分辨率倾斜给高重要性通道，同等文件体积下可将 <code>IQ4_XS / Q4_K_M</code> 的 PPL 退化砍掉 <strong><code>40–65%</code></strong>！生产级 <code>llama-server</code> 调优四板斧：<code>-ngl 99</code>（全层入显存防卸载断崖）、<code>-fa on</code>（开启 FlashAttention）、<code>-ctk q8_0 -ctv q8_0</code>（KV Cache Q8_0 量化显存立减半、PPL 波动 <code>&lt;0.05</code>）、<code>-np 4 --cache-reuse 256</code>（开启连续批处理并发槽与跨请求前缀复用来提速多轮代理）。</li>',
-    '  <li><strong><code>Ollama</code> 封装层与三大生产暗坑</strong>：Ollama 在 <code>llama.cpp</code>（及新版原生推理 Runner）外层包装了类似 Docker 的 OCI 模型拉取、<code>Modelfile</code> 模板管理与多模型自动驻留/淘汰（<code>OLLAMA_KEEP_ALIVE</code>），极大降低了个人开发者上手门槛。但将其用于小团队内网共享服务时，必须警惕三个默认配置坑：① <strong>静默截断 <code>num_ctx</code></strong>——Ollama 对许多模型默认 <code>num_ctx = 2048</code> 或 <code>4096</code>，哪怕底层模型原生支持 128K，超长提示词也会在毫不知情下被静默削去前文，必须显式覆盖；② <strong>并发乘数吃爆显存</strong>——<code>OLLAMA_NUM_PARALLEL</code>（默认 1 或 4）会直接为每个并发槽预分配一整份 <code>num_ctx</code> KV Cache，必须配合 <code>OLLAMA_FLASH_ATTENTION=1</code> 与 <code>OLLAMA_KV_CACHE_TYPE=q8_0</code> 控内存；③ <strong>高并发吞吐天花板</strong>——超过 8–16 路并发时，应迁移至具备完善 PagedAttention 与 FP8/Marlin 核的 vLLM / SGLang。</li>',
-    '  <li><strong><code>Apple MLX</code>（<code>mlx-lm</code> / <code>mlx-vlm</code>）与统一内存稀疏 MoE 红利</strong>：苹果开源的数组框架深度贴合 Apple Silicon 架构——CPU 与 GPU 共享同一块物理统一内存，彻底消灭传统 PC 的 PCIe H2D/D2H 拷贝，惰性计算图直接编译为定制 Metal 核并原生支持 4-bit / 8-bit <code>group_size=64</code> 分组仿射量化。在 M3/M4 Max 上，<code>mlx_lm.server</code>（OpenAI 兼容接口 + 前缀 KV 缓存持久化）的解码速度通常领先同机 <code>llama.cpp</code> Metal <strong><code>15–30%</code></strong>，且 Prefill 吞吐显著更高。更重要的是，128 GB–512 GB 统一内存天生适配 <strong>稀疏 MoE 模型</strong>（如 Qwen3-30B-A3B 甚至 Qwen3-235B-A22B）：超大统一内存轻松装下全部百 GB 专家权重，而每步 Decode 仅读取极少激活专家，在 65W 静音功耗下跑出令人惊叹的本地交互速度！</li>',
+    '  <li><strong><code>llama.cpp</code>（<code>llama-server</code>，2026.12.30 持续迭代）与 GGUF + <code>imatrix</code> 精度密码</strong>：纯 C++ 零 Python 依赖运行时，采用单文件自描述的 <strong>GGUF</strong> 二进制格式（支持 <code>mmap</code> 瞬时零拷贝加载），<strong>2026 年 12 月底发布版本已全面覆盖 CUDA 13.5、ROCm 10.0、Metal/Vulkan、Android Snapdragon Hexagon NPU / Adreno 移动端构建与原生 NVFP4 权重支持</strong>。GGUF 量化绝非粗暴等宽截断——<strong>K-Quants</strong> 采用双层超块缩放，并对敏感张量（如 <code>attn_v</code> 与 <code>ffn_down</code>）自动分配更高比特：例如黄金甜点 <strong><code>Q4_K_M</code></strong> 平均仅 <code>4.85 bpw</code>（<code>~0.606 B/param</code>），困惑度损失极小；若显存宽裕优先 <strong><code>Q5_K_M</code></strong>（<code>5.69 bpw</code>）或 <strong><code>Q6_K</code></strong>（<code>6.56 bpw</code>）；若追求极致压榨 24 GB 装下 32B，可选非线性码本 <strong><code>IQ4_XS</code></strong>（<code>4.25 bpw</code>）。在 4-bit 及以下量化中，<strong><code>imatrix</code>（Importance Matrix，重要性矩阵）校准</strong>是决定质量生死的胜负手：先用覆盖代码、中文与指令的代表性语料跑一遍前向，记录每个权重通道的输入激活平方和 <code>&sum; x_j&sup2;</code>，量化时把更高分辨率倾斜给高重要性通道，同等文件体积下可将 <code>IQ4_XS / Q4_K_M</code> 的 PPL 退化砍掉 <strong><code>40–65%</code></strong>！生产级 <code>llama-server</code> 调优四板斧：<code>-ngl 99</code>（全层入显存防卸载断崖）、<code>-fa on</code>（开启 FlashAttention）、<code>-ctk q8_0 -ctv q8_0</code>（KV Cache Q8_0 量化显存立减半、PPL 波动 <code>&lt;0.05</code>）、<code>-np 4 --cache-reuse 256</code>（开启连续批处理并发槽与跨请求前缀复用）。</li>',
+    '  <li><strong><code>Ollama v0.40.22–v0.40.26</code>（2026.12.10–23）能力跃迁与三大生产暗坑</strong>：Ollama 在 <code>llama.cpp</code>（<code>b13494+</code>）与原生 MLX Runner 外层包装了 OCI 模型拉取、<code>Modelfile</code> 与多模型生命周期管理，2026 年 12 月迎来四项关键升级：① <strong>MLX 对话磁盘分页（Conversation Paging to Disk）</strong>——有界自动落盘策略（24h TTL、磁盘占用 &le;10%、保留 &ge;5% 可用空间），模型卸载或进程重启后多轮前缀缓存依然存活；② <strong>MLX 构建正式登陆 Linux amd64 与 Windows amd64</strong>（彻底告别 macOS 独占），同时 <code>mlxrunner</code> 支持投机草稿与编辑历史回复时的前缀缓存保活，512 GB Mac Studio 已可本地运行 <code>DeepSeek-V4.1-Flash</code>；③ 推出 <strong><code>--ask</code> 本地决策模型</strong>（如 <code>Nemotron 3.5 Decision 8B</code>、<code>Clef 2</code>）。将其用于小团队内网共享服务时，仍须警惕三个默认配置坑：① <strong>静默截断 <code>num_ctx</code></strong>（默认常为 <code>2048/4096</code>，必须显式覆盖）；② <strong>并发乘数吃爆显存</strong>（<code>OLLAMA_NUM_PARALLEL</code> 为每槽预分配整份 KV，必配 <code>OLLAMA_FLASH_ATTENTION=1</code> 与 <code>OLLAMA_KV_CACHE_TYPE=q8_0</code>）；③ <strong>高并发天花板</strong>（超 8–16 路并发应迁移至 vLLM / SGLang）。</li>',
+    '  <li><strong><code>Apple MLX v0.33.0</code>（2026.12.17，<code>mlx-lm</code> / <code>mlx-vlm</code>）——从 Apple Silicon 迈向 CUDA 与多机 RDMA 跨平台栈</strong>：MLX 已不再是“Apple Silicon 独占框架”！<strong><code>v0.33.0</code> 正式提供原生 CUDA 后端（覆盖 DGX Spark 与 cuDNN SDPA）与 Metal 后端双轨并行</strong>，同时针对新一代硬件加入 <strong>Metal M5 NAX <code>int8</code> 与 <code>nvfp4</code> 量化矩阵乘</strong>、<strong><code>MLX_COMPILE_RECOMPUTE=1</code> JIT 自动重计算检查点</strong>、<strong>Gated DeltaNet 的 Metal / CUDA 双端核</strong>以及面向多机雷电/高速直连的 <strong><code>jaccl</code> 多线缆 RDMA 网格通信</strong>。在 Apple Silicon（M3/M4/M5 Max 与 128–512 GB 统一内存工作站）上，CPU/GPU 零拷贝共享物理统一内存仍让 <code>mlx_lm.server</code> 解码领先同机 <code>llama.cpp</code> Metal <strong><code>15–30%</code></strong>，并天生适配百 GB 级<strong>稀疏 MoE 模型</strong>（如 Qwen3-30B-A3B、Qwen3-235B-A22B 乃至 DeepSeek-V4.1-Flash），在 65W 静音功耗下交付惊人的本地交互速度。</li>',
     '</ul>',
     '<p><strong>工程选型必看——GGUF 量化层级精度与体积梯度，以及 Apple Silicon 的 Prefill 算力暗礁：</strong>在本地部署场景里，最常见的两个实操盲区分别是“随便挑了一个 <code>Q3_K_M</code> 导致代码补全频繁编造 API”和“买回 128 GB M4 Max 发现 70B 吐字很顺，一粘贴 16K 代码库却白屏卡住一分半钟”。下表先给出 <code>llama.cpp</code> 主流 GGUF 档位的精确比特宽、14B/70B 体积与代码/工具调用退化红线：</p>',
 
@@ -1163,7 +1172,7 @@
     '</div>',
 
     '<h3 id="a8-epd-disagg">3. E-P-D（Encoder–Prefill–Decode）三阶段分离、共享 ViT 批处理与图像哈希缓存</h3>',
-    '<p>在 <a class="cross-link" href="#a4">A4</a> 中我们看到文本集群通过 <strong>P-D 分离</strong>消除了 Prefill 对 Decode ITL 的干扰；而迈入大规模多模态服务后，业界进一步演进出 <strong>E-P-D（Encoder–Prefill–Decode）三阶段分离架构</strong>，并配套两项立竿见影的加速原语：</p>',
+    '<p>在 <a class="cross-link" href="#a4">A4</a> 中我们看到文本集群通过 <strong>P-D 分离</strong>消除了 Prefill 对 Decode ITL 的干扰；而迈入大规模多模态服务后，业界进一步演进出 <strong>E-P-D（Encoder–Prefill–Decode）三阶段分离架构</strong>（TensorRT-LLM <code>v1.4.0rc8</code> 已落地基于 NIXL 的图像编码器分离，<code>llm-d Coordinator</code> 将 E/P/D 编排剥离为无状态 Go 服务在 Qwen3-VL-235B 突发负载提速 <code>+4–10%</code>，vLLM <code>v0.36.0</code> 同步引入 <strong>PyNvVideoCodec 3.0</strong> 内存直解视频消除落盘拷贝），并配套两项立竿见影的加速原语：</p>',
     '<ul>',
     '  <li><strong>E-P-D 三阶段异构分离</strong>：将 CPU 媒体解码 + Vision Encoder（<code>SigLIP/ViT</code>）+ Projector 剥离至独立的 <strong>E 池（Encoder Pool）</strong>，优先运行在廉价高性价比的中端卡（如 <code>L40S / RTX 4090 / A10G</code>）与高核数 CPU/NVDEC 节点上；E 池仅需把压缩后的紧凑视觉特征张量 <code>E_vis</code> 传给昂贵的 H100/H200/B200 <strong>P 池</strong>（或 PD 混部池）。算一笔惊人的传输带宽账：一张 <code>1,280</code> Token 的图在 72B 模型（<code>d_model = 8,192</code>, BF16）下的视觉 Embedding 体积仅为 <code>1,280 &times; 8,192 &times; 2 B =</code> <strong><code>20.97 MB</code>（<code>20.0 MiB</code>）</strong>——仅为对应 BF16 KV Cache（<code>419.4 MB</code>）的 <strong><code>1/20</code></strong>！经普通 100 Gbps 以太网（有效 <code>10 GB/s</code>）传输仅需 <strong><code>2.10 ms</code></strong>，无需昂贵 RDMA 即可让昂贵的大模型卡彻底摆脱媒体解码与 ViT 算子拖累，并支持 E 池与 P/D 池按图文请求占比独立弹性扩缩容！</li>',
     '  <li><strong>共享 ViT 微批合并（Shared ViT Micro-Batching）</strong>：E 池将 5–10 ms 时间窗口内来自多个并发用户的几十张不同尺寸图像打包（Ragged Tensor Packing）为单一连续大 Batch 喂给 ViT 核，把 Vision Encoder 的 GPU 利用率从单图逐条跑的 <code>15%</code> 猛拉至 <strong><code>75%+</code></strong>。</li>',
@@ -1282,16 +1291,24 @@
     '<details class="optional-deep deep-spec">',
     '  <summary>工程细节：动态分辨率下 ViT 激活显存尖峰与 mm_processor_cache_gb 内存泄漏防线</summary>',
     '  <div class="optional-deep-body">',
-    '    <p>即使把 LLM 主干的 KV Cache 规划得严丝合缝，VLM 在线上仍常因两处隐蔽开销突发 OOM：(1) <strong>ViT 双向自注意力瞬时激活尖峰</strong>——NaViT 对单张未裁剪超高分辨率图做 <code>10,000+</code> Patch 双向全注意力时，ViT 自身的瞬时激活与特征图即可额外吃掉 <code>4–8 GB</code> 显存，正好压垮原本设为 <code>--gpu-memory-utilization 0.92</code> 的剩余安全垫；因此在 VLM 节点上建议将 <code>--gpu-memory-utilization</code> 保守下调至 <code>0.85–0.88</code> 并严锁 <code>max_pixels</code>；(2) <strong>主机内存多模态处理器缓存膨胀</strong>——vLLM 的 <code>--mm-processor-cache-gb</code> 会在主机 RAM 缓存已解码的图像像素与特征，若不设上限（典型按主机内存配 <code>4–16 GB</code>），高吞吐图审服务会在几小时内把容器 CPU 内存吃满触发宿主机 <code>OOMKilled (Exit 137)</code>。</p>',
+    '    <p>即使把 LLM 主干的 KV Cache 规划得严丝合缝，VLM 在线上仍常因两处隐蔽开销突发 OOM：(1) <strong>ViT 双向自注意力瞬时激活尖峰</strong>——NaViT 对单张未裁剪超高分辨率图做 <code>10,000+</code> Patch 双向全注意力时，ViT 自身的瞬时激活与特征图即可额外吃掉 <code>4–8 GB</code> 显存（即便在 vLLM <code>v0.36.0</code> 默认开启 Extensible KV <code>gpu_memory_utilization=1.0</code> 时，若未做最坏分辨率预热仍可能遭遇突发尖峰）；因此在混部 VLM 节点上必须严锁 <code>max_pixels</code>，必要时仍将 <code>--gpu-memory-utilization</code> 保守限定在 <code>0.85–0.88</code>；(2) <strong>主机内存多模态处理器缓存膨胀</strong>——vLLM 的 <code>--mm-processor-cache-gb</code> 会在主机 RAM 缓存已解码的图像像素与特征，若不设上限（典型按主机内存配 <code>4–16 GB</code>），高吞吐图审服务会在几小时内把容器 CPU 内存吃满触发宿主机 <code>OOMKilled (Exit 137)</code>。</p>',
     '  </div>',
     '</details>',
 
-    '<h3 id="a8-audio-omni">4. 音频 / 实时全双工（Omni）流式推理与文档理解成本账本</h3>',
-    '<p>除了图像与视频，原生多模态（Omni）基础设施的另一大增量场景是<strong>低延迟语音交互（端到端语音延迟预算 <code>&le;300–500 ms</code>）</strong>与<strong>企业富版面 PDF 文档理解</strong>，二者在系统调度上呈现出鲜明的工程权衡：</p>',
+    '<h3 id="a8-audio-omni">4. 音频 / 实时全双工（Omni）流式推理、vLLM-Omni 三重里程碑与文档理解成本账本</h3>',
+    '<p>除了图像与视频，原生多模态（Omni）与扩散生成基础设施正以惊人速度演进：一端是<strong>低延迟全双工语音+工具调用（端到端预算 <code>&le;300–500 ms</code>）</strong>与<strong>数百 B 音视频 MoE DiT 跨平台推理</strong>，另一端则是高频落地的<strong>企业富版面 PDF 文档理解</strong>：</p>',
     '<ul>',
-    '  <li><strong>实时音频 / 全双工 Omni 流式缓冲架构</strong>：相比“ASR 语音转文字 &rarr; LLM &rarr; TTS 语音合成”的级联三段式管线（端到端首字延迟常达 <code>1.2–2.5 秒</code>，且丢失语气停顿与情感特征），原生音频/Omni 模型（如 Qwen2.5-Omni / Gemini Live 类架构）以 <code>12.5–25 Hz</code> 帧率将连续语音切分为固定时间片并送入流式音频编码器。推理引擎必须在音频侧维护<strong>滑动环形特征缓存（Streaming Ring Buffer）</strong>与独立 <strong>VAD（语音活动检测）/ Barge-in 打断监听通道</strong>——当用户在模型尚未播报完时突然插话，网关在 <code>&lt;50 ms</code> 内中止当前音频 Token 合成流与声码器（Vocoder）播放缓冲，同时保留截至打断时刻已播放的精确历史 KV 前缀，避免上下文错位（交互层协议详见 <a class="cross-link" href="#c4">C4 全双工语音 Agent</a>）。</li>',
-    '  <li><strong>企业 PDF 文档理解的 Infra 成本账本：直接传图给 VLM vs 版面 OCR + 文本 RAG</strong>：许多团队面对含复杂合并表格与公式的财报/论文 PDF，纠结究竟该把每页渲染成 PNG 直接喂给 VLM，还是先走离线版面解析（<code>Docling / MinerU</code>）转 Markdown 文本再做 RAG（<a class="cross-link" href="#c7">C7</a>）。按本章公式算清显存与算力账便一目了然：一页标准 A4 文档纯文本约 <code>500–800</code> Token，而渲染为高清图送进 VLM 需耗费 <strong><code>1,280–1,800</code> 视觉 Token</strong>（单页 Prefill 与 KV 成本高出 <strong><code>2&times;–3&times;</code></strong>），但省去了脆弱的表格结构丢失与图表信息归零。因此生产级多模态文档平台的黄金策略是<strong>异构路由混合架构</strong>：常规纯文字页走离线高吞吐版面解析入库（成本低 <code>3&times;</code>），仅对含折线图、工程图纸、多栏扫描件或跨页复杂财务附注的页面触发 VLM 高分视觉通道（配合 <code>SHA-256</code> 页面内容哈希缓存，使团队反复检索同一份财报时视觉 Prefill 命中率冲上 <code>90%+</code>）。</li>',
+    '  <li><strong>实时音频 / 全双工 Omni 流式缓冲架构</strong>：相比“ASR 语音转文字 &rarr; LLM &rarr; TTS 语音合成”的级联三段式管线（端到端首字延迟常达 <code>1.2–2.5 秒</code>，且丢失语气停顿与情感特征），原生音频/Omni 模型以 <code>12.5–25 Hz</code> 帧率将连续语音切分为固定时间片送入流式音频编码器，并在音频侧维护<strong>滑动环形特征缓存（Streaming Ring Buffer）</strong>与独立 <strong>VAD / Barge-in 打断监听通道</strong>——用户突然插话时，网关在 <code>&lt;50 ms</code> 内中止当前音频 Token 合成流与声码器播放缓冲，同时保留截至打断时刻已播放的精确历史 KV 前缀（交互层协议详见 <a class="cross-link" href="#c4">C4 全双工语音 Agent</a>）。</li>',
+    '  <li><strong>企业 PDF 文档理解的 Infra 成本账本：直接传图给 VLM vs 版面 OCR + 文本 RAG</strong>：一页标准 A4 文档纯文本约 <code>500–800</code> Token，而渲染为高清图送进 VLM 需耗费 <strong><code>1,280–1,800</code> 视觉 Token</strong>（单页 Prefill 与 KV 成本高出 <strong><code>2&times;–3&times;</code></strong>），但省去了脆弱的表格结构丢失与图表信息归零。因此生产级多模态文档平台的黄金策略是<strong>异构路由混合架构</strong>：常规纯文字页走离线高吞吐版面解析（<code>Docling / MinerU</code>，<a class="cross-link" href="#c7">C7</a>）入库（成本低 <code>3&times;</code>），仅对含折线图、工程图纸、多栏扫描件或跨页复杂财务附注的页面触发 VLM 高分视觉通道（配合 <code>SHA-256</code> 页面内容哈希缓存，使团队反复检索同一份财报时视觉 Prefill 命中率冲上 <code>90%+</code>）。</li>',
     '</ul>',
+    '<div class="callout callout-info">',
+    '  <p class="callout-title">2026-12-29 / 12-30 · vLLM-Omni 三重里程碑（TPU v7x 扩散、482B 音视频 MoE DiT 与全双工工具调用）</p>',
+    '  <ul>',
+    '    <li><strong>① Cloud TPU v7x 扩散后端（<code>vllm-omni-torchtpu 0.34.0</code>，2026-12-30）</strong>：无需修改模型代码即可在最高 <strong>8&times; TPU v7x（Ironwood）</strong> 上运行 vLLM-Omni 图像/视频扩散工作负载（FLUX、Qwen-Image、Wan 2.1/2.2、LTX-2），底层集成 <strong>Pallas Flash Attention</strong> 与 <strong>TP / CFG / Ulysses / Ring 并行</strong>，把通用多模态扩散服务正式带入 TPU 生态。</li>',
+    '    <li><strong>② MAGI-2（482.26B MoE 音视频 DiT）Day-0 支持（2026-12-29）</strong>：针对 16 路由头 &times; 256 专家（Top-8 = 128/4,096 激活；视频路径 26.72B 激活）的超大规模音视频生成架构，vLLM-Omni 组合四项重器——<strong>Ulysses-8 按头分片 MoE</strong>、<strong>FlashInfer NVFP4</strong> 将 8&times;B300 峰值显存从 <strong><code>173.42 &rarr; 89.41 GiB（&minus;48.4%）</code></strong>、块稀疏注意力 <strong>Sol-Attn</strong>（RTX PRO 6000 / RTX 5090 核函数提速 <strong><code>3.55–4.89&times;</code></strong>，RTX PRO 6000 端到端 <strong><code>1.63–1.73&times;</code></strong>）以及 <strong>分布式逐层卸载（DLO，10s 视频片段实现 <code>99.06%</code> 拷贝—计算重叠）</strong>，并同步登陆 <strong>Ascend 950 MindIE-SD</strong>（<code>EagleQBSA</code> + <code>fused_mhmoe</code>）。</li>',
+    '    <li><strong>③ MiniCPM-o 5.5 全双工工具调用（2026-12-29）</strong>：引入 <strong><code>OmniAgent-Flow</code> 双槽调度</strong>（有声播报槽 vs 无声 <code>ToolStream</code> 工具槽，45/25-tok 预算），底座基于 <strong>Qwen3.5-35B-A3B（3:1 GDN + GQA）</strong>，每位置 KV 压至仅 <strong><code>20 KiB/pos</code></strong>（720p 1fps 实时视频流每分钟仅占 <strong><code>~89 MiB/min</code></strong> KV！）；流式 Talker 与 <code>Code2Wav</code> 仅需 <strong>13 个语音码</strong>即可起播，并通过 <code>playback.ack</code> 精准闭环控制全双工打断（Barge-in）。</li>',
+    '  </ul>',
+    '</div>',
 
     '<h2 id="a8-code-practice">四、实战代码骨架：本地调优、llm-compressor 校准与 vLLM 多模态部署</h2>',
     '<p>下面三标签页提供开箱即用的实战命令与脚本：（1）<code>llama-server</code>、<code>mlx_lm.server</code> 与 <code>Ollama</code> 本地调优命令及显存/带宽速算脚本；（2）使用 <code>llm-compressor</code> 构建多域中文/代码校准集执行 AWQ W4A16 与 FP8 量化（跳过敏感层）的 Python 脚本；（3）生产级 <strong>vLLM 多模态 VLM 服务部署</strong>（含 <code>--limit-mm-per-prompt</code>、像素上限、内容哈希前缀缓存与请求侧视觉 Token 预算校验器）：</p>',
@@ -1530,11 +1547,11 @@
     '        <tr><th scope="col">核心维度</th><th scope="col">首选方案 / 工具链</th><th scope="col" class="num">关键定量锚点</th><th scope="col">核心工程铁律</th></tr>',
     '      </thead>',
     '      <tbody>',
-    '        <tr><td><strong>本地消费级运行时</strong></td><td><code>llama-server</code> (GGUF) / <code>mlx_lm</code> / Ollama</td><td class="num">4090 14B <code>~85 t/s</code><br>5090 32B <code>~68 t/s</code></td><td>严防 <code>-ngl</code> 溢出 DDR5；开 <code>-fa on</code> + KV <code>q8_0</code></td></tr>',
-    '        <tr><td><strong>统一内存经济学</strong></td><td>Apple M4 Max (128 GB, 546 GB/s) + MLX</td><td class="num">70B 4b <code>~10 t/s</code><br>较 Metal 快 <code>15–30%</code></td><td>大统一内存专克 70B 与稀疏 MoE 低功耗本地部署</td></tr>',
+    '        <tr><td><strong>本地与跨平台运行时</strong></td><td><code>llama.cpp</code> (12.30) / <code>Ollama v0.40.26</code> / <strong><code>MLX v0.33.0</code></strong></td><td class="num">4090 14B <code>~85 t/s</code><br>5090 32B <code>~68 t/s</code></td><td>MLX 已支持 <strong>CUDA + Metal M5 NAX NVFP4 + <code>jaccl</code></strong>；Ollama 增磁盘分页与 Win/Linux MLX</td></tr>',
+    '        <tr><td><strong>统一内存经济学</strong></td><td>Apple M4/M5 Max (128–512 GB) + MLX / <code>llama.cpp</code></td><td class="num">70B 4b <code>~10 t/s</code><br>较 Metal 快 <code>15–30%</code></td><td>大统一内存专克 70B、稀疏 MoE 与本地 <code>DeepSeek-V4.1-Flash</code>（512 GB Mac）</td></tr>',
     '        <tr><td><strong>生产量化选型</strong></td><td><code>llm-compressor</code>: FP8 W8A8 vs AWQ Marlin</td><td class="num">低并发/A100 选 AWQ<br>SM89+ 高并发选 FP8</td><td>512+ 多域校准；保护 <code>lm_head</code>/门控/视觉塔；禁 BnB</td></tr>',
-    '        <tr><td><strong>多模态预算控制</strong></td><td>vLLM VLM + <code>max_pixels</code> + <code>limit-mm</code></td><td class="num">4K <code>10.8K &rarr; 1.28K</code> tok<br>30s 视频 <code>~7.68K</code> tok</td><td>像素硬限省 <code>8.4&times;</code> KV；独立进程/NVDEC 解码防卡顿</td></tr>',
-    '        <tr><td><strong>E-P-D 与哈希缓存</strong></td><td>E 池(L40S) + P/D 池 + SHA-256 视觉前缀</td><td class="num"><code>E_vis</code> 仅 <code>21 MB (2.1ms)</code><br>多轮 TTFT <code>&lt;60 ms</code></td><td>剥离 ViT 消除队头阻塞，多轮看图跳过解码+ViT+Prefill</td></tr>',
+    '        <tr><td><strong>多模态预算控制</strong></td><td>vLLM VLM + <code>max_pixels</code> + <code>limit-mm</code> + PyNvVideoCodec 3.0</td><td class="num">4K <code>10.8K &rarr; 1.28K</code> tok<br>30s 视频 <code>~7.68K</code> tok</td><td>像素硬限省 <code>8.4&times;</code> KV；独立进程/NVDEC 解码防卡顿</td></tr>',
+    '        <tr><td><strong>E-P-D 与 vLLM-Omni</strong></td><td>E-P-D + <code>vllm-omni-torchtpu</code> + MAGI-2 + MiniCPM-o 5.5</td><td class="num">MAGI-2 NVFP4 <code>&minus;48.4%</code><br>MiniCPM-o <code>20 KiB/pos</code></td><td>TPU v7x 扩散、Sol-Attn <code>3.55–4.89&times;</code>、DLO <code>99.06%</code> 与全双工 <code>OmniAgent-Flow</code></td></tr>',
     '      </tbody>',
     '    </table>',
     '  </div>',
@@ -1543,9 +1560,9 @@
     '<div class="chapter-summary">',
     '  <h3 id="a8-summary">2. 本章小结</h3>',
     '  <ul>',
-    '    <li>本地与消费级部署遵循纯粹的显存带宽经济学：<code>TPS &approx; &beta;_eff / (M_w + M_kv)</code>。宁可借助 <code>imatrix</code> 校准的 <code>Q4_K_M / IQ4_XS</code> 与 KV <code>Q8_0</code> 将模型 100% 装进显存（或在 Apple Silicon 上发挥 MLX 大统一内存与稀疏 MoE 优势），也绝不让哪怕 20% 的层溢出到慢十几倍的 DDR5 触发性能断崖。</li>',
+    '    <li>本地与边缘部署遵循纯粹的显存带宽经济学：<code>TPS &approx; &beta;_eff / (M_w + M_kv)</code>。宁可借助 <code>llama.cpp</code>（CUDA 13.5 / ROCm 10.0 / Hexagon NPU / NVFP4）、<code>Ollama v0.40.26</code>（MLX 磁盘分页 + Linux/Windows MLX + <code>--ask</code>）或跨平台 <strong><code>Apple MLX v0.33.0</code>（CUDA 后端 + Metal M5 NAX NVFP4 + <code>jaccl</code> RDMA）</strong> 将模型 100% 装进显存/统一内存，也绝不让 20% 模型层溢出到 DDR5 触发性能断崖。</li>',
     '    <li>中小团队量化选型必须同时看芯片架构与并发区：本地单机选 <code>GGUF+imatrix</code> / <code>MLX 4-bit</code>，Ampere 与低中并发生产选 <strong>AWQ W4A16 Marlin</strong>，Ada/Hopper/Blackwell 中高并发生产选 <strong>FP8 W8A8 / NVFP4</strong>，并严守多域校准集、跳过敏感层与 KL/业务回归双门禁（严禁将 <code>bitsandbytes NF4</code> 搬上在线服务）。</li>',
-    '    <li>多模态推理的三大核心护城河是：<strong>异步隔离 CPU/NVDEC 媒体解码</strong>、以 <code>max_pixels</code> 与 <code>--limit-mm-per-prompt</code> 锁死视觉 Token KV 爆炸，以及通过 <strong>E-P-D 三阶段异构分离</strong>（仅传紧凑 <code>21 MB</code> 视觉 Embedding）叠加<strong>图像 SHA-256 前缀缓存</strong>消除 ViT 队头阻塞与重复视觉预填充。至此，Track A 全部 8 章（A1–A8）打通了从单硅片微架构、单机消费卡、K8s 生产平台到万卡集群运维的完整 AI Infra 进阶谱系！</li>',
+    '    <li>多模态与全双工推理的护城河正全面升级：以异步隔离解码 + <code>max_pixels</code> 锁死视觉 Token 爆炸、用 <strong>E-P-D 三阶段分离</strong>与图像 <code>SHA-256</code> 前缀缓存消除 ViT 队头阻塞，并结合 <strong>vLLM-Omni 2026-12-29/30 三重里程碑</strong>（8&times;TPU v7x 扩散、MAGI-2 482B MoE 音视频 DiT NVFP4/Sol-Attn/DLO、MiniCPM-o 5.5 <code>OmniAgent-Flow</code> 全双工工具调用）将多模态基础设施推向全模态生产化。至此，Track A 全部 8 章（A1–A8）打通了从单硅片微架构、单机消费卡、K8s 生产平台到万卡集群运维的完整 AI Infra 进阶谱系！</li>',
     '  </ul>',
     '</div>',
 
@@ -1569,9 +1586,10 @@
 
     '<h3 id="a8-refs">4. 参考文献</h3>',
     '<ol class="ref-list">',
-    '  <li><span class="ref-venue">Open Source</span> <strong>Georgi Gerganov et al.</strong> <em>llama.cpp, GGUF Format, K-Quants &amp; imatrix Importance Matrix Calibration</em>. <a href="https://github.com/ggml-org/llama.cpp" target="_blank" rel="noopener noreferrer">github.com/ggml-org/llama.cpp</a></li>',
-    '  <li><span class="ref-venue">Apple Machine Learning Research</span> <strong>Awni Hannun et al.</strong> <em>MLX: An Array Framework for Apple Silicon Unified Memory &amp; mlx-lm Serving</em>. <a href="https://github.com/ml-explore/mlx" target="_blank" rel="noopener noreferrer">github.com/ml-explore/mlx</a> · <a href="https://github.com/ml-explore/mlx-lm" target="_blank" rel="noopener noreferrer">mlx-lm</a></li>',
-    '  <li><span class="ref-venue">Open Source</span> <strong>Ollama</strong>. <em>Local LLM Runner, Modelfile Specification &amp; Concurrency/KV-Cache Configuration</em>. <a href="https://github.com/ollama/ollama" target="_blank" rel="noopener noreferrer">github.com/ollama/ollama</a></li>',
+    '  <li><span class="ref-venue">Open Source · Dec 30, 2026</span> <strong>Georgi Gerganov et al.</strong> <em>llama.cpp (CUDA 13.5, ROCm 10.0, Android Snapdragon Hexagon NPU &amp; NVFP4), GGUF K-Quants &amp; imatrix</em>. <a href="https://github.com/ggml-org/llama.cpp/releases" target="_blank" rel="noopener noreferrer">llama.cpp Releases</a></li>',
+    '  <li><span class="ref-venue">Apple ML Research · Dec 17, 2026</span> <strong>Awni Hannun et al.</strong> <em>MLX <code>v0.33.0</code> (CUDA Backend, Metal M5 NAX NVFP4, <code>jaccl</code> RDMA &amp; mlx-lm Serving)</em>. <a href="https://github.com/ml-explore/mlx/releases" target="_blank" rel="noopener noreferrer">MLX v0.33.0 Releases</a> · <a href="https://github.com/ml-explore/mlx-lm" target="_blank" rel="noopener noreferrer">mlx-lm</a></li>',
+    '  <li><span class="ref-venue">Open Source · Dec 2026</span> <strong>Ollama <code>v0.40.22–v0.40.26</code></strong>. <em>MLX Conversation Paging to Disk, Linux/Windows amd64 MLX Builds &amp; <code>--ask</code> Local Decision Models</em>. <a href="https://github.com/ollama/ollama/releases" target="_blank" rel="noopener noreferrer">Ollama Releases</a></li>',
+    '  <li><span class="ref-venue">vLLM-Omni · Dec 29–30, 2026</span> <strong>vLLM-Omni Team</strong>. <em>Cloud TPU v7x Diffusion Backend (<code>vllm-omni-torchtpu 0.34.0</code>)</em> (<a href="https://vllm.ai/blog/2026-12-30-vllm-omni-torchtpu" target="_blank" rel="noopener noreferrer">Dec 30</a>) · <em>MAGI-2 (482.26B MoE Audio-Video DiT) Day-0: FlashInfer NVFP4, Sol-Attn &amp; DLO</em> (<a href="https://vllm.ai/blog/2026-12-29-magi2-day0" target="_blank" rel="noopener noreferrer">Dec 29</a>) · <em>Full-Duplex Tool Calling with MiniCPM-o 5.5 (<code>OmniAgent-Flow</code>)</em> (<a href="https://vllm.ai/blog/2026-12-29-minicpm-o-5-5" target="_blank" rel="noopener noreferrer">Dec 29</a>).</li>',
     '  <li><span class="ref-venue">MLSys 2024 Best Paper</span> <strong>Ji Lin et al.</strong> <em>AWQ: Activation-aware Weight Quantization for LLM Compression and Acceleration</em>. <a href="https://arxiv.org/abs/2306.00978" target="_blank" rel="noopener noreferrer">arXiv:2306.00978</a></li>',
     '  <li><span class="ref-venue">ICLR 2023</span> <strong>Elias Frantar et al.</strong> <em>GPTQ: Accurate Post-Training Quantization for Generative Pre-trained Transformers</em>. <a href="https://arxiv.org/abs/2210.17323" target="_blank" rel="noopener noreferrer">arXiv:2210.17323</a></li>',
     '  <li><span class="ref-venue">IST Austria / vLLM</span> <strong>Elias Frantar et al.</strong> <em>MARLIN: Mixed-Precision Auto-Regressive Parallel Inference on GPUs (Near-Ideal 4x W4A16 Kernel)</em>. <a href="https://arxiv.org/abs/2408.11743" target="_blank" rel="noopener noreferrer">arXiv:2408.11743</a></li>',
@@ -1598,8 +1616,8 @@
       ],
       keyTakeaways: [
         'K8s GPU 生产编排需夯实 GPU Operator、/dev/shm ≥ 16Gi、单 NUMA 拓扑对齐，按隔离诉求在 MIG / MPS / K8s DRA 间取舍，并用 LeaderWorkerSet (LWS) 原子编排多机副本组',
-        'Gateway API Inference Extension (InferencePool / EPP) 与 llm-d 通过前缀块哈希 + KV 水位联合打分保住 85%+ 缓存命中率，配合 KEDA 订阅 gpu_cache_usage_perc / num_requests_waiting 与 300–600s 缩容防抖彻底替代失效的 CPU/GPU Util HPA',
-        '借助预拉瘦身镜像、Run:ai Model Streamer / FastSafetensors 流式直读、持久化编译缓存及 cuda-checkpoint (CRIU) / vLLM Sleep Mode v2，可将 70B 副本冷启动从 7 分钟压进秒级',
+        'GAIE v1.6 聚焦核心 InferencePool 规范与 lwepp 一致性测试，全功能 EPP / BBR / Latency Predictor 迁入 llm-d v1.1.0（DisaggregatedSet、防 Pod 故障级联过载 33.8%→91.5%、无状态 Coordinator 与 10% OTel 追踪预算），配合 KEDA KV 水位/排队深度彻底替代失效的 CPU/GPU Util HPA',
+        '借助预拉瘦身镜像、vLLM v0.36.0 runai_streamer 直达 GPU / Fast Start / modelexpress P2P 分发、持久化编译缓存及原生 CRIU (/checkpoint/*) / Sleep Mode v2，可将 70B 副本冷启动从 7 分钟压进秒级',
         'LLM API 网关必须强制零缓冲 SSE（X-Accel-Buffering: no）、客户端断连秒触发上游取消、两阶段 TPM 令牌桶预扣结算与熔断降级，并以开环 Poisson + ShareGPT 压测锁定 0.75×λ_max_slo 容量红线及 GPU TEE 2–7% 开销边界'
       ],
       html: a7Html
@@ -1619,10 +1637,10 @@
         { label: 'A3 · 推理引擎内核', href: '#a3' }
       ],
       keyTakeaways: [
-        '本地单用户生成速率严格受显存/统一内存带宽支配（RTX 5090 1,792 GB/s、RTX 4090 1,008 GB/s、M4 Max 546 GB/s）：用 llama.cpp Q4_K_M+imatrix / KV Q8_0 或 Apple MLX 全量装入显存/统一内存，绝不让 20% 模型层溢出到 DDR5 触发 3×–5× 卸载断崖',
+        '本地单用户生成速率严格受显存/统一内存带宽支配：用 llama.cpp（CUDA 13.5 / ROCm 10.0 / Hexagon NPU / NVFP4）、Ollama v0.40.26（MLX 磁盘分页 + Linux/Win MLX）或跨平台 Apple MLX v0.33.0（CUDA + Metal M5 NAX NVFP4 + jaccl）全量装入显存/统一内存，绝不触发 DDR5 卸载断崖',
         '中小团队量化选型遵循芯片架构×并发度矩阵：本地单机选 GGUF/MLX，Ampere(A100) 与低中并发选 AWQ W4A16 Marlin，Ada(L40S/4090)/Hopper/Blackwell 高并发选 FP8 W8A8，严禁生产上线 bitsandbytes NF4',
         '使用 llm-compressor 量化微调模型必须以 512+ 多域样本（中文+代码+Chat Template+JSON）校准、跳过 lm_head/MoE 门控/视觉塔并以 KL 散度与业务回归双门禁验收',
-        '多模态 VLM/视频服务必须异步隔离 CPU/NVDEC 媒体解码、以 max_pixels 与 --limit-mm-per-prompt 锁死 4K/视频视觉 Token 爆炸，并通过 E-P-D 三阶段异构分离（21 MB E_vis 仅 2.1 ms）与图像 SHA-256 前缀缓存彻底消除 ViT 队头阻塞'
+        '多模态与全双工服务需隔离解码、以 max_pixels 锁死视觉 Token 爆炸、用 E-P-D 与图像 SHA-256 前缀缓存消除队头阻塞，并跟进 vLLM-Omni 2026-12-29/30 三重里程碑（8×TPU v7x 扩散、MAGI-2 482B NVFP4/Sol-Attn/DLO 与 MiniCPM-o 5.5 全双工工具调用）'
       ],
       html: a8Html
     }

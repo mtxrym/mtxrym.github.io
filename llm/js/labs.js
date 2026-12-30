@@ -248,7 +248,9 @@
       { id: 'gemma3_nvfp4', label: 'Gemma 3 27B · 1×GB200 NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'gemma3_27b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 4096, seqLen: 131072, batchSize: 64 } },
       { id: 'mi455x_dsv3', label: 'DeepSeek-V3 · 4×MI455X MXFP4', patch: { gpu: 'amd_mi455x', model: 'deepseek_v3', weightPrecision: 'mxfp4', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 4, promptLen: 8192, seqLen: 131072, batchSize: 128 } },
       { id: 'ironwood_ll70', label: 'Llama-3 70B · 2×Ironwood FP8', patch: { gpu: 'tpu_v7_ironwood', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 2, promptLen: 4096, seqLen: 131072, batchSize: 8 } },
-      { id: 'qwen4_1m_nvfp4', label: 'Qwen4-35B-A3B · 1M NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'qwen4_35b_a3b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 1048576, batchSize: 8 } }
+      { id: 'qwen4_1m_nvfp4', label: 'Qwen4-35B-A3B · 1M NVFP4 KV', patch: { gpu: 'gb200_gpu', model: 'qwen4_35b_a3b', weightPrecision: 'fp8', kvPrecision: 'nvfp4', attentionOverride: 'model', numGpus: 1, promptLen: 8192, seqLen: 1048576, batchSize: 8 } },
+      { id: 'ling33_4xg300', label: 'Ling-3.3-flash · 4×GB300 FP8 (7:1 KDA/CSA)', patch: { gpu: 'gb300_gpu', model: 'ling33_flash', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 4, promptLen: 8192, seqLen: 131072, batchSize: 32 } },
+      { id: 'hy41_1m_engram', label: 'Hy4.1-flash · 1M Engram+MLA (2×H200)', patch: { gpu: 'h200_sxm', model: 'hy41_flash', weightPrecision: 'fp8', kvPrecision: 'fp8', attentionOverride: 'model', numGpus: 2, promptLen: 8192, seqLen: 1048576, batchSize: 8 } }
     ];
 
     container.innerHTML =
@@ -304,6 +306,8 @@
                 '<option value="kimi_linear_48b">Kimi Linear (48B-A3B · 3:1 KDA+MLA)</option>' +
                 '<option value="gemma3_27b">Gemma 3 27B (Dense · 5:1 SWA W=1024)</option>' +
                 '<option value="qwen4_35b_a3b">Qwen4-35B-A3B (35B+20.5B Host · 3:1 GDN+QSA)</option>' +
+                '<option value="ling33_flash">Ant Ling-3.3-flash 560B-A25B (7:1 KDA/CSA)</option>' +
+                '<option value="hy41_flash">Tencent Hy4.1-flash 220B-A12B (63.5B Engram + MLA)</option>' +
               '</optgroup>' +
               '<optgroup label="入门 7B–14B 模型 (L0–L2)">' +
                 '<option value="llama3_8b">Llama-3.1 8B (Dense · GQA-8)</option>' +
@@ -342,6 +346,7 @@
                 '<option value="hybrid_gdn">Hybrid GDN</option>' +
                 '<option value="hybrid_kda_mla">Kimi 3:1 KDA+MLA</option>' +
                 '<option value="swa_5_1">Gemma 5:1 SWA (W=1024)</option>' +
+                '<option value="hybrid_swa_mla">Hy4.1 1:3 Sparse+SWA MLA</option>' +
               '</select>' +
             '</div>' +
           '</div>' +
@@ -725,7 +730,11 @@
         '</svg>';
       var kvCapNote = '所有 KV 字节均按精确整数公式核算；当前选中机制以绿色高亮。';
       if (res.kv.mode === 'hybrid_kda_mla') {
-        kvCapNote = 'Kimi Linear 3:1 KDA+MLA：仅 1/4 MLA 层随上下文线性增长，3/4 KDA 层占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。';
+        kvCapNote = res.inputs.modelId === 'ling33_flash'
+          ? ('Ant Ling-3.3-flash 7:1 KDA+CSA：仅 9/72 层 CSA 稀疏 MLA 随上下文线性增长，63/72 层 KDA 占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。')
+          : ('Kimi Linear 3:1 KDA+MLA：仅 1/4 MLA 层随上下文线性增长，3/4 KDA 层占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。');
+      } else if (res.kv.mode === 'hybrid_swa_mla') {
+        kvCapNote = '1:3 Sparse+SWA MLA：仅 12/42 层稀疏 MLA 随上下文线性增长，30/42 层 SWA MLA 锁定 W=512 窗口上限（固定 ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列）。';
       } else if (res.kv.mode === 'swa_5_1') {
         kvCapNote = 'Gemma 3 5:1 SWA：仅 1/6 全局层随上下文线性增长，5/6 局部层锁定 W=1024 窗口上限（固定 ' + fmtNum(res.kv.stateMiBPerSeq, 1) + ' MiB/序列）。';
       } else if (res.kv.stateBytesPerSeq > 0) {
@@ -794,7 +803,7 @@
           {
             label: '单 Token KV 开销',
             value: fmtInt(res.kv.bytesPerToken) + ' B/tok',
-            sub: (res.kv.mode === 'flashmla_fp8' ? 'FP8' : state.kvPrecision.toUpperCase()) + ' · ' + fmtNum(res.kv.kibPerToken, 1) + ' KiB/tok' + (res.kv.mode === 'swa_5_1' ? ' (1/6 全局 + W=1024 局部)' : (res.kv.stateBytesPerSeq > 0 ? (' + ' + fmtNum(res.kv.stateMiBPerSeq, 1) + ' MiB 状态') : '')),
+            sub: (res.kv.mode === 'flashmla_fp8' ? 'FP8' : state.kvPrecision.toUpperCase()) + ' · ' + fmtNum(res.kv.kibPerToken, 1) + ' KiB/tok' + (res.kv.mode === 'swa_5_1' ? ' (1/6 全局 + W=1024 局部)' : (res.kv.mode === 'hybrid_swa_mla' ? ' (12 Sparse + 30 SWA W=512 MLA)' : (res.kv.stateBytesPerSeq > 0 ? (' + ' + fmtNum(res.kv.stateMiBPerSeq, 1) + ' MiB 状态') : ''))),
             tone: 'ok',
             attr: 'data-metric="kv-per-tok"'
           },
@@ -977,6 +986,8 @@
                 '<option value="llama3_70b">Llama-3 70B (Dense · n_kv=8)</option>' +
                 '<option value="deepseek_v3">DeepSeek-V3 (671B MoE)</option>' +
                 '<option value="kimi_k2">Kimi K2 (1.04T MoE)</option>' +
+                '<option value="ling33_flash">Ant Ling-3.3-flash 560B-A25B (7:1 KDA/CSA)</option>' +
+                '<option value="hy41_flash">Tencent Hy4.1-flash 220B-A12B (63.5B Engram + MLA)</option>' +
               '</optgroup>' +
               '<optgroup label="入门微调模型 (7B–14B)">' +
                 '<option value="llama3_8b">Llama-3.1 8B (Dense · n_kv=8)</option>' +
@@ -1956,6 +1967,8 @@
               '<option value="deepseek_v3"' + (state.model === 'deepseek_v3' ? ' selected' : '') + '>DeepSeek-V3 (L=61, n_h=128)</option>' +
               '<option value="kimi_k2"' + (state.model === 'kimi_k2' ? ' selected' : '') + '>Kimi K2 (L=61, n_h=64)</option>' +
               '<option value="llama3_70b"' + (state.model === 'llama3_70b' ? ' selected' : '') + '>Llama-3 70B (L=80, n_h=64)</option>' +
+              '<option value="ling33_flash"' + (state.model === 'ling33_flash' ? ' selected' : '') + '>Ant Ling-3.3-flash 560B-A25B (L=72, n_h=64, 7:1 KDA/CSA)</option>' +
+              '<option value="hy41_flash"' + (state.model === 'hy41_flash' ? ' selected' : '') + '>Tencent Hy4.1-flash 220B-A12B (L=42, n_h=64, Engram+MLA)</option>' +
             '</select></div>' +
           '<div class="lab-field"><div class="lab-field-head"><label for="' + uid + '-s4">上下文长度 S</label></div>' +
             '<select id="' + uid + '-s4" data-control="seqLen">' +
@@ -2715,13 +2728,17 @@
           '</tr>';
       }).join('');
 
+      var scNoteHtml = res.scoreCenteringNote
+        ? ('<p class="table-note" data-role="score-centering-note">' + esc(res.scoreCenteringNote) + '</p>')
+        : '';
       slotTable.innerHTML =
         '<div class="data-table-wrap" style="margin:12px 0 6px;">' +
           '<table class="data-table">' +
             '<thead><tr><th>Rollout</th><th class="num">RLOO A_i</th><th class="num">GRPO A_i</th><th class="num">GRPO A_i/|o_i|</th><th class="num">Dr.GRPO A_i/(A_i/C)</th><th class="num">DAPO 组权重</th><th class="num">GSPO s_i(θ)</th><th class="num">CISPO 梯度乘子</th></tr></thead>' +
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
-        '</div>';
+        '</div>' +
+        scNoteHtml;
 
       slotWarnings.innerHTML = renderWarnings(res.warnings);
     }

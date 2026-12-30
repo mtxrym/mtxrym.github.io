@@ -3314,7 +3314,7 @@ def t1_237_v3_glossary_and_routes_namespace_contract(session: TestSession) -> No
     assert info["version"] == "3.0.0", info
     assert info["trackIds"] == ["overview", "foundations", "infra", "training", "agent", "labs", "references"], info
     assert info["routeIds"] == ["all", "starter-0-to-1", "small-team-prod", "infra-pro", "train-pro", "agent-pro"], info
-    assert info["glossaryCount"] >= 55, info
+    assert info["glossaryCount"] >= 68, info
     assert info["a1NextStarter"] == "a3" and info["a1NextAll"] == "a2", info
     assert_clean_page(tel, "T1_237")
 
@@ -3392,7 +3392,7 @@ def get_tier1_tests() -> list[TestCase]:
     # Area 1E (58 tests: T1_117 - T1_174)
     tests.extend([
         make_test(1, "T1_117_calc_engine_umd_exports", "calc-engine.js exports all 13 calculator functions & preset objects in Node", t1_117_calc_engine_umd_exports, needs_browser=False),
-        make_test(1, "T1_118_calc_engine_gpu_and_model_presets", "GPU_PRESETS (13) and MODEL_PRESETS (10) expose all contracted v3 keys & positive specs", t1_118_calc_engine_gpu_and_model_presets, needs_browser=False),
+        make_test(1, "T1_118_calc_engine_gpu_and_model_presets", "GPU_PRESETS (13) and MODEL_PRESETS (12) expose all contracted v3 keys & positive specs", t1_118_calc_engine_gpu_and_model_presets, needs_browser=False),
         make_test(1, "T1_119_react_scenarios_contract", "REACT_SCENARIOS exposes all 5 contracted scenarios with >=3 steps & withGuardrail/naive ablation", t1_119_react_scenarios_contract, needs_browser=False),
         # Preserved v1 golden vectors (20 tests: T1_120 - T1_139)
         make_test(1, "T1_120_calc1_ridge_h100_sxm_dense", "Calc 1 golden dense ridge points for h100_sxm BF16/FP8", t1_120_calc1_ridge_h100_sxm_dense, needs_browser=False),
@@ -3509,7 +3509,7 @@ def get_tier1_tests() -> list[TestCase]:
         make_test(1, "T1_234_v3_math_sampling_and_kv_trace_goldens", "CalcEngine v3 calcSamplingDistribution & calcPrefillDecodeTrace golden checks", t1_234_v3_math_sampling_and_kv_trace_goldens, needs_browser=False),
         make_test(1, "T1_235_v3_math_rag_peft_and_calc6_goldens", "CalcEngine v3 calcRagVsLongContext, Calc 2 PEFT QLoRA & Calc 6 Gemini 4/GPT-6/LazySweep goldens", t1_235_v3_math_rag_peft_and_calc6_goldens, needs_browser=False),
         make_test(1, "T1_236_v3_labs_hub_tier_filters_and_guide_box", "#labs hub defaults to lab-sampling, renders .lab-guide-box & filters 13/2/4/7 tiers accurately", t1_236_v3_labs_hub_tier_filters_and_guide_box),
-        make_test(1, "T1_237_v3_glossary_and_routes_namespace_contract", "window.LLMGuide exposes v3.0.0, 7 tracks, 6 learning routes, >=55 glossary entries & route-aware getNeighbors", t1_237_v3_glossary_and_routes_namespace_contract),
+        make_test(1, "T1_237_v3_glossary_and_routes_namespace_contract", "window.LLMGuide exposes v3.0.0, 7 tracks, 6 learning routes, >=68 glossary entries & route-aware getNeighbors", t1_237_v3_glossary_and_routes_namespace_contract),
     ])
     assert len(tests) == 237, f"Expected exactly 237 Tier 1 tests, got {len(tests)}"
     return tests
