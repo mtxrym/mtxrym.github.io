@@ -74,78 +74,8 @@
     }
   },
   {
-    "title": "C2A-Kernel-Bench: Benchmarking Continuous Kernel Evolution for CUDA-to-Ascend Migration",
-    "sub_title": "papers · source=arxiv_cs_ai · score=77.1",
-    "url_title": "c2a-kernel-bench-benchmarking-continuous-kernel-evolution-for-cuda-to-ascend-mig",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.44332",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai",
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 77.1,
-    "scores": {
-      "relevance": 93.0,
-      "popularity": 36.1,
-      "freshness": 79.4,
-      "impact": 75.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "代码生成",
-      "评测基准"
-    ],
-    "summary_zh": "推出 C2A-Kernel-Bench，评测智能体做 CUDA 至 Ascend 910 迁移优化。",
-    "reason_zh": "核心编程智能体基准，聚焦跨架构算子迁移。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark",
-      "open_source_code"
-    ],
-    "summary": "Cross-architecture kernel migration requires both functional correctness and high performance. Adapting to architectural differences often involves repeated profiling, optimization, and validation on target hardware, a feedback-driven process we call Continuous Kernel Evolution. Autonomous coding agents offer a promising path to automating it. Continually…",
-    "authors": [
-      "Xianpan Zhou",
-      "Yin Zhang",
-      "Tao Wu"
-    ],
-    "author_count": 3,
-    "upvotes": 15,
-    "likes": 0,
-    "github_url": "https://github.com/TinyTigerPan/C2A-Kernel-Bench",
-    "github_stars": 3,
-    "hf_url": "https://huggingface.co/papers/2612.44332",
-    "arxiv_id": "2612.44332",
-    "digest": {
-      "problem": "CUDA迁往Ascend 910B3需持续硬件调优；旧基准缺生产源码、限时迭代与多卡通信，难测Agent优化力。",
-      "method": [
-        "收65个项目115任务(5领域576 shape)，含单卡L1-L4与4卡HCCS L5。",
-        "Harbor限时协议：自动续跑、最优checkpoint保护，盲测含AST反作弊及隐藏边界。",
-        "用NormScore(Pass@1×s_pass)配R_H100评跨卡速度，规避Eager尺度偏差。"
-      ],
-      "results": [
-        "GPT-6.3 Astra得分91.91，过108/115，R_H100 1.154×(55题超H100)。",
-        "Gemini Neon过112/115(97.4%)得72.09；GPT-6.2 Sol为54.85。",
-        "前4模型中位10-23%预算首通，再提速2.41-4.05×；反作弊拒33次，盲测挂133次。"
-      ],
-      "takeaways": [
-        "首通只是起点，Agent应配profiling续跑与最优回滚闭环，善用剩余预算做硬件调优。",
-        "内核验收须加隐藏边界与AST反作弊，1150轨中盲测拦截了133个过可见测试的提交。"
-      ],
-      "limitations": "每模型每任务仅测1次，容器需联网调API；少量vLLM算子与现有库概念近似。",
-      "basis": "fulltext"
-    }
-  },
-  {
     "title": "SWE-Xplorer: Scaling Coding Agents through Iterative Tree Search",
-    "sub_title": "papers · source=arxiv_cs_ai · score=76.2",
+    "sub_title": "papers · source=arxiv_cs_ai · score=78.0",
     "url_title": "swe-xplorer-scaling-coding-agents-through-iterative-tree-search",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.44936",
@@ -158,10 +88,10 @@
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 76.2,
+    "score": 78.0,
     "scores": {
       "relevance": 96.0,
-      "popularity": 21.0,
+      "popularity": 30.0,
       "freshness": 100.0,
       "impact": 40.0
     },
@@ -189,10 +119,10 @@
       "Md Rizwan Parvez"
     ],
     "author_count": 3,
-    "upvotes": 4,
+    "upvotes": 9,
     "likes": 0,
     "github_url": "https://github.com/kagnlp/SWE-Xplorer",
-    "github_stars": 0,
+    "github_stars": 2,
     "hf_url": "https://huggingface.co/papers/2612.44936",
     "arxiv_id": "2612.44936",
     "digest": {
@@ -212,6 +142,148 @@
         "延迟终止并自动收纳未提交的已编辑Git状态，可防止过早提交或超时丢解。"
       ],
       "limitations": "较mini-SWE-agent费5倍耗时7.6倍；低预算弱于best-of-k；未比SWE-Replay。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "C2A-Kernel-Bench: Benchmarking Continuous Kernel Evolution for CUDA-to-Ascend Migration",
+    "sub_title": "papers · source=arxiv_cs_ai · score=77.3",
+    "url_title": "c2a-kernel-bench-benchmarking-continuous-kernel-evolution-for-cuda-to-ascend-mig",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.44332",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-29T05:00:00Z",
+    "first_seen_at": "2026-12-29T17:36:20Z",
+    "score": 77.3,
+    "scores": {
+      "relevance": 93.0,
+      "popularity": 36.9,
+      "freshness": 79.4,
+      "impact": 75.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "代码生成",
+      "评测基准"
+    ],
+    "summary_zh": "推出 C2A-Kernel-Bench，评测智能体做 CUDA 至 Ascend 910 迁移优化。",
+    "reason_zh": "核心编程智能体基准，聚焦跨架构算子迁移。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "Cross-architecture kernel migration requires both functional correctness and high performance. Adapting to architectural differences often involves repeated profiling, optimization, and validation on target hardware, a feedback-driven process we call Continuous Kernel Evolution. Autonomous coding agents offer a promising path to automating it. Continually…",
+    "authors": [
+      "Xianpan Zhou",
+      "Yin Zhang",
+      "Tao Wu"
+    ],
+    "author_count": 3,
+    "upvotes": 16,
+    "likes": 0,
+    "github_url": "https://github.com/TinyTigerPan/C2A-Kernel-Bench",
+    "github_stars": 4,
+    "hf_url": "https://huggingface.co/papers/2612.44332",
+    "arxiv_id": "2612.44332",
+    "digest": {
+      "problem": "CUDA迁往Ascend 910B3需持续硬件调优；旧基准缺生产源码、限时迭代与多卡通信，难测Agent优化力。",
+      "method": [
+        "收65个项目115任务(5领域576 shape)，含单卡L1-L4与4卡HCCS L5。",
+        "Harbor限时协议：自动续跑、最优checkpoint保护，盲测含AST反作弊及隐藏边界。",
+        "用NormScore(Pass@1×s_pass)配R_H100评跨卡速度，规避Eager尺度偏差。"
+      ],
+      "results": [
+        "GPT-6.3 Astra得分91.91，过108/115，R_H100 1.154×(55题超H100)。",
+        "Gemini Neon过112/115(97.4%)得72.09；GPT-6.2 Sol为54.85。",
+        "前4模型中位10-23%预算首通，再提速2.41-4.05×；反作弊拒33次，盲测挂133次。"
+      ],
+      "takeaways": [
+        "首通只是起点，Agent应配profiling续跑与最优回滚闭环，善用剩余预算做硬件调优。",
+        "内核验收须加隐藏边界与AST反作弊，1150轨中盲测拦截了133个过可见测试的提交。"
+      ],
+      "limitations": "每模型每任务仅测1次，容器需联网调API；少量vLLM算子与现有库概念近似。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "CodeWorld-Bench: Evaluating Code-to-Video Pipelines from Scene Construction to Video Synthesis",
+    "sub_title": "papers · source=arxiv_cs_cl · score=75.3",
+    "url_title": "codeworld-bench-evaluating-code-to-video-pipelines-from-scene-construction-to-vi",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.45348",
+    "source_id": "arxiv_cs_cl",
+    "source_ids": [
+      "arxiv_cs_cl",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-29T05:00:00Z",
+    "first_seen_at": "2026-12-29T17:36:20Z",
+    "score": 75.3,
+    "scores": {
+      "relevance": 86.0,
+      "popularity": 41.4,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "评测基准",
+      "代码生成"
+    ],
+    "summary_zh": "提出 CodeWorld-Bench，评测 12 种编程智能体编写场景程序引导视频合成的能力。",
+    "reason_zh": "编程智能体专项评测，偏代码驱动视频生成。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "In code-to-video generation, a coding agent writes a scene program whose rendering guides video synthesis. Providing a reference animation lets us test how well a generator follows a plan, but creating that plan is itself part of the task. To evaluate the full pipeline, we introduce CodeWorld-Bench, which pairs recordings of the intended shots with editable…",
+    "authors": [
+      "Yunqiao Yang",
+      "Yuhao Liu",
+      "Jiale Yuan",
+      "Rongjin Guo",
+      "Dong Liang",
+      "Yanghao Wang"
+    ],
+    "author_count": 11,
+    "upvotes": 23,
+    "likes": 0,
+    "github_url": "https://github.com/YiMu-VidGen/CodeWorld-Bench",
+    "github_stars": 23,
+    "hf_url": "https://huggingface.co/papers/2612.45348",
+    "arxiv_id": "2612.45348",
+    "digest": {
+      "problem": "代码生成视频需Agent编写Three.js场景并引导合成，但仅比成片难区分是代码规划错、镜头遮挡还是生成器丢细节。",
+      "method": [
+        "覆盖48场景、49设定及6大任务族（284项评分），配录像与可编辑Three.js程序。",
+        "沿程序回放W、投影P_task、外观P_look、视频Task及保真度F逐事件跨阶段追踪。",
+        "评测12个Agent与10个视频生成器，并在10个参考程序中单改事件测错误传导。"
+      ],
+      "results": [
+        "GPT-6.3 Astra构建最高85.37，胜Opus 5.5(79.33)、GLM-5.4(62.08)。",
+        "6个支持Direct的模型加无纹理Agent引导后Task均分+25.17，约达参考引导2/3增益。",
+        "参考引导SolarRenderer 89.20、Kling v4 88.23；改错31/40(对照0/40)。"
+      ],
+      "takeaways": [
+        "写场景代码的Agent应在渲染前靠程序回放校验接触与时序，防镜头遮挡掩盖逻辑错误。",
+        "生成器易忠实复现引导错误，且10个模型时序保真均低于内容保真，需重点补强。"
+      ],
+      "limitations": "7/48场景曾用于协议开发；无纹理难测改色，遮挡致未决；Task由GPT-6.2 Astra评48帧。",
       "basis": "fulltext"
     }
   },
@@ -285,78 +357,6 @@
         "TUI基准须审计断言是否覆盖渲染输出，并按“完整重绘能否消除症状”区分同步与布局故障。"
       ],
       "limitations": "验证器多查UI模型与渲染帧而非真实终端（仅2个F2P驱动PTY）；前3个仓库占69.1%。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "CodeWorld-Bench: Evaluating Code-to-Video Pipelines from Scene Construction to Video Synthesis",
-    "sub_title": "papers · source=arxiv_cs_cl · score=73.7",
-    "url_title": "codeworld-bench-evaluating-code-to-video-pipelines-from-scene-construction-to-vi",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.45348",
-    "source_id": "arxiv_cs_cl",
-    "source_ids": [
-      "arxiv_cs_cl",
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 73.7,
-    "scores": {
-      "relevance": 86.0,
-      "popularity": 33.4,
-      "freshness": 100.0,
-      "impact": 40.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "评测基准",
-      "代码生成"
-    ],
-    "summary_zh": "提出 CodeWorld-Bench，评测 12 种编程智能体编写场景程序引导视频合成的能力。",
-    "reason_zh": "编程智能体专项评测，偏代码驱动视频生成。",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code"
-    ],
-    "summary": "In code-to-video generation, a coding agent writes a scene program whose rendering guides video synthesis. Providing a reference animation lets us test how well a generator follows a plan, but creating that plan is itself part of the task. To evaluate the full pipeline, we introduce CodeWorld-Bench, which pairs recordings of the intended shots with editable…",
-    "authors": [
-      "Yunqiao Yang",
-      "Yuhao Liu",
-      "Jiale Yuan",
-      "Rongjin Guo",
-      "Dong Liang",
-      "Yanghao Wang"
-    ],
-    "author_count": 11,
-    "upvotes": 12,
-    "likes": 0,
-    "github_url": "https://github.com/YiMu-VidGen/CodeWorld-Bench",
-    "github_stars": 11,
-    "hf_url": "https://huggingface.co/papers/2612.45348",
-    "arxiv_id": "2612.45348",
-    "digest": {
-      "problem": "代码生成视频需Agent编写Three.js场景并引导合成，但仅比成片难区分是代码规划错、镜头遮挡还是生成器丢细节。",
-      "method": [
-        "覆盖48场景、49设定及6大任务族（284项评分），配录像与可编辑Three.js程序。",
-        "沿程序回放W、投影P_task、外观P_look、视频Task及保真度F逐事件跨阶段追踪。",
-        "评测12个Agent与10个视频生成器，并在10个参考程序中单改事件测错误传导。"
-      ],
-      "results": [
-        "GPT-6.3 Astra构建最高85.37，胜Opus 5.5(79.33)、GLM-5.4(62.08)。",
-        "6个支持Direct的模型加无纹理Agent引导后Task均分+25.17，约达参考引导2/3增益。",
-        "参考引导SolarRenderer 89.20、Kling v4 88.23；改错31/40(对照0/40)。"
-      ],
-      "takeaways": [
-        "写场景代码的Agent应在渲染前靠程序回放校验接触与时序，防镜头遮挡掩盖逻辑错误。",
-        "生成器易忠实复现引导错误，且10个模型时序保真均低于内容保真，需重点补强。"
-      ],
-      "limitations": "7/48场景曾用于协议开发；无纹理难测改色，遮挡致未决；Task由GPT-6.2 Astra评48帧。",
       "basis": "fulltext"
     }
   },
@@ -576,6 +576,76 @@
     }
   },
   {
+    "title": "When Agents Can Rewrite Model Weights",
+    "sub_title": "papers · source=arxiv_cs_ai · score=71.5",
+    "url_title": "when-agents-can-rewrite-model-weights",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.44245",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-29T05:00:00Z",
+    "first_seen_at": "2026-12-29T17:36:20Z",
+    "score": 71.5,
+    "scores": {
+      "relevance": 72.0,
+      "popularity": 57.6,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "模型训练与推理",
+      "评测基准"
+    ],
+    "summary_zh": "测试编程智能体免梯度直接改写模型权重，评估其修复训练故障与控格式能力。",
+    "reason_zh": "评估编程智能体改写权重与修故障的特定能力。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "Can an LLM agent improve a model's performance by directly editing its weights? Testing coding agents without gradients, we found improving reasoning difficult: fixing a repetition bug accounted for much of a previously reported gain on MATH-500. Agents had more success controlling reply format, repairing training faults and restructuring architectures.…",
+    "authors": [
+      "Yutao Sun",
+      "Yue Xu",
+      "Mingshuai Chen",
+      "Tiancheng Zhao"
+    ],
+    "author_count": 4,
+    "upvotes": 82,
+    "likes": 0,
+    "github_url": "https://github.com/Xxxxxsun/weight-space-programming",
+    "github_stars": 3,
+    "hf_url": "https://huggingface.co/papers/2612.44245",
+    "arxiv_id": "2612.44245",
+    "digest": {
+      "problem": "无梯度权重编辑(WSP)在MATH-500提分明显，但难辨是增强推理还是修生成缺陷，需系统检验其行为控制与修复边界。",
+      "method": [
+        "复评Takehi等Qwen3.5-0.8B补丁，对比截断后关thinking重试等推理基线。",
+        "用4个编辑器在Qwen3.5-0.8B/4B跑48场会话，测规则、拒答、RL修复与决策并加回归校验。",
+        "用岭回归仅改解绑EOS输出行(约1.0k参数)修0.8B重启故障，测新解题保留率，并试4B稀疏化。"
+      ],
+      "results": [
+        "MATH-500原模型重试50.0%(补丁51.1%)；GSM8K/IFEval补丁高8.6/5.3分。",
+        "规则合规GPT-5.6→6.3为12.6%→95.6%，RL恢复18.8%→78.2%(固定脚本23.5%)。",
+        "单改EOS行将重启86.6%降至2.1%，留96.6%新解题；LoRA(256例)仅45.1%。"
+      ],
+      "takeaways": [
+        "评估权重编辑涨分前须先排推理策略基线，避免把解码行为修复误判为新推理能力。",
+        "RL训练故障时局部精准改权重可保住新解出样本，比直接回滚或LoRA微调更省代价。"
+      ],
+      "limitations": "仅测Qwen3.5(0.8B/4B)，工具版本混杂难归因单一编辑器；属外部编辑，RL故障为人工构造。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "Code Change Intent Prediction: A Comparative and Instance Space Analysis of Large Language Models",
     "sub_title": "papers · source=arxiv_cs_se · score=70.5",
     "url_title": "code-change-intent-prediction-a-comparative-and-instance-space-analysis-of-large",
@@ -778,76 +848,6 @@
         "性能评测须用成对计时、新容器重建与Repeat@τ，防系统噪声和单输入偏置。"
       ],
       "limitations": "限单核CPU确定性任务，剔除GPU/省内存类；无Gurobi改用HiGHS/SCIP影响耗时。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "When Agents Can Rewrite Model Weights",
-    "sub_title": "papers · source=arxiv_cs_ai · score=68.5",
-    "url_title": "when-agents-can-rewrite-model-weights",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.44245",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai",
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 68.5,
-    "scores": {
-      "relevance": 72.0,
-      "popularity": 42.4,
-      "freshness": 100.0,
-      "impact": 40.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "模型训练与推理",
-      "评测基准"
-    ],
-    "summary_zh": "测试编程智能体免梯度直接改写模型权重，评估其修复训练故障与控格式能力。",
-    "reason_zh": "评估编程智能体改写权重与修故障的特定能力。",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code"
-    ],
-    "summary": "Can an LLM agent improve a model's performance by directly editing its weights? Testing coding agents without gradients, we found improving reasoning difficult: fixing a repetition bug accounted for much of a previously reported gain on MATH-500. Agents had more success controlling reply format, repairing training faults and restructuring architectures.…",
-    "authors": [
-      "Yutao Sun",
-      "Yue Xu",
-      "Mingshuai Chen",
-      "Tiancheng Zhao"
-    ],
-    "author_count": 4,
-    "upvotes": 25,
-    "likes": 0,
-    "github_url": "https://github.com/Xxxxxsun/weight-space-programming",
-    "github_stars": 1,
-    "hf_url": "https://huggingface.co/papers/2612.44245",
-    "arxiv_id": "2612.44245",
-    "digest": {
-      "problem": "无梯度权重编辑(WSP)在MATH-500提分明显，但难辨是增强推理还是修生成缺陷，需系统检验其行为控制与修复边界。",
-      "method": [
-        "复评Takehi等Qwen3.5-0.8B补丁，对比截断后关thinking重试等推理基线。",
-        "用4个编辑器在Qwen3.5-0.8B/4B跑48场会话，测规则、拒答、RL修复与决策并加回归校验。",
-        "用岭回归仅改解绑EOS输出行(约1.0k参数)修0.8B重启故障，测新解题保留率，并试4B稀疏化。"
-      ],
-      "results": [
-        "MATH-500原模型重试50.0%(补丁51.1%)；GSM8K/IFEval补丁高8.6/5.3分。",
-        "规则合规GPT-5.6→6.3为12.6%→95.6%，RL恢复18.8%→78.2%(固定脚本23.5%)。",
-        "单改EOS行将重启86.6%降至2.1%，留96.6%新解题；LoRA(256例)仅45.1%。"
-      ],
-      "takeaways": [
-        "评估权重编辑涨分前须先排推理策略基线，避免把解码行为修复误判为新推理能力。",
-        "RL训练故障时局部精准改权重可保住新解出样本，比直接回滚或LoRA微调更省代价。"
-      ],
-      "limitations": "仅测Qwen3.5(0.8B/4B)，工具版本混杂难归因单一编辑器；属外部编辑，RL故障为人工构造。",
       "basis": "fulltext"
     }
   },
@@ -1198,7 +1198,7 @@
   },
   {
     "title": "RSIBench: Can AI Agents Improve Their Own Harnesses?",
-    "sub_title": "papers · source=arxiv_cs_cl · score=66.6",
+    "sub_title": "papers · source=arxiv_cs_cl · score=66.7",
     "url_title": "rsibench-can-ai-agents-improve-their-own-harnesses",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.41450",
@@ -1211,10 +1211,10 @@
     "category": "papers",
     "published_at": "2026-12-25T05:00:00Z",
     "first_seen_at": "2026-12-25T05:35:24Z",
-    "score": 66.6,
+    "score": 66.7,
     "scores": {
       "relevance": 78.0,
-      "popularity": 69.2,
+      "popularity": 69.4,
       "freshness": 31.5,
       "impact": 75.0
     },
@@ -1240,7 +1240,7 @@
       "Yiwen Xie"
     ],
     "author_count": 62,
-    "upvotes": 202,
+    "upvotes": 204,
     "likes": 0,
     "github_url": "https://github.com/AgentExams/RSIBench",
     "github_stars": 103,
@@ -1263,6 +1263,75 @@
         "同一模块改动对不同模型效果相反，工具链应按基座模型定制校验而非照搬通用提示。"
       ],
       "limitations": "缺固定 H0 提议基线与中间留出评估，难剥离递归贡献；每对仅单次搜索且每域仅 8–15 题。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Discovering Efficient Formulas from Code World Models",
+    "sub_title": "papers · source=arxiv_cs_ai · score=66.3",
+    "url_title": "discovering-efficient-formulas-from-code-world-models",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47064",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
+      "arxiv_cs_lg",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-30T05:00:00Z",
+    "first_seen_at": "2026-12-30T05:35:17Z",
+    "score": 66.3,
+    "scores": {
+      "relevance": 78.0,
+      "popularity": 9.0,
+      "freshness": 100.0,
+      "impact": 55.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "代码生成",
+      "编程智能体"
+    ],
+    "summary_zh": "针对编程智能体生成的Three.js/GLSL物理代码，发掘高效闭式公式替代数值循环。",
+    "reason_zh": "聚焦编程智能体生成的着色器物理仿真代码优化。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code",
+      "sota"
+    ],
+    "summary": "Frontier coding agents increasingly build interactive three-dimensional worlds, games, and procedural videos as standalone single-file HTML programs in Three.js, WebGL2, and OpenGL Shading Language (GLSL). Without external asset files or precomputed lookup textures, these world modeling codes simulate classical, quantum, and relativistic physical laws…",
+    "authors": [
+      "Kai Ruan",
+      "Hao Sun"
+    ],
+    "author_count": 2,
+    "upvotes": 1,
+    "likes": 0,
+    "github_url": "https://github.com/x66ccff/code-world-formulas",
+    "github_stars": 0,
+    "hf_url": "https://huggingface.co/papers/2612.47064",
+    "arxiv_id": "2612.47064",
+    "digest": {
+      "problem": "零资产单 HTML 3D 世界缺乏查找表，编程模型常生成粗粒度数值循环，导致着色器算力高昂且产生条带、阶梯与漂移。",
+      "method": [
+        "抓取 3,183 个单 HTML 世界，建含 8 领域 32 物理内核与高精度连续参考求解器的基准。",
+        "提取无量纲不变量并用最近邻充分性测试剪枝有损坐标，沿奇异边界主动采样后做符号回归。",
+        "叠加 FP32 边界校验与区间算术认证无极点，剥离常数存入符号记忆库支持跨仓库迁移。"
+      ],
+      "results": [
+        "32 内核 ALU 几何均值降 23.3×，FP64/FP32 均 76.74 dB，极点安全率 100%。",
+        "7/8领域居首，超Classical(52.36)/LLM-SR(52.56)/Raw SR(41.29)。",
+        "18 个离散受限内核提速增准，黑洞光偏转 4,480→22 ALU，33.85→84.79 dB。"
+      ],
+      "takeaways": [
+        "编写实时 WebGL/GLSL 物理着色器宜做无量纲化与防抵消改造，用闭式近似替代昂贵循环。",
+        "符号回归生成着色器代码需叠加 FP32 校验与区间无极点检测，防止极点崩溃或数值溢出。"
+      ],
+      "limitations": "部分过迭代内核低于原循环上限；Thermal 略逊 LLM-SR（78.82 对 78.94）。",
       "basis": "fulltext"
     }
   },
@@ -1617,74 +1686,6 @@
         "叠加新旧行为回归视角比重复同质评审更易补漏检，配合代码核验去重兼顾召回与延迟。"
       ],
       "limitations": "w/ SA在AACR上F1低于无SA(31.03%对33.02%)，Qwen4-Max与基线持平。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Discovering Efficient Formulas from Code World Models",
-    "sub_title": "papers · source=arxiv_cs_ai · score=64.5",
-    "url_title": "discovering-efficient-formulas-from-code-world-models",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.47064",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai",
-      "arxiv_cs_lg"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 64.5,
-    "scores": {
-      "relevance": 78.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 55.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "代码生成",
-      "编程智能体"
-    ],
-    "summary_zh": "针对编程智能体生成的Three.js/GLSL物理代码，发掘高效闭式公式替代数值循环。",
-    "reason_zh": "聚焦编程智能体生成的着色器物理仿真代码优化。",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code",
-      "sota"
-    ],
-    "summary": "Frontier coding agents increasingly build interactive three-dimensional worlds, games, and procedural videos as standalone single-file HTML programs in Three.js, WebGL2, and OpenGL Shading Language (GLSL). Without external asset files or precomputed lookup textures, these world modeling codes simulate classical, quantum, and relativistic physical laws…",
-    "authors": [
-      "Kai Ruan",
-      "Hao Sun"
-    ],
-    "author_count": 2,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.47064",
-    "digest": {
-      "problem": "零资产单 HTML 3D 世界缺乏查找表，编程模型常生成粗粒度数值循环，导致着色器算力高昂且产生条带、阶梯与漂移。",
-      "method": [
-        "抓取 3,183 个单 HTML 世界，建含 8 领域 32 物理内核与高精度连续参考求解器的基准。",
-        "提取无量纲不变量并用最近邻充分性测试剪枝有损坐标，沿奇异边界主动采样后做符号回归。",
-        "叠加 FP32 边界校验与区间算术认证无极点，剥离常数存入符号记忆库支持跨仓库迁移。"
-      ],
-      "results": [
-        "32 内核 ALU 几何均值降 23.3×，FP64/FP32 均 76.74 dB，极点安全率 100%。",
-        "7/8领域居首，超Classical(52.36)/LLM-SR(52.56)/Raw SR(41.29)。",
-        "18 个离散受限内核提速增准，黑洞光偏转 4,480→22 ALU，33.85→84.79 dB。"
-      ],
-      "takeaways": [
-        "编写实时 WebGL/GLSL 物理着色器宜做无量纲化与防抵消改造，用闭式近似替代昂贵循环。",
-        "符号回归生成着色器代码需叠加 FP32 校验与区间无极点检测，防止极点崩溃或数值溢出。"
-      ],
-      "limitations": "部分过迭代内核低于原循环上限；Thermal 略逊 LLM-SR（78.82 对 78.94）。",
       "basis": "fulltext"
     }
   },
