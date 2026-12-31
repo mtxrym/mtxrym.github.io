@@ -1,7 +1,7 @@
 [
   {
     "title": "3DGameAgentBench: Evaluating Coding Agents under Changing Game Requirements",
-    "sub_title": "papers · source=arxiv_cs_se · score=79.4",
+    "sub_title": "papers · source=arxiv_cs_se · score=77.4",
     "url_title": "3dgameagentbench-evaluating-coding-agents-under-changing-game-requirements",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.41291",
@@ -15,11 +15,11 @@
     "category": "papers",
     "published_at": "2026-12-27T00:00:00Z",
     "first_seen_at": "2026-12-25T05:35:24Z",
-    "score": 79.4,
+    "score": 77.4,
     "scores": {
       "relevance": 95.0,
       "popularity": 72.1,
-      "freshness": 50.0,
+      "freshness": 39.7,
       "impact": 75.0
     },
     "keywords": [
@@ -74,8 +74,148 @@
     }
   },
   {
+    "title": "Goodhart's Law in Performance Benchmarks: Measuring and Mitigating Software Overoptimization",
+    "sub_title": "papers · source=arxiv_cs_se · score=75.5",
+    "url_title": "goodharts-law-in-performance-benchmarks-measuring-and-mitigating-software-overop",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47603",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 75.5,
+    "scores": {
+      "relevance": 93.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 90.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "评测基准"
+    ],
+    "summary_zh": "研究编程智能体在性能优化基准中过度拟合可见工作负载的Goodhart现象及其缓解方法。",
+    "reason_zh": "核心聚焦编程智能体性能优化与评测基准可靠性。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code",
+      "sota"
+    ],
+    "summary": "Coding agents have shown growing promise for optimizing the performance of real-world software, motivating recent benchmarks that assess this capability through executable workloads. However, these benchmarks typically provide only one or a few visible workloads per task due to the substantial expert effort required to construct high-quality workloads.…",
+    "authors": [
+      "Jun Yang",
+      "Jack Luo",
+      "Wei Zhang",
+      "Shyam Ramji",
+      "Kexin Pei"
+    ],
+    "author_count": 5,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47603",
+    "digest": {
+      "problem": "现有性能基准每题仅设1个或极少可见负载并兼作评测，Agent易利用输入特征刷分而非消除瓶颈，致补丁泛化差、分数虚高甚至排名反转。",
+      "method": [
+        "WorkloadPro变输入与路径扩充留出负载，再用人工补丁验相关性（≥10ms且提速≥10%）。",
+        "APO先做profiling，改动前不看答案生成guardrail负载，兼顾防过拟合与拓宽瓶颈证据。",
+        "先广后深搜索：规划Agent选最多3个目标独立探索，集成Agent复盘对比后再深度优化。"
+      ],
+      "results": [
+        "在SWE-fficiency Lite和GSO共增5,027个留出负载，每题均值多32.2个。",
+        "APO在两基准较基线高7.9/10.8百分点；6个机器人系统确认9题并合并5补丁。",
+        "matplotlib-15834留出集：Claude Code仅18.0%，APO达55.9%零回退。"
+      ],
+      "takeaways": [
+        "评估与调优性能补丁均须用多输入多路径留出负载，防Agent靠对象缓存等局部技巧作弊。",
+        "调优Agent应先profiling并并行试探多目标，降低早期选错优化方向后难纠偏的风险。"
+      ],
+      "limitations": "自动优化仍可能在未测场景回退性能或行为，部署前（尤其安全关键系统）须人工审查与广测。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "ShaderArt: Image-Conditioned Shader Code Generation with Vision-Language Models",
+    "sub_title": "papers · source=arxiv_cs_cl · score=74.5",
+    "url_title": "shaderart-image-conditioned-shader-code-generation-with-vision-language-models",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47350",
+    "source_id": "arxiv_cs_cl",
+    "source_ids": [
+      "arxiv_cs_cl"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 74.5,
+    "scores": {
+      "relevance": 91.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 90.0
+    },
+    "keywords": [
+      "code generation"
+    ],
+    "topics": [
+      "代码生成",
+      "模型训练与推理"
+    ],
+    "summary_zh": "提出视觉语言模型ShaderArt，结合视觉渲染反馈训练以提升图像生成GPU Shader代码能力。",
+    "reason_zh": "图像转GPU Shader代码生成，属典型AI编程",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code",
+      "sota"
+    ],
+    "summary": "Vision-language models can now translate an image directly into working code, from UI mockups to vector graphics, but one visual domain resists this progress: shaders, the small GPU programs that compute per-pixel color. We show that state-of-the-art models, including GPT and Gemini, generate compiling shader code that bears little visual resemblance to the…",
+    "authors": [
+      "Leeyam Gabay",
+      "Michael Werman"
+    ],
+    "author_count": 2,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47350",
+    "digest": {
+      "problem": "GPT、Gemini等VLM能写可编译GLSL shader但渲染图与目标差距大；文本监督无法评估像素输出且渲染不可微，且缺专用数据集。",
+      "method": [
+        "建ShadeSet：生成18万个GLSL shader（静/动态各9万，含1-3图形及渐变，256×256）。",
+        "微调Qwen2.5-VL-7B双端LoRA（512×512），再用GRPO配渲染CLIP奖励做RL。",
+        "GRPO仅最高/最低分进梯度（余置零保KL）；动态用静态首帧先验级联8帧。"
+      ],
+      "results": [
+        "较零样本GPT-5.5，静态CLIP/L1降61.1%/30.7%，动态降66.2%/47.1%。",
+        "动态SFT加先验（9千例）：CLIP 0.1030→0.0135，编译率62.0%→89.2%。",
+        "静态选定SFT升至512×512：编译78.0%→88.9%，L1 0.1137→0.0499。"
+      ],
+      "takeaways": [
+        "视觉代码生成瓶颈在视觉接地而非语法，可用非可微渲染反馈配GRPO补齐直接视觉监督。",
+        "用静态首帧代码作动态先验级联，可显著降低动画推理难度并提高编译率。"
+      ],
+      "limitations": "仅含合成2D简单场景未验真实泛化；编译率低于GPT-5.5，指标仅计成功渲染且无多种子方差。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "SWE-Xplorer: Scaling Coding Agents through Iterative Tree Search",
-    "sub_title": "papers · source=arxiv_cs_ai · score=78.0",
+    "sub_title": "papers · source=arxiv_cs_ai · score=74.1",
     "url_title": "swe-xplorer-scaling-coding-agents-through-iterative-tree-search",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.44936",
@@ -88,11 +228,11 @@
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 78.0,
+    "score": 74.1,
     "scores": {
       "relevance": 96.0,
-      "popularity": 30.0,
-      "freshness": 100.0,
+      "popularity": 31.2,
+      "freshness": 79.4,
       "impact": 40.0
     },
     "keywords": [
@@ -119,7 +259,7 @@
       "Md Rizwan Parvez"
     ],
     "author_count": 3,
-    "upvotes": 9,
+    "upvotes": 10,
     "likes": 0,
     "github_url": "https://github.com/kagnlp/SWE-Xplorer",
     "github_stars": 2,
@@ -147,7 +287,7 @@
   },
   {
     "title": "C2A-Kernel-Bench: Benchmarking Continuous Kernel Evolution for CUDA-to-Ascend Migration",
-    "sub_title": "papers · source=arxiv_cs_ai · score=77.3",
+    "sub_title": "papers · source=arxiv_cs_ai · score=74.0",
     "url_title": "c2a-kernel-bench-benchmarking-continuous-kernel-evolution-for-cuda-to-ascend-mig",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.44332",
@@ -160,11 +300,11 @@
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 77.3,
+    "score": 74.0,
     "scores": {
       "relevance": 93.0,
       "popularity": 36.9,
-      "freshness": 79.4,
+      "freshness": 63.0,
       "impact": 75.0
     },
     "keywords": [
@@ -216,8 +356,75 @@
     }
   },
   {
+    "title": "ScheduleBench: Evaluating LLM-Generated Real-Time Schedulers",
+    "sub_title": "papers · source=arxiv_cs_ai · score=71.5",
+    "url_title": "schedulebench-evaluating-llm-generated-real-time-schedulers",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47509",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 71.5,
+    "scores": {
+      "relevance": 88.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 75.0
+    },
+    "keywords": [],
+    "topics": [
+      "代码生成",
+      "评测基准",
+      "测试与验证"
+    ],
+    "summary_zh": "提出ScheduleBench基准，容器化并用精确预言机评测LLM编写实时调度器及测试的代码。",
+    "reason_zh": "评测LLM生成调度器代码，偏特定系统领域。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "We introduce ScheduleBench, a benchmark framework that evaluates how well large language models (LLMs) write real-time schedulers. Prior work uses LLMs to optimize scheduling or to verify schedulability proofs, but none checks the schedulability decisions in a scheduler that an LLM writes. In ScheduleBench, a model writes a scheduler and its schedulability…",
+    "authors": [
+      "Sanghyun Hong",
+      "Sibin Mohan",
+      "Thidapat Chantem"
+    ],
+    "author_count": 3,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47509",
+    "digest": {
+      "problem": "LLM写实时调度器易照搬规范中隐去前提的可调度测试；常规样例和共享假设的参考实现难检出此类错判，罕见释放模式下会错过截止期。",
+      "method": [
+        "构造9,120任务集（含120超周期后首错期用例及1/6控制集），RM/EDF共18,240次运行。",
+        "用无测试依赖的精确仿真oracle判真值，独立评分并跳过164个RM并列歧义判定。",
+        "在固定容器用原版v1、补前提v1p、去测试v1n三版规范测5个LLM，共75程序（68编译）。"
+      ],
+      "results": [
+        "v1下4/5模型误判23-35%不可调度集，94%错判自身调度已错期；17/24仅用U≤1。",
+        "v1p补前提后21/22程序零错判，仅用U≤1由17/24降至0/22（p=2.1×10⁻⁷）。",
+        "v1n去测试后4/5模型误判可调度降至0-4.4%；v1有9/24述前提却未校验。"
+      ],
+      "takeaways": [
+        "LLM会盲从规范压过自身知识且多模型同错，编写提示与规范时必须显式写清适用前提。",
+        "系统代码评测不能依赖共享假设的参考实现或常规样例，需精确oracle与破前提测试。"
+      ],
+      "limitations": "仅测单课程规范与默认设置；v1p同时含前提与精确方法未拆因，oracle仅限Di≤Ti任务集。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "CodeWorld-Bench: Evaluating Code-to-Video Pipelines from Scene Construction to Video Synthesis",
-    "sub_title": "papers · source=arxiv_cs_cl · score=75.3",
+    "sub_title": "papers · source=arxiv_cs_cl · score=71.4",
     "url_title": "codeworld-bench-evaluating-code-to-video-pipelines-from-scene-construction-to-vi",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.45348",
@@ -230,11 +437,11 @@
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 75.3,
+    "score": 71.4,
     "scores": {
       "relevance": 86.0,
-      "popularity": 41.4,
-      "freshness": 100.0,
+      "popularity": 42.4,
+      "freshness": 79.4,
       "impact": 40.0
     },
     "keywords": [
@@ -261,10 +468,10 @@
       "Yanghao Wang"
     ],
     "author_count": 11,
-    "upvotes": 23,
+    "upvotes": 25,
     "likes": 0,
     "github_url": "https://github.com/YiMu-VidGen/CodeWorld-Bench",
-    "github_stars": 23,
+    "github_stars": 25,
     "hf_url": "https://huggingface.co/papers/2612.45348",
     "arxiv_id": "2612.45348",
     "digest": {
@@ -288,8 +495,292 @@
     }
   },
   {
+    "title": "WebsiteBench: Can AI Agents Rebuild Websites Through Browser Exploration?",
+    "sub_title": "papers · source=arxiv_cs_se · score=71.2",
+    "url_title": "websitebench-can-ai-agents-rebuild-websites-through-browser-exploration",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.39766",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_cl",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-24T05:00:00Z",
+    "first_seen_at": "2026-12-24T17:35:57Z",
+    "score": 71.2,
+    "scores": {
+      "relevance": 91.0,
+      "popularity": 71.3,
+      "freshness": 19.8,
+      "impact": 75.0
+    },
+    "keywords": [],
+    "topics": [
+      "编程智能体",
+      "代码生成",
+      "评测基准"
+    ],
+    "summary_zh": "提出 WebsiteBench，要求 AI 智能体通过浏览器探索并在无源码下重建 70 个全栈网站。",
+    "reason_zh": "核心是评测智能体端到端全栈开发能力的基准。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "Can AI agents rebuild a website simply by interacting with it? We introduce WebsiteBench, a benchmark of 70 full-stack websites built and reviewed by experts. In each task, an agent has 16 hours to explore a reference website through a browser and build an offline replica that matches its appearance and behavior. The agent can revisit the reference website…",
+    "authors": [
+      "Yuxuan Zhang",
+      "Yiwen Xie",
+      "Haoxiang Cao",
+      "Shaoyong Li",
+      "Hao Zhang",
+      "Dingjie Song"
+    ],
+    "author_count": 55,
+    "upvotes": 237,
+    "likes": 0,
+    "github_url": "https://github.com/TIGER-AI-Lab/WebsiteBench",
+    "github_stars": 1259,
+    "hf_url": "https://huggingface.co/papers/2612.39766",
+    "arxiv_id": "2612.39766",
+    "digest": {
+      "problem": "现有基准把网页交互与建站拆开，事先提供截图或规范；智能体能否仅靠浏览器探索就重建含隐藏状态与持久化的全栈网站，尚缺评测。",
+      "method": [
+        "建 70 个跨 9 类本地参考网站，16 名专家交叉审校，源码密封，外网替换为本地沙盒。",
+        "经受限浏览器网关隔离开发，16h 内仅见截图、元数据与元素索引，屏蔽源码与 API。",
+        "设 46,916 道隐藏测试，含 Request、双执行器 Browser 及重启 System 验证。"
+      ],
+      "results": [
+        "8模型通过率7.3%–26.1%；Claude Opus 5.5单页71.2%、交互工作流21.8%。",
+        "状态化探索率 8.8%–36.5%（只读 33.8%–52.9%），89.7% 已探索流程未复现。",
+        "6/8 模型中位耗时 <5h 自停；给 Grok 4.6 人类轨迹，18 站均分 2.8%→9.8%。"
+      ],
+      "takeaways": [
+        "建站智能体须强化主动状态探索、长程状态跟踪与本地自测闭环，避免只复刻静态页或早停。",
+        "评测应拆分探索与实现诊断，并纳入双执行器端到端交互测试和重启持久化核验。"
+      ],
+      "limitations": "每模型每站仅单次试验缺多轮评估；总分按题量加权（302–2,016 题/站），大站权重更高。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Impossible Requests: Eliciting Library Hallucinations in Python Code",
+    "sub_title": "papers · source=arxiv_cs_se · score=71.0",
+    "url_title": "impossible-requests-eliciting-library-hallucinations-in-python-code",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47694",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_cl"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 71.0,
+    "scores": {
+      "relevance": 91.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 55.0
+    },
+    "keywords": [
+      "code generation"
+    ],
+    "topics": [
+      "代码生成",
+      "评测基准"
+    ],
+    "summary_zh": "通过构造难以实现的真实需求及输入扰动，将大模型Python代码库幻觉率提升三倍。",
+    "reason_zh": "核心研究LLM代码生成中的库幻觉诱发与分析。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code",
+      "sota"
+    ],
+    "summary": "Hallucinations remain an unsolved problem in code generation. Studying them is difficult because repeated runs of the same prompt do not produce hallucinations consistently. To address this, we explore methods for finding recurring real-world scenarios that lack real or practical solutions, making them impossible for an LLM to solve. We use three methods…",
+    "authors": [
+      "Clarissa Miranda-Pena",
+      "Andrew Reeson",
+      "Cécile Paris",
+      "Josiah Poon",
+      "Jonathan K. Kummerfeld"
+    ],
+    "author_count": 5,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47694",
+    "digest": {
+      "problem": "现有代码基准中SOTA库幻觉仅约3.2%且不稳定，难系统研究；缺针对库内不存在功能的请求集，用户无先验时难识破虚构API。",
+      "method": [
+        "建三类各1K Python请求：Stack Overflow无解帖、跨库RAG pairs与Few-shot。",
+        "RAG pairs从465K文档取>0.7相似对经DSPy造差异；Few-shot基于92条标注样本。",
+        "自动建虚拟环境执行测H@5（排语法错及None），并用Pyright静态分析测HS@5作上界。"
+      ],
+      "results": [
+        "较DS-1000/BigCodeBench，RAG pairs增幻觉3-5倍（H@5达9.4-43%）。",
+        "RAG pairs 33.6%（静态61.6%）令≥4模型同幻觉；DS-1000有54.5%零幻觉。",
+        "静态独报人工核77%为真（42例未执行）；修正后中位HS@5较基准5.3%升至26.4%。"
+      ],
+      "takeaways": [
+        "仅靠运行测试会漏掉未执行分支的库幻觉，编程工具应结合Pyright等静态分析拦截。",
+        "特定含错误断言的伪代码可致全模型造API，工具应校验上下文事实而非盲信。"
+      ],
+      "limitations": "仅测Python且部分样本非严格无解；LLM判质与人分歧大需人审，未必泛化至真实提示。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Same Agent, Same Task, Different Outcome: What Can a Harness Recover from Coding-Agent Run-to-Run Variance?",
+    "sub_title": "papers · source=arxiv_cs_se · score=71.0",
+    "url_title": "same-agent-same-task-different-outcome-what-can-a-harness-recover-from-coding-ag",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47484",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_ai",
+      "arxiv_cs_lg"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 71.0,
+    "scores": {
+      "relevance": 94.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "coding agent",
+      "terminal-bench"
+    ],
+    "topics": [
+      "编程智能体",
+      "评测基准"
+    ],
+    "summary_zh": "审计SWE-rebench和Terminal-Bench 2.0智能体波动，检验harness能否恢复方差。",
+    "reason_zh": "核心聚焦编程智能体运行稳定性与harness评测。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "The same coding agent, run five times on the same task, often succeeds in some runs and fails in others. On public leaderboard data with five runs per agent and task (two SWE-rebench sets with 48 configurations and the Terminal-Bench 2.0 leaderboard with 67), we audit which simple harness policies recover that variance with the agent's model held fixed…",
+    "authors": [
+      "Milad Shabani"
+    ],
+    "author_count": 1,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47484",
+    "digest": {
+      "problem": "同一编程代理多次运行结果波动大，单次评测噪声高；需评估不换模型时简单 harness 策略能否追回 pass@1 至 pass@5 差距。",
+      "method": [
+        "基于 SWE-rebench 与 Terminal-Bench 2.0 五次运行数据，设零模型与基线审计。",
+        "离线回放固定截断、Luby 重启与崩溃重试，并对比继续运行与重开成功率。",
+        "对比无测试选择（启发式、学习选择器、LLM judges）及多代理多样性增益。"
+      ],
+      "results": [
+        "28.4%–35.6% 任务对结果不稳定，pass@5 超 pass@1 12.7–17.6 分。",
+        "交叉拟合重启较 B1f 降 0.05–0.54 分；TB2 超时重试升 1.1 分至 66.1%。",
+        "学习选择器至多16%；Sonnet 5.5/GPT-6.2 达39%–49%，Opus 4.5 为26%。"
+      ],
+      "takeaways": [
+        "应优先做无测试补丁选择而非盲目重启；单代理重复 5 次覆盖率较加性预期低 6–8 分。",
+        "评测 harness 3 分差异需 12–15 次运行；裁判须用更新于裁判的任务防污染。"
+      ],
+      "limitations": "离线回放未测学习监控器；新裁判或存任务泄漏，超 12000 字符补丁被截断，判分噪声仅测重复补丁。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Scaling by Stacking: From Repository History to ML System Design Tasks",
+    "sub_title": "papers · source=arxiv_cs_se · score=71.0",
+    "url_title": "scaling-by-stacking-from-repository-history-to-ml-system-design-tasks",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47838",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 71.0,
+    "scores": {
+      "relevance": 95.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 35.0
+    },
+    "keywords": [
+      "coding agent",
+      "copilot",
+      "pull request"
+    ],
+    "topics": [
+      "评测基准",
+      "编程智能体"
+    ],
+    "summary_zh": "提出FIRE与FAST两条智能体流水线，从仓库PR历史自动合成可执行功能实现评测任务。",
+    "reason_zh": "核心面向编程智能体的仓库级基准任务自动合成。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark"
+    ],
+    "summary": "Benchmarking coding agents beyond localized patches requires a scalable supply of executable feature-implementation tasks. While prior work extracts features from a single repository snapshot, we observe that repository histories capture real-world feature development, providing a rich source of task candidates. We therefore build two agentic pipelines to…",
+    "authors": [
+      "Yuqi Mai",
+      "Zihan Zhao",
+      "Bohan Cui",
+      "Haiying Shen",
+      "Zhuangzhuang Zhou",
+      "Yanqi Zhang"
+    ],
+    "author_count": 6,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47838",
+    "digest": {
+      "problem": "现有自动化特征基准多从单一快照抽取，难覆盖跨多 PR 演进的系统级功能；而人工从长提交历史构建可执行任务难以规模化。",
+      "method": [
+        "FIRE 用滑窗+静态链接+代理剪枝还原 PR 语义依赖，按子系统恢复并堆叠相关特征。",
+        "FAST 构建历史 Docker 环境，生成开放设计规范与正确性/性能测试，并加两阶段防作弊门控。",
+        "使用分歧测试捕捉仅过规范检查的缺陷，并为堆叠任务适配复用组件测试。"
+      ],
+      "results": [
+        "在 3 个 ML 系统挖出 1,943 特征与 711 堆叠候选，建成 186 特征+33 堆叠任务。",
+        "6 配置中 Copilot+GPT-6.1 Sol 特征均分最高仅 49.42%，完全正确率 58.60%。",
+        "GPT-6.1 Sol 在组件特征上得 43.22%，联合实现堆叠任务骤降至 16.34%。"
+      ],
+      "takeaways": [
+        "遗漏(22.62%)与刻意省略(26.50%)需求是主要缺陷，代理需加强规划与需求追踪。",
+        "单组件通过不等于能处理跨特征交互，需端到端可执行与性能测试兜底。"
+      ],
+      "limitations": "构建成功率83.04%，余多受环境/硬件限制；抽检5/30特征漏PR，9/250测试过约束。",
+      "basis": "fulltext"
+    }
+  },
+  {
     "title": "TUIBench: A Reproducible Benchmark for Textual User Interface Issue Resolution",
-    "sub_title": "papers · source=arxiv_cs_se · score=74.5",
+    "sub_title": "papers · source=arxiv_cs_se · score=70.4",
     "url_title": "tuibench-a-reproducible-benchmark-for-textual-user-interface-issue-resolution",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.46986",
@@ -301,11 +792,11 @@
     "category": "papers",
     "published_at": "2026-12-30T05:00:00Z",
     "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 74.5,
+    "score": 70.4,
     "scores": {
       "relevance": 94.0,
       "popularity": 0.0,
-      "freshness": 100.0,
+      "freshness": 79.4,
       "impact": 75.0
     },
     "keywords": [
@@ -361,80 +852,310 @@
     }
   },
   {
-    "title": "WebsiteBench: Can AI Agents Rebuild Websites Through Browser Exploration?",
-    "sub_title": "papers · source=arxiv_cs_se · score=72.3",
-    "url_title": "websitebench-can-ai-agents-rebuild-websites-through-browser-exploration",
+    "title": "muse26/swe-ci-test-transitions",
+    "sub_title": "datasets · source=hf_datasets_swe · score=69.2",
+    "url_title": "muse26swe-ci-test-transitions",
+    "top_image": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://huggingface.co/datasets/muse26/swe-ci-test-transitions",
+    "source_id": "hf_datasets_swe",
+    "source_ids": [
+      "hf_datasets_swe"
+    ],
+    "source_host": "huggingface.co",
+    "category": "datasets",
+    "published_at": "2026-12-31T04:37:47Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 69.2,
+    "scores": {
+      "relevance": 88.0,
+      "popularity": 6.0,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "github"
+    ],
+    "topics": [
+      "测试与验证",
+      "编程智能体",
+      "评测基准"
+    ],
+    "summary_zh": "覆盖 500 次编程智能体 CI 运行的测试状态翻转（通过/失败切换）数据集。",
+    "reason_zh": "直接研究编程智能体回归测试可靠性。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "When the Pass Count Holds Paper (PDF) · NIH contributors to the paper · GitHub · Zenodo Musa Emin Ozdem · ORCID · Checker 1.1.0 · Paper 2.0 Research paper · Explore the data · Reproduce the analysis Two successive versions of Amaranth passed 595 of 744 tests each. A reset test that had passed now failed. A switch test made the opposite move. What does a…",
+    "authors": [],
+    "author_count": 0,
+    "upvotes": 0,
+    "likes": 1,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "",
+    "digest": null
+  },
+  {
+    "title": "Humanize 2: Flows as Programs for Large-Scale Agentic Work",
+    "sub_title": "papers · source=arxiv_cs_se · score=69.0",
+    "url_title": "humanize-2-flows-as-programs-for-large-scale-agentic-work",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.39766",
+    "external_url": "https://arxiv.org/abs/2612.47497",
     "source_id": "arxiv_cs_se",
     "source_ids": [
       "arxiv_cs_se",
-      "arxiv_cs_cl",
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 69.0,
+    "scores": {
+      "relevance": 90.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "coding agent"
+    ],
+    "topics": [
+      "编程智能体",
+      "开发者与工具研究"
+    ],
+    "summary_zh": "提出嵌入Python的hmz语言与运行时，将确定性流程与原生编程智能体CLI统一编排控制。",
+    "reason_zh": "核心面向编程智能体CLI的编排语言与运行时框架。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "As coding agents write and verify code, programmers shift from coding implementations line by line to programming the outer flow that coordinates agents, sessions, and environments. Markdown harnesses provide only soft control within one session, while ad-hoc scripts weld workflows to specific models and CLIs. We present Humanize 2 (hmz), a Python-embedded…",
+    "authors": [
+      "Zijian Zhang",
+      "Sihao Liu",
+      "Changye Li",
+      "Dongyun Zou",
+      "Zhengyang Zhang",
+      "Ruyi Xu"
+    ],
+    "author_count": 10,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47497",
+    "digest": {
+      "problem": "Markdown 约束仅提供单会话软控制，长时运行易遭遇上下文限制与思考衰减；胶水脚本又将流程绑定于特定模型和 CLI。",
+      "method": [
+        "提出嵌入 Python 的 hmz 语言与运行时，统一确定性控制流与 14 款未修改 CLI，解耦角色与绑定。",
+        "用 Ralph 定期重启与 FlameChase 跨厂商模型交替对抗长程衰减并跳出局部最优。",
+        "支持反射工具、嵌套预算、断点续跑及流程组合（如 HPA 的 AND/OR 依赖图与 EDA 调用 KDA）。"
+      ],
+      "results": [
+        "RLAR 由 118 缩至 7 文件；HOA 解 63/100 Lean-Eval，/goal 为 34。",
+        "MLE-bench 奖牌率 78.2%(单模 72.4%/68.0%)；EDA 达 4.42× SGLang。",
+        "HPA 解 8/8 OpenAI 研究题(/goal 5/8)；QDA 11/12 组超最佳公开配方。"
+      ],
+      "takeaways": [
+        "单会话长跑思考量衰减 29.8%–45.0%，需靠外部流程重置上下文并引入模型多样性。",
+        "以代理调用为执行单元，配客观验证器与门控并行，可大幅压缩长程任务耗时。"
+      ],
+      "limitations": "部分消融为单种子且未测驱动开销；未测百代理级开源模型；成本高(单题 $13,158)且依赖客观验证器。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "grain64-labs/swe-bench-leaderboard-rescored",
+    "sub_title": "datasets · source=hf_datasets_swe · score=67.6",
+    "url_title": "grain64-labsswe-bench-leaderboard-rescored",
+    "top_image": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://huggingface.co/datasets/grain64-labs/swe-bench-leaderboard-rescored",
+    "source_id": "hf_datasets_swe",
+    "source_ids": [
+      "hf_datasets_swe"
+    ],
+    "source_host": "huggingface.co",
+    "category": "datasets",
+    "published_at": "2026-12-30T16:37:08Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 67.6,
+    "scores": {
+      "relevance": 93.0,
+      "popularity": 6.0,
+      "freshness": 79.4,
+      "impact": 40.0
+    },
+    "keywords": [
+      "swe-bench"
+    ],
+    "topics": [
+      "评测基准",
+      "编程智能体",
+      "程序修复"
+    ],
+    "summary_zh": "剔除 148 道泄题任务后，对 SWE-bench Verified 135 条榜单按 352 题重评。",
+    "reason_zh": "直击 SWE-bench Verified 泄题与榜单重评。",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "SWE-bench Verified leaderboard without leaked tasks Some SWE-bench Verified tasks state their own fix in the issue text or comments. This table gives 135 leaderboard entries their score on all 500 tasks and on the 352 tasks outside the 148 flagged ones. Find your agent: search the name column in the table above. The best reported entry has 79.2% on all 500…",
+    "authors": [],
+    "author_count": 0,
+    "upvotes": 0,
+    "likes": 1,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "",
+    "digest": null
+  },
+  {
+    "title": "When Agents Can Rewrite Model Weights",
+    "sub_title": "papers · source=arxiv_cs_ai · score=67.6",
+    "url_title": "when-agents-can-rewrite-model-weights",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.44245",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai",
       "hf_daily_papers"
     ],
     "source_host": "arxiv.org",
     "category": "papers",
-    "published_at": "2026-12-24T05:00:00Z",
-    "first_seen_at": "2026-12-24T17:35:57Z",
-    "score": 72.3,
+    "published_at": "2026-12-29T05:00:00Z",
+    "first_seen_at": "2026-12-29T17:36:20Z",
+    "score": 67.6,
     "scores": {
-      "relevance": 91.0,
-      "popularity": 71.3,
-      "freshness": 25.0,
-      "impact": 75.0
+      "relevance": 72.0,
+      "popularity": 58.6,
+      "freshness": 79.4,
+      "impact": 40.0
     },
-    "keywords": [],
+    "keywords": [
+      "coding agent"
+    ],
     "topics": [
       "编程智能体",
-      "代码生成",
+      "模型训练与推理",
       "评测基准"
     ],
-    "summary_zh": "提出 WebsiteBench，要求 AI 智能体通过浏览器探索并在无源码下重建 70 个全栈网站。",
-    "reason_zh": "核心是评测智能体端到端全栈开发能力的基准。",
+    "summary_zh": "测试编程智能体免梯度直接改写模型权重，评估其修复训练故障与控格式能力。",
+    "reason_zh": "评估编程智能体改写权重与修故障的特定能力。",
     "relevance_source": "llm",
     "signals": [
-      "new_benchmark",
       "open_source_code"
     ],
-    "summary": "Can AI agents rebuild a website simply by interacting with it? We introduce WebsiteBench, a benchmark of 70 full-stack websites built and reviewed by experts. In each task, an agent has 16 hours to explore a reference website through a browser and build an offline replica that matches its appearance and behavior. The agent can revisit the reference website…",
+    "summary": "Can an LLM agent improve a model's performance by directly editing its weights? Testing coding agents without gradients, we found improving reasoning difficult: fixing a repetition bug accounted for much of a previously reported gain on MATH-500. Agents had more success controlling reply format, repairing training faults and restructuring architectures.…",
     "authors": [
-      "Yuxuan Zhang",
-      "Yiwen Xie",
-      "Haoxiang Cao",
-      "Shaoyong Li",
-      "Hao Zhang",
-      "Dingjie Song"
+      "Yutao Sun",
+      "Yue Xu",
+      "Mingshuai Chen",
+      "Tiancheng Zhao"
     ],
-    "author_count": 55,
-    "upvotes": 237,
+    "author_count": 4,
+    "upvotes": 89,
     "likes": 0,
-    "github_url": "https://github.com/TIGER-AI-Lab/WebsiteBench",
-    "github_stars": 1259,
-    "hf_url": "https://huggingface.co/papers/2612.39766",
-    "arxiv_id": "2612.39766",
+    "github_url": "https://github.com/Xxxxxsun/weight-space-programming",
+    "github_stars": 6,
+    "hf_url": "https://huggingface.co/papers/2612.44245",
+    "arxiv_id": "2612.44245",
     "digest": {
-      "problem": "现有基准把网页交互与建站拆开，事先提供截图或规范；智能体能否仅靠浏览器探索就重建含隐藏状态与持久化的全栈网站，尚缺评测。",
+      "problem": "无梯度权重编辑(WSP)在MATH-500提分明显，但难辨是增强推理还是修生成缺陷，需系统检验其行为控制与修复边界。",
       "method": [
-        "建 70 个跨 9 类本地参考网站，16 名专家交叉审校，源码密封，外网替换为本地沙盒。",
-        "经受限浏览器网关隔离开发，16h 内仅见截图、元数据与元素索引，屏蔽源码与 API。",
-        "设 46,916 道隐藏测试，含 Request、双执行器 Browser 及重启 System 验证。"
+        "复评Takehi等Qwen3.5-0.8B补丁，对比截断后关thinking重试等推理基线。",
+        "用4个编辑器在Qwen3.5-0.8B/4B跑48场会话，测规则、拒答、RL修复与决策并加回归校验。",
+        "用岭回归仅改解绑EOS输出行(约1.0k参数)修0.8B重启故障，测新解题保留率，并试4B稀疏化。"
       ],
       "results": [
-        "8模型通过率7.3%–26.1%；Claude Opus 5.5单页71.2%、交互工作流21.8%。",
-        "状态化探索率 8.8%–36.5%（只读 33.8%–52.9%），89.7% 已探索流程未复现。",
-        "6/8 模型中位耗时 <5h 自停；给 Grok 4.6 人类轨迹，18 站均分 2.8%→9.8%。"
+        "MATH-500原模型重试50.0%(补丁51.1%)；GSM8K/IFEval补丁高8.6/5.3分。",
+        "规则合规GPT-5.6→6.3为12.6%→95.6%，RL恢复18.8%→78.2%(固定脚本23.5%)。",
+        "单改EOS行将重启86.6%降至2.1%，留96.6%新解题；LoRA(256例)仅45.1%。"
       ],
       "takeaways": [
-        "建站智能体须强化主动状态探索、长程状态跟踪与本地自测闭环，避免只复刻静态页或早停。",
-        "评测应拆分探索与实现诊断，并纳入双执行器端到端交互测试和重启持久化核验。"
+        "评估权重编辑涨分前须先排推理策略基线，避免把解码行为修复误判为新推理能力。",
+        "RL训练故障时局部精准改权重可保住新解出样本，比直接回滚或LoRA微调更省代价。"
       ],
-      "limitations": "每模型每站仅单次试验缺多轮评估；总分按题量加权（302–2,016 题/站），大站权重更高。",
+      "limitations": "仅测Qwen3.5(0.8B/4B)，工具版本混杂难归因单一编辑器；属外部编辑，RL故障为人工构造。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "Beyond Model Selection: Collaborative Metacontrol for Cost-Efficient Coding Agents",
+    "sub_title": "papers · source=arxiv_cs_ai · score=67.5",
+    "url_title": "beyond-model-selection-collaborative-metacontrol-for-cost-efficient-coding-agent",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47866",
+    "source_id": "arxiv_cs_ai",
+    "source_ids": [
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 67.5,
+    "scores": {
+      "relevance": 95.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 0.0
+    },
+    "keywords": [
+      "coding agent",
+      "terminal-bench"
+    ],
+    "topics": [
+      "编程智能体",
+      "模型训练与推理"
+    ],
+    "summary_zh": "提出CATOM协作协议，让高低成本编程智能体在SWE-rebench等基准移交委派以省成本。",
+    "reason_zh": "核心研究编程智能体协作与成本优化，高度相关。",
+    "relevance_source": "llm",
+    "signals": [],
+    "summary": "Coding agents can incur substantial inference costs (i.e., token budgets) as they investigate, edit, and test code. In this paper, we study whether two agents can decide when to transfer control, what to communicate, and how to divide the remaining work. Towards this end, we introduce CATOM, a protocol where the active agent uses its frozen model to choose…",
+    "authors": [
+      "KaChun Mok",
+      "Youhe Jiang",
+      "You Peng",
+      "Ke Zhou",
+      "Shuai Di",
+      "Binhang Yuan"
+    ],
+    "author_count": 6,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47866",
+    "digest": {
+      "problem": "编码代理全程调用高价模型成本高昂；现有路由方案需额外训练策略，且仅做模型切换而不传递调查发现、任务分工与审查权限。",
+      "method": [
+        "提出 Catom 协议，低价(W)与高价(S)冻结模型自主决定工作区操作或控制权移交，无需路由器或微调。",
+        "W 须先调研再携报告移交，S 可亲作或带目标、指南及审查权限(Return/Complete)回派。",
+        "双代理各自保留持久化局部历史，运行时自动附带命令、退出码、输出摘要及 diff 等执行证据。"
+      ],
+      "results": [
+        "8 组设置较强模型降本 33.7%–79.6%；3 升 1 平，4 组降 0.9–7.9 pp。",
+        "等期望成本下 7/8 组超最佳基线混合 1.17–2.86 pp，SWE Qwen 组低 1.23 pp。",
+        "GPT 组较仅传证据：TB2.1 +4.5pp/-18.9% 成本，SWE +6.3pp/+11.1%。"
+      ],
+      "takeaways": [
+        "不改权重也能通过结构化移交实现高性价比协同，但需配套强制首轮调研与防空转规则。",
+        "移交时显式传递发现、分工与审查要求，比仅共享执行证据更能提升问题解决率。"
+      ],
+      "limitations": "4/8组低于强模型(降0.9–7.9pp)；与路由基线混杂历史差异，RQ2未拆检报告与权限。",
       "basis": "fulltext"
     }
   },
   {
     "title": "Patches Hide Tests to Write: Deriving Trainable Test-Generation Tasks from Existing SWE Environments",
-    "sub_title": "papers · source=arxiv_cs_se · score=71.5",
+    "sub_title": "papers · source=arxiv_cs_se · score=67.4",
     "url_title": "patches-hide-tests-to-write-deriving-trainable-test-generation-tasks-from-existi",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.46058",
@@ -447,11 +1168,11 @@
     "category": "papers",
     "published_at": "2026-12-30T05:00:00Z",
     "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 71.5,
+    "score": 67.4,
     "scores": {
       "relevance": 95.0,
       "popularity": 0.0,
-      "freshness": 100.0,
+      "freshness": 79.4,
       "impact": 40.0
     },
     "keywords": [
@@ -507,7 +1228,7 @@
   },
   {
     "title": "RealCodeBench: Bridging the Gap Between Coding Agent Benchmarks and Real-World Experience",
-    "sub_title": "papers · source=arxiv_cs_se · score=71.5",
+    "sub_title": "papers · source=arxiv_cs_se · score=67.4",
     "url_title": "realcodebench-bridging-the-gap-between-coding-agent-benchmarks-and-real-world-ex",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.46964",
@@ -520,11 +1241,11 @@
     "category": "papers",
     "published_at": "2026-12-30T05:00:00Z",
     "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 71.5,
+    "score": 67.4,
     "scores": {
       "relevance": 96.0,
       "popularity": 0.0,
-      "freshness": 100.0,
+      "freshness": 79.4,
       "impact": 35.0
     },
     "keywords": [
@@ -576,78 +1297,287 @@
     }
   },
   {
-    "title": "When Agents Can Rewrite Model Weights",
-    "sub_title": "papers · source=arxiv_cs_ai · score=71.5",
-    "url_title": "when-agents-can-rewrite-model-weights",
+    "title": "Learning from Failures: Verified Edit Distillation for Diffusion Language Models",
+    "sub_title": "papers · source=arxiv_cs_cl · score=67.0",
+    "url_title": "learning-from-failures-verified-edit-distillation-for-diffusion-language-models",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.44245",
-    "source_id": "arxiv_cs_ai",
+    "external_url": "https://arxiv.org/abs/2612.48324",
+    "source_id": "arxiv_cs_cl",
     "source_ids": [
+      "arxiv_cs_cl",
       "arxiv_cs_ai",
-      "hf_daily_papers"
+      "arxiv_cs_lg"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 67.0,
+    "scores": {
+      "relevance": 86.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 40.0
+    },
+    "keywords": [
+      "humaneval",
+      "mbpp"
+    ],
+    "topics": [
+      "模型训练与推理",
+      "程序修复",
+      "代码生成"
+    ],
+    "summary_zh": "提出扩散语言模型后训练方法 VEDI，利用经执行验证的教师修复对齐失败程序并训练编辑位置预测。",
+    "reason_zh": "基于执行验证的程序修复训练DLM，密切相关AI编程",
+    "relevance_source": "llm",
+    "signals": [
+      "open_source_code"
+    ],
+    "summary": "Post-training of diffusion language models usually trains the model to reconstruct a complete correct response. Learning from a correction of the model's own failed output is harder, because the correction usually differs from the failure in length. Standard masked SFT supervises tokens at fixed positions, so it must treat the correction as a whole new…",
+    "authors": [
+      "Sungho Bae",
+      "Hyunwoo Park"
+    ],
+    "author_count": 2,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.48324",
+    "digest": {
+      "problem": "扩散语言模型后训练多重构完整输出，但97%失败修复会改变长度；固定位置掩码SFT难区分保留与修改token，浪费监督信号。",
+      "method": [
+        "验证学生输出：通过作恒等目标，失败交黑盒教师生成并筛选过测修复，仅需文本无需logits。",
+        "LCS对齐失败与最小代价修复(VEDI-Min)，转为Keep/Remask/Delete标签与插入数。",
+        "共享骨干联合优化EditSelector定位与局部去噪损失；推理丢弃选择器，沿用原采样器。"
+      ],
+      "results": [
+        "FlexMDM/DreamOn五基准超Base，DreamOn在HumanEval+升12.7分。",
+        "同修复较全量重写SFT分别高6.3/5.0分(HumanEval+)，MBPP+持平或更优。",
+        "DreamOn含草稿全量修复+7.7分；定长Dream-Coder/DiffuCoder五基准居首。"
+      ],
+      "takeaways": [
+        "后训练应监督“失败→已验证修复”的局部编辑转移，而非拟合未见过失败的参考答案。",
+        "EditSelector作训练期辅助任务即可塑造表征，零推理开销兼容原有扩散采样器。"
+      ],
+      "limitations": "未验证非代码领域及其他教师/模型规模；DreamOn训练未监督[expand]/[delete]状态。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "AlgoEng: Can LLM Agents Speed Up Published Algorithm Implementations?",
+    "sub_title": "papers · source=arxiv_cs_se · score=66.6",
+    "url_title": "algoeng-can-llm-agents-speed-up-published-algorithm-implementations",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.43668",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_ai"
     ],
     "source_host": "arxiv.org",
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 71.5,
+    "score": 66.6,
     "scores": {
-      "relevance": 72.0,
-      "popularity": 57.6,
+      "relevance": 93.0,
+      "popularity": 0.0,
+      "freshness": 63.0,
+      "impact": 75.0
+    },
+    "keywords": [],
+    "topics": [
+      "编程智能体",
+      "评测基准",
+      "代码生成"
+    ],
+    "summary_zh": "提出 AlgoEng 基准，基于 51 篇论文的专家实现评测 LLM 智能体优化算法代码的能力。",
+    "reason_zh": "核心贡献为编程智能体代码优化评测基准。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "Agents powered by large language models (LLMs) have shown a remarkable ability to optimize code. However, many benchmarks derive their tasks from performance improvements that developers have already made. In these tasks, we know in advance that a faster implementation exists. Less is known about how much further agents can improve code that experts have…",
+    "authors": [
+      "Jialong Chen",
+      "Shangwen Lv",
+      "Xiaochen Cai",
+      "Chuan Chen"
+    ],
+    "author_count": 4,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.43668",
+    "digest": {
+      "problem": "现有性能基准多取自已知补丁前代码，难测LLM Agent能否在无预设答案下加速算法论文作者的精调实现。",
+      "method": [
+        "从ALENEX/SEA/ESA(2024-26)162篇筛51任务，附PDF、固定源码与小样本。",
+        "按输出合法性与最优性独立判分，允许更换算法或语言重写，排除随机及I/O主导题。",
+        "独享物理核成对重复计时3-11轮取中位，新容器重建，用Repeat@τ评稳定提速。"
+      ],
+      "results": [
+        "GPT-6.1-Sol提速30.22×(96.1%)，Claude-Opus-5.5 20.50×(98.0%)。",
+        "42/51任务两模型均≥2次达2×均值提速，31任务在全部测试输入上均达2×。",
+        "34个无求解器替换C++/Rust题仍19.08×/19.32×；Kimi-K3.1-Pro 6.10×。"
+      ],
+      "takeaways": [
+        "即使专家手写的C++/Rust算法代码仍有大空间，开放算法替换比局部微调潜力更大。",
+        "性能评测须用成对计时、新容器重建与Repeat@τ，防系统噪声和单输入偏置。"
+      ],
+      "limitations": "限单核CPU确定性任务，剔除GPU/省内存类；无Gurobi改用HiGHS/SCIP影响耗时。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "QuRepair: Diagnosis-Guided LLM Repair for Multi-Framework Quantum Software",
+    "sub_title": "papers · source=arxiv_cs_se · score=66.5",
+    "url_title": "qurepair-diagnosis-guided-llm-repair-for-multi-framework-quantum-software",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47351",
+    "source_id": "arxiv_cs_se",
+    "source_ids": [
+      "arxiv_cs_se",
+      "arxiv_cs_ai"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 66.5,
+    "scores": {
+      "relevance": 85.0,
+      "popularity": 0.0,
       "freshness": 100.0,
       "impact": 40.0
     },
     "keywords": [
-      "coding agent"
+      "program repair"
     ],
     "topics": [
-      "编程智能体",
-      "模型训练与推理",
+      "程序修复",
       "评测基准"
     ],
-    "summary_zh": "测试编程智能体免梯度直接改写模型权重，评估其修复训练故障与控格式能力。",
-    "reason_zh": "评估编程智能体改写权重与修故障的特定能力。",
+    "summary_zh": "提出QuRepair多框架量子软件LLM诊断修复框架，并构建Qiskit等四框架故障注入评测方法。",
+    "reason_zh": "主体为LLM程序修复与评测，偏量子特定领域。",
     "relevance_source": "llm",
     "signals": [
       "open_source_code"
     ],
-    "summary": "Can an LLM agent improve a model's performance by directly editing its weights? Testing coding agents without gradients, we found improving reasoning difficult: fixing a repetition bug accounted for much of a previously reported gain on MATH-500. Agents had more success controlling reply format, repairing training faults and restructuring architectures.…",
+    "summary": "Large language models (LLMs) have shown strong performance in classical program repair, but quantum programs introduce challenges arising from quantum-specific operations, semantics, and programming frameworks. We introduce QuRepair, a structured quantum-aware repair framework in which static linter diagnostics, API evidence, and quantum-semantic rules…",
     "authors": [
-      "Yutao Sun",
-      "Yue Xu",
-      "Mingshuai Chen",
-      "Tiancheng Zhao"
+      "Ali Slim",
+      "Haydar Hamieh",
+      "Jawad Kotaich",
+      "Yehya Ghosn",
+      "Mahdi Chehimi",
+      "Ammar Mohanna"
     ],
-    "author_count": 4,
-    "upvotes": 82,
+    "author_count": 6,
+    "upvotes": 0,
     "likes": 0,
-    "github_url": "https://github.com/Xxxxxsun/weight-space-programming",
-    "github_stars": 3,
-    "hf_url": "https://huggingface.co/papers/2612.44245",
-    "arxiv_id": "2612.44245",
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47351",
     "digest": {
-      "problem": "无梯度权重编辑(WSP)在MATH-500提分明显，但难辨是增强推理还是修生成缺陷，需系统检验其行为控制与修复边界。",
+      "problem": "量子程序可执行仍可能语义错误且输出呈概率分布，通用LLM调试难定位相位与非对易顺序缺陷；且缺跨Qiskit等四框架的对齐故障基准。",
       "method": [
-        "复评Takehi等Qwen3.5-0.8B补丁，对比截断后关thinking重试等推理基线。",
-        "用4个编辑器在Qwen3.5-0.8B/4B跑48场会话，测规则、拒答、RL修复与决策并加回归校验。",
-        "用岭回归仅改解绑EOS输出行(约1.0k参数)修0.8B重启故障，测新解题保留率，并试4B稀疏化。"
+        "融合静态linter、API证据与量子语义规则，经类型化决策模型Jev生成结构化诊断。",
+        "诊断与文本电路图(不传给Jev)及粗粒度反馈交修复LLM，每轮重算证据最多迭代5次。",
+        "构建跨Qiskit/Cirq/PennyLane/OpenQASM对齐故障基准(152任务/608实例)。"
       ],
       "results": [
-        "MATH-500原模型重试50.0%(补丁51.1%)；GSM8K/IFEval补丁高8.6/5.3分。",
-        "规则合规GPT-5.6→6.3为12.6%→95.6%，RL恢复18.8%→78.2%(固定脚本23.5%)。",
-        "单改EOS行将重启86.6%降至2.1%，留96.6%新解题；LoRA(256例)仅45.1%。"
+        "GPT-4o总成功62.83%(382/608)，超QBugLM(47.04%)15.79个点。",
+        "语义子集59/100(QBugLM 22/100)，相对相位33/48；非对易顺序仅2/12。",
+        "Bugs4Q-Robust达72.4%(21/29)对次优62.1%(18/29)；去语义证据降7.40点。"
       ],
       "takeaways": [
-        "评估权重编辑涨分前须先排推理策略基线，避免把解码行为修复误判为新推理能力。",
-        "RL训练故障时局部精准改权重可保住新解出样本，比直接回滚或LoRA微调更省代价。"
+        "确定性静态/API/电路分析结合类型化诊断，显著优于仅靠源码或二值反馈的迭代修复。",
+        "OpenQASM与非对易操作顺序仍是量子修复短板，跨框架评测须对齐故障类型。"
       ],
-      "limitations": "仅测Qwen3.5(0.8B/4B)，工具版本混杂难归因单一编辑器；属外部编辑，RL故障为人工构造。",
+      "limitations": "仅验测量分布(KL<0.05)而非量子态等价；推理预算未对齐，且Jev细节未公开。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "SketchFactory: A Unified Framework for Learning and Evaluating Sketch-to-Code Generation",
+    "sub_title": "papers · source=arxiv_cs_cl · score=66.5",
+    "url_title": "sketchfactory-a-unified-framework-for-learning-and-evaluating-sketch-to-code-gen",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.47949",
+    "source_id": "arxiv_cs_cl",
+    "source_ids": [
+      "arxiv_cs_cl"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 66.5,
+    "scores": {
+      "relevance": 93.0,
+      "popularity": 0.0,
+      "freshness": 100.0,
+      "impact": 0.0
+    },
+    "keywords": [
+      "code generation"
+    ],
+    "topics": [
+      "代码生成",
+      "训练数据",
+      "评测基准"
+    ],
+    "summary_zh": "提出 SketchFactory 统一框架，整合草图转前端代码的数据合成、VLM 渲染评估与强化学习训练。",
+    "reason_zh": "覆盖草图转代码的数据、评测与训练，属核心AI编程",
+    "relevance_source": "llm",
+    "signals": [],
+    "summary": "Generating runnable front-end code from hand-drawn sketches and textual requirements can accelerate interface development. Existing work on sketch-to-code has primarily focused on benchmark development. However, a unified framework integrating training data synthesis, task-specific evaluation, and reinforcement learning algorithm remains lacking. To address…",
+    "authors": [
+      "Biao Liu",
+      "Qian-Wen Zhang",
+      "Guotao Liang",
+      "Yinghui Li",
+      "Di Yin",
+      "Xing Sun"
+    ],
+    "author_count": 8,
+    "upvotes": 0,
+    "likes": 0,
+    "github_url": "",
+    "github_stars": 0,
+    "hf_url": "",
+    "arxiv_id": "2612.47949",
+    "digest": {
+      "problem": "手绘草图转前端代码缺可扩展配对训练数据，传统像素/框匹配指标误罚草图几何偏差，且固定权重RL难解决视觉结构、文本等多维奖励进度不均。",
+      "method": [
+        "渲染网页提Canny边缘，DOM文本换正弦波、图片换叉框，配合VLM写需求得约2万三元组。",
+        "用VLM按视觉结构、配色美学、文本、UI四维10项(0–10分)评渲染图替代像素匹配。",
+        "提Darr配合GRPO：用各维EMA估计难度，经温度softmax向最弱维度倾斜奖励权重。"
+      ],
+      "results": [
+        "DARR-Qwen3-8B在四组基准×评审下较基座总分(0–10)升1.42–5.05分。",
+        "Qwen2.5-VL-7B在SketchFactory-Bench 4.74→6.50(固定权重6.12)。",
+        "Sketch2Code 5.57→6.76(固定6.39)，Qwen3.6-27B评四维均优于固定权重。"
+      ],
+      "takeaways": [
+        "从真实网页反向构造DOM占位草图+代码+需求三元组，可低成本对齐数据并防文本泄漏。",
+        "多维VLM评审搭配自适应难度加权RL，可免人工调权同步提升布局与文本等全部维度。"
+      ],
+      "limitations": "训练奖励与评测均依赖VLM裁判，性能上限受其判别力限制，尚缺人工评测验证。",
       "basis": "fulltext"
     }
   },
   {
     "title": "Code Change Intent Prediction: A Comparative and Instance Space Analysis of Large Language Models",
-    "sub_title": "papers · source=arxiv_cs_se · score=70.5",
+    "sub_title": "papers · source=arxiv_cs_se · score=66.4",
     "url_title": "code-change-intent-prediction-a-comparative-and-instance-space-analysis-of-large",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.45887",
@@ -659,11 +1589,11 @@
     "category": "papers",
     "published_at": "2026-12-30T05:00:00Z",
     "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 70.5,
+    "score": 66.4,
     "scores": {
       "relevance": 90.0,
       "popularity": 0.0,
-      "freshness": 100.0,
+      "freshness": 79.4,
       "impact": 55.0
     },
     "keywords": [
@@ -718,7 +1648,7 @@
   },
   {
     "title": "rustspots: Finding the Code to Change in Real Rust Bugs",
-    "sub_title": "papers · source=arxiv_cs_se · score=70.5",
+    "sub_title": "papers · source=arxiv_cs_se · score=66.4",
     "url_title": "rustspots-finding-the-code-to-change-in-real-rust-bugs",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.45990",
@@ -730,11 +1660,11 @@
     "category": "papers",
     "published_at": "2026-12-30T05:00:00Z",
     "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 70.5,
+    "score": 66.4,
     "scores": {
       "relevance": 94.0,
       "popularity": 0.0,
-      "freshness": 100.0,
+      "freshness": 79.4,
       "impact": 35.0
     },
     "keywords": [
@@ -783,144 +1713,212 @@
     }
   },
   {
-    "title": "AlgoEng: Can LLM Agents Speed Up Published Algorithm Implementations?",
-    "sub_title": "papers · source=arxiv_cs_se · score=69.9",
-    "url_title": "algoeng-can-llm-agents-speed-up-published-algorithm-implementations",
+    "title": "BlenderWorks: Can Multimodal Agents Do Real Work in Blender?",
+    "sub_title": "papers · source=arxiv_cs_ai · score=65.9",
+    "url_title": "blenderworks-can-multimodal-agents-do-real-work-in-blender",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.43668",
-    "source_id": "arxiv_cs_se",
+    "external_url": "https://arxiv.org/abs/2612.43824",
+    "source_id": "arxiv_cs_ai",
     "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai"
+      "arxiv_cs_ai",
+      "hf_daily_papers"
     ],
     "source_host": "arxiv.org",
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 69.9,
+    "score": 65.9,
     "scores": {
-      "relevance": 93.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
+      "relevance": 73.0,
+      "popularity": 9.5,
+      "freshness": 100.0,
       "impact": 75.0
     },
-    "keywords": [],
+    "keywords": [
+      "coding agent"
+    ],
     "topics": [
       "编程智能体",
-      "评测基准",
-      "代码生成"
+      "评测基准"
     ],
-    "summary_zh": "提出 AlgoEng 基准，基于 51 篇论文的专家实现评测 LLM 智能体优化算法代码的能力。",
-    "reason_zh": "核心贡献为编程智能体代码优化评测基准。",
+    "summary_zh": "发布 BlenderWorks 基准，含 67 个工程任务以评测多模态编程智能体建模、动画与修复。",
+    "reason_zh": "针对 3D 工程的编程智能体评测基准。",
     "relevance_source": "llm",
     "signals": [
       "new_benchmark",
       "open_source_code"
     ],
-    "summary": "Agents powered by large language models (LLMs) have shown a remarkable ability to optimize code. However, many benchmarks derive their tasks from performance improvements that developers have already made. In these tasks, we know in advance that a faster implementation exists. Less is known about how much further agents can improve code that experts have…",
+    "summary": "Multimodal coding agents can already generate plausible 3D assets and scenes in Blender, but whether they can handle real production work remains unclear. A working 3D project is far more than a convincing render: favorable camera angles can hide geometric errors, non-rigid motion, or unintended edits to intact components. We introduce BlenderWorks, a…",
     "authors": [
-      "Jialong Chen",
-      "Shangwen Lv",
-      "Xiaochen Cai",
-      "Chuan Chen"
+      "Tianfei Ren",
+      "Minhao Jing",
+      "Haodong Li",
+      "Yiran Zhu",
+      "Zhen Fang",
+      "Bo Zhao"
     ],
-    "author_count": 4,
-    "upvotes": 0,
+    "author_count": 20,
+    "upvotes": 1,
     "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.43668",
+    "github_url": "https://github.com/nopnor/BlenderWorks",
+    "github_stars": 2,
+    "hf_url": "https://huggingface.co/papers/2612.43824",
+    "arxiv_id": "2612.43824",
     "digest": {
-      "problem": "现有性能基准多取自已知补丁前代码，难测LLM Agent能否在无预设答案下加速算法论文作者的精调实现。",
+      "problem": "单视角渲染易掩盖几何、非刚体与误改缺陷；现有基准难兼顾工程精度与复杂 3D 场景，且硬编码校验易误拒不同建模风格。",
       "method": [
-        "从ALENEX/SEA/ESA(2024-26)162篇筛51任务，附PDF、固定源码与小样本。",
-        "按输出合法性与最优性独立判分，允许更换算法或语言重写，排除随机及I/O主导题。",
-        "独享物理核成对重复计时3-11轮取中位，新容器重建，用Repeat@τ评稳定提速。"
+        "基于 61 套工程档案建 67 任务（Build/Animate/Revise），45 个配起始工程。",
+        "提出 Bind-then-Probe，零评分部件绑定（62.5% 零 LLM）解耦命名差异。",
+        "执行 487 项 bpy 探针（96.4%）与 18 项 Dual-Ortho Form Audit。"
       ],
       "results": [
-        "GPT-6.1-Sol提速30.22×(96.1%)，Claude-Opus-5.5 20.50×(98.0%)。",
-        "42/51任务两模型均≥2次达2×均值提速，31任务在全部测试输入上均达2×。",
-        "34个无求解器替换C++/Rust题仍19.08×/19.32×；Kimi-K3.1-Pro 6.10×。"
+        "GPT-6.2 Sol 81.4% 领先（GPT-6.1 Sol 79.6%），最强模型全过仅 49.3%。",
+        "Build 6/8 模型现 20.5%–32.3% 断崖；刚体拉伸达56.4%，误损30.0%，避障0/8。",
+        "盲审形态一致率 90.0%、绑定准确率 97.1%；9 任务档案消融未提升总分。"
       ],
       "takeaways": [
-        "即使专家手写的C++/Rust算法代码仍有大空间，开放算法替换比局部微调潜力更大。",
-        "性能评测须用成对计时、新容器重建与Repeat@τ，防系统噪声和单输入偏置。"
+        "3D 智能体评测应解耦语义绑定与世界空间几何、运动学及回归测试，勿信单视角。",
+        "主瓶颈在跨视角 3D 一致性、刚体运动与非破坏性编辑执行，而非单纯读图。"
       ],
-      "limitations": "限单核CPU确定性任务，剔除GPU/省内存类；无Gurobi改用HiGHS/SCIP影响耗时。",
+      "limitations": "固定 harness 单次 pass@1 混杂工具差异；单 VLM 绑定在统一前缀压测仅 53.1%。",
       "basis": "fulltext"
     }
   },
   {
-    "title": "Rethinking Maintainability Evaluation for Agent-Generated Code: A Multi-Role, Multi-Maintainer Framework",
-    "sub_title": "papers · source=arxiv_cs_se · score=67.5",
-    "url_title": "rethinking-maintainability-evaluation-for-agent-generated-code-a-multi-role-mult",
+    "title": "Adaloom: A Self-Improving Autonomous Software Factory with Shared Context and Isolated Execution",
+    "sub_title": "papers · source=arxiv_cs_se · score=65.5",
+    "url_title": "adaloom-a-self-improving-autonomous-software-factory-with-shared-context-and-iso",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.45894",
+    "external_url": "https://arxiv.org/abs/2612.47494",
     "source_id": "arxiv_cs_se",
     "source_ids": [
       "arxiv_cs_se"
     ],
     "source_host": "arxiv.org",
     "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 67.5,
+    "published_at": "2026-12-31T05:00:00Z",
+    "first_seen_at": "2026-12-31T05:36:38Z",
+    "score": 65.5,
     "scores": {
-      "relevance": 95.0,
+      "relevance": 91.0,
       "popularity": 0.0,
       "freshness": 100.0,
       "impact": 0.0
     },
     "keywords": [],
     "topics": [
-      "评测基准",
       "编程智能体",
-      "代码生成"
+      "代码生成",
+      "测试与验证"
     ],
-    "summary_zh": "提出CarryBench多角色多维护者框架，跨四种语言评测智能体生成代码的可维护性。",
-    "reason_zh": "面向编程智能体代码维护性的核心评测基准。",
+    "summary_zh": "提出Adaloom自治软件工厂，结合人工审批门、micro-VM隔离与自改进机制打通全流程交付。",
+    "reason_zh": "核心构建端到端自治编程智能体与软件交付系统。",
     "relevance_source": "llm",
     "signals": [],
-    "summary": "Agent-generated code is often the starting point for later work. Functional correctness tests show whether the current task is done. They do not show how difficult the next task will be. Existing maintainability benchmarks usually measure one downstream activity, and most let an agent work on its own output, so the score mixes the artifact with the worker.…",
+    "summary": "We present Adaloom, an autonomous software factory that connects request intake, specification, implementation, testing, review and release around two human approval gates. Agents perform the work between the gates; people approve acceptance criteria and authorize changes. Successful end-to-end factory runs demonstrate the integration of these stages into a…",
     "authors": [
-      "Mo Chi",
-      "Aochuan Chen",
-      "Chenyi Zi",
-      "Peisong Wang",
-      "Zhitao Wang",
-      "Luyang Cao"
+      "Gopi Balasingam",
+      "Karnan Seevaratnam"
     ],
-    "author_count": 9,
+    "author_count": 2,
     "upvotes": 0,
     "likes": 0,
     "github_url": "",
     "github_stars": 0,
     "hf_url": "",
-    "arxiv_id": "2612.45894",
+    "arxiv_id": "2612.47494",
     "digest": {
-      "problem": "功能测试不反映后续维护难度，现有基准多测单一活动且混同产物与同一智能体；需解耦产物与维护者做多维评估。",
+      "problem": "企业软件交付中AI编程常现自报完成不可信、PII隐私外泄、无状态导致同类错误复发、缺可追溯证据链及开销失控，单靠模型升级难解决流程治理问题。",
       "method": [
-        "提CarryBench，冻结9模型在13个CLI案例(Python/Go/Rust/C++)的仓库产物。",
-        "固定DeepSeek V4 Flash/HY3/Kimi K2.7 Code(排自维护)分测三类维护性。",
-        "复用加空操作替换防暗中重写，测试加双盲重放校验，并对照静态内聚度LCOM_HS。"
+        "以两道人工门控串联交付：人工批Given/When/Then标准与合并；独立测试和评审禁改码。",
+        "工具与模型边界统一实施微虚拟机隔离、PromptGuard脱敏/注入筛查及调用前预算控制。",
+        "构建零token确定的共享结构上下文，沉淀按相关性与贝叶斯平滑复发权重排序的经验。"
       ],
       "results": [
-        "同维护者跨需求排名几乎无关，平均Kendall τa为+0.04/-0.02/-0.07(上限≤0.20)。",
-        "跨维护者一致性：复用token +0.49、复用率+0.46，可分析性+0.16，可测试性-0.02。",
-        "LCOM_HS与4项指标相关微弱且正负不一(ρ:-0.10/+0.18/-0.11/+0.21)，难作代理。"
+        "对比6款现有编程智能体产品43项能力(C01–C43)，Adaloom唯一全部满足。",
+        "内置PII护栏(C25)与结构化交接(C36)仅Adaloom验证；已完成双门控端到端运行。"
       ],
       "takeaways": [
-        "别用单一总分或静态内聚度评估生成代码可维护性，应按具体维护需求与维护者选型。",
-        "用空操作替换和双盲重放可防智能体走捷径，确保评测测到对原产物的真实依赖。"
+        "应把模型外围harness作为工程与信任单元，在工具边界强制执行隔离、预算与脱敏。",
+        "跨会话自进化可经经验库注入上下文实现，无需改模型权重，并由确定性工具判定通过。"
       ],
-      "limitations": "可测试性仅覆盖13个案例中的7个(12任务)；仅66/117个产物可算LCOM_HS；不给出统一总分。",
+      "limitations": "对比仅测能力覆盖而非速度/质量；量化收益、上下文节省与Appendix B消融尚未实测。",
+      "basis": "fulltext"
+    }
+  },
+  {
+    "title": "RSIBench: Can AI Agents Improve Their Own Harnesses?",
+    "sub_title": "papers · source=arxiv_cs_cl · score=65.4",
+    "url_title": "rsibench-can-ai-agents-improve-their-own-harnesses",
+    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
+    "external_url": "https://arxiv.org/abs/2612.41450",
+    "source_id": "arxiv_cs_cl",
+    "source_ids": [
+      "arxiv_cs_cl",
+      "hf_daily_papers"
+    ],
+    "source_host": "arxiv.org",
+    "category": "papers",
+    "published_at": "2026-12-25T05:00:00Z",
+    "first_seen_at": "2026-12-25T05:35:24Z",
+    "score": 65.4,
+    "scores": {
+      "relevance": 78.0,
+      "popularity": 69.4,
+      "freshness": 25.0,
+      "impact": 75.0
+    },
+    "keywords": [],
+    "topics": [
+      "编程智能体",
+      "评测基准"
+    ],
+    "summary_zh": "提出 RSIBench 基准，评测固定权重下 AI 智能体能否利用轨迹改进开源 Pi harness。",
+    "reason_zh": "评测智能体自我改进开源 harness，紧扣工具。",
+    "relevance_source": "llm",
+    "signals": [
+      "new_benchmark",
+      "open_source_code"
+    ],
+    "summary": "Recursive self-improvement (RSI) rests on a simple loop: an AI system improves itself, and each updated version repeats the process. As agent harnesses increasingly shape how language models use context, tools, and feedback, evolving those harnesses offers a plausible near-term way to realize this loop. But can today's agents improve their own harnesses? Do…",
+    "authors": [
+      "Yuxuan Zhang",
+      "Haoxiang Cao",
+      "Weicheng Gu",
+      "Weichu Xie",
+      "Hao Zhang",
+      "Yiwen Xie"
+    ],
+    "author_count": 62,
+    "upvotes": 204,
+    "likes": 0,
+    "github_url": "https://github.com/AgentExams/RSIBench",
+    "github_stars": 103,
+    "hf_url": "https://huggingface.co/papers/2612.41450",
+    "arxiv_id": "2612.41450",
+    "digest": {
+      "problem": "固定权重下演化 Agent Harness 是递归自改进的近端路径，但缺乏评估其能否延续改进及泛化至未见任务的基准。",
+      "method": [
+        "建 100 题 RSIBench（四域），均分 50 训练与 50 留出测试，保留原生验证器。",
+        "冻结权重，准许修改 Pi 的 18 个模块；用训练轨迹提议，达标则继承至下一轮。",
+        "7 模型×4 域各 5 轮（28 次），并做跨领域迁移、单模块消融及 Codex 对比。"
+      ],
+      "results": [
+        "7 模型留出均值 +3.75 pp（+0.55 至 +8.33）；Claude Opus 5 最高 +8.33。",
+        "GPT-5.5 Science 留出跌 8.33 pp；初分与提升几乎无关（ρ=-0.018）。",
+        "Terminal 仅改提示：Opus 5 +15.56、DeepSeek V4 Pro -4.44 pp。"
+      ],
+      "takeaways": [
+        "自演化 Harness 须经留出集与目标域独立验收，防训练集过拟合并关注迁移不对称。",
+        "同一模块改动对不同模型效果相反，工具链应按基座模型定制校验而非照搬通用提示。"
+      ],
+      "limitations": "缺固定 H0 提议基线与中间留出评估，难剥离递归贡献；每对仅单次搜索且每域仅 8–15 题。",
       "basis": "fulltext"
     }
   },
   {
     "title": "AutoSE: A Local-First Software Engineering Agent for Small Open-Weight Models",
-    "sub_title": "papers · source=arxiv_cs_se · score=67.4",
+    "sub_title": "papers · source=arxiv_cs_se · score=64.1",
     "url_title": "autose-a-local-first-software-engineering-agent-for-small-open-weight-models",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.41927",
@@ -933,11 +1931,11 @@
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 67.4,
+    "score": 64.1,
     "scores": {
       "relevance": 95.0,
       "popularity": 0.0,
-      "freshness": 79.4,
+      "freshness": 63.0,
       "impact": 40.0
     },
     "keywords": [
@@ -991,77 +1989,8 @@
     }
   },
   {
-    "title": "When Requirements Leave Choices Open: How Coding Agents Ask, Assume, and Implement",
-    "sub_title": "papers · source=arxiv_cs_se · score=67.0",
-    "url_title": "when-requirements-leave-choices-open-how-coding-agents-ask-assume-and-implement",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.46079",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 67.0,
-    "scores": {
-      "relevance": 94.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 0.0
-    },
-    "keywords": [
-      "coding agent",
-      "codebase"
-    ],
-    "topics": [
-      "编程智能体",
-      "评测基准"
-    ],
-    "summary_zh": "构建DClar-Bench，追踪编程智能体在50个模糊需求任务中的澄清、假设与实现。",
-    "reason_zh": "直接研究并评测编程智能体处理模糊需求的能力。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "Prior work has established that clarification can improve coding outcomes under ambiguous requirements. Yet existing evaluations provide limited evidence about how agents handle individual unresolved behavioral choices, which we call stakeholder decisions: which decisions they raise for clarification, which they silently resolve, and what they ultimately…",
-    "authors": [
-      "Kunyi Li",
-      "Long Wang",
-      "Sai Wu",
-      "Fangwen Mu",
-      "Xiu Tang",
-      "Jun Zhou"
-    ],
-    "author_count": 6,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.46079",
-    "digest": {
-      "problem": "需求常遗留未定行为选择，现有任务级评测看不清编码智能体何时追问、何时静默假设及下游实现是否偏离意图。",
-      "method": [
-        "以单个“干系人决策”为分析单元，刻画需求可见性、仓库确定性与错误后果严重度三要素。",
-        "从SWE-Bench Pro纯功能任务建DClar-Bench：11仓库50任务、95个有证据支撑的决策。",
-        "OpenHands测GPT-5.5/DeepSeek-V4-Flash/GLM-5.3-Flash追问到实现。"
-      ],
-      "results": [
-        "需求暴露决策面但未指定选项时仅GLM-5.3-Flash恢复率达61.7%，其余模型与可见性组合均低于40%。",
-        "仓库证据不足时追问显著增多，但对错误后果严重度不敏感，有先例时会压制高影响决策的追问。",
-        "DeepSeek/GLM澄清98.1%/94.2%；静默一致93.5%/81.0%，冲突8.3%/12.5%。"
-      ],
-      "takeaways": [
-        "瓶颈在获取未定决策而非实现，只看测试通过率会把“凑巧符合仓库先例”误当靠谱澄清。",
-        "AI编程工具应显式展示基于先例的假设，支持执行中追问并对高影响选择强制确认。"
-      ],
-      "limitations": "静默难分“未察觉”或“无需问”；仅选纯功能任务(补丁≤120KB)，未穷举所有合理追问。",
-      "basis": "fulltext"
-    }
-  },
-  {
     "title": "SUPACODER: A Biren GPU Kernel Agent with Execution-Feedback Reinforcement Learning",
-    "sub_title": "papers · source=arxiv_cs_lg · score=66.9",
+    "sub_title": "papers · source=arxiv_cs_lg · score=63.6",
     "url_title": "supacoder-a-biren-gpu-kernel-agent-with-execution-feedback-reinforcement-learnin",
     "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
     "external_url": "https://arxiv.org/abs/2612.42596",
@@ -1073,11 +2002,11 @@
     "category": "papers",
     "published_at": "2026-12-29T05:00:00Z",
     "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 66.9,
+    "score": 63.6,
     "scores": {
       "relevance": 95.0,
       "popularity": 0.0,
-      "freshness": 79.4,
+      "freshness": 63.0,
       "impact": 35.0
     },
     "keywords": [],
@@ -1121,981 +2050,6 @@
         "设参考源码抄袭零分惩罚并配变异测试评估器，可防RL刷分与数据泄露。"
       ],
       "limitations": "仅优化评测编译率与数值正确性，尚无执行速度奖励及跨算子迁移评估。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "webProgramBench: Can Coding Agents Reconstruct Live Applications from Scratch via Black-Box Interaction?",
-    "sub_title": "papers · source=arxiv_cs_se · score=66.9",
-    "url_title": "webprogrambench-can-coding-agents-reconstruct-live-applications-from-scratch-via",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.44359",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 66.9,
-    "scores": {
-      "relevance": 95.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 35.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "评测基准",
-      "编程智能体",
-      "代码生成"
-    ],
-    "summary_zh": "提出执行型基准 webProgramBench，评估编程智能体能否借黑盒交互从零复现真实应用。",
-    "reason_zh": "核心是面向端到端编程智能体的评测基准。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark"
-    ],
-    "summary": "Coding agents have recently achieved substantial progress in fixing bugs and implementing features within existing repositories, yet building complete real-world applications from scratch remains an open challenge. Existing software-development benchmarks assess only partial aspects of this capability through requirement-driven generation and…",
-    "authors": [
-      "Xuanwang Zhang",
-      "Yuteng Han",
-      "Xinyu Liu",
-      "Junze Zhu",
-      "Kaiyuan Peng",
-      "Yumeng Zhang"
-    ],
-    "author_count": 13,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.44359",
-    "digest": {
-      "problem": "现有编程基准多局限于修bug、脚手架补全或截图生成界面，易被前端mock投机通过，缺真实全栈应用黑盒重建的严谨可执行评测。",
-      "method": [
-        "含40个开源网站(6领域/16语言/18,510,582行)，隐藏源码仅给在线应用、端点与DB契约。",
-        "提出跨层可执行测试协议，经浏览器交互联合校验界面、HTTP与DB状态，防前端mock捷径。",
-        "四阶段自动化流水线生成并修复测试，另用Deep Research Agent维护黑名单防源码泄漏。"
-      ],
-      "results": [
-        "构建14,302条测试(均357.6/站)和526,229个断言，远超Vision2Web L3(28.2)。",
-        "黑名单含284,390条源码URL前缀；标准构建要求≥3轮迭代修复与≥70%验证覆盖率。",
-        "5个主流LLM均未在任何应用达95%跨层通过率，也无一完整重建任意网站。"
-      ],
-      "takeaways": [
-        "评估全栈生成须联合断言UI、HTTP与DB状态，单看视觉相似或局部测试易放过空壳实现。",
-        "前沿LLM仍缺跨层纵向集成与有状态工作流横向组合能力；联网评测须自动封禁源码路径。"
-      ],
-      "limitations": "任务仍提供端点与DB契约而非零信息黑盒；测试标准仅要求≥70%验证覆盖率且只收录通过用例。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "RSIBench: Can AI Agents Improve Their Own Harnesses?",
-    "sub_title": "papers · source=arxiv_cs_cl · score=66.7",
-    "url_title": "rsibench-can-ai-agents-improve-their-own-harnesses",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.41450",
-    "source_id": "arxiv_cs_cl",
-    "source_ids": [
-      "arxiv_cs_cl",
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-25T05:00:00Z",
-    "first_seen_at": "2026-12-25T05:35:24Z",
-    "score": 66.7,
-    "scores": {
-      "relevance": 78.0,
-      "popularity": 69.4,
-      "freshness": 31.5,
-      "impact": 75.0
-    },
-    "keywords": [],
-    "topics": [
-      "编程智能体",
-      "评测基准"
-    ],
-    "summary_zh": "提出 RSIBench 基准，评测固定权重下 AI 智能体能否利用轨迹改进开源 Pi harness。",
-    "reason_zh": "评测智能体自我改进开源 harness，紧扣工具。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark",
-      "open_source_code"
-    ],
-    "summary": "Recursive self-improvement (RSI) rests on a simple loop: an AI system improves itself, and each updated version repeats the process. As agent harnesses increasingly shape how language models use context, tools, and feedback, evolving those harnesses offers a plausible near-term way to realize this loop. But can today's agents improve their own harnesses? Do…",
-    "authors": [
-      "Yuxuan Zhang",
-      "Haoxiang Cao",
-      "Weicheng Gu",
-      "Weichu Xie",
-      "Hao Zhang",
-      "Yiwen Xie"
-    ],
-    "author_count": 62,
-    "upvotes": 204,
-    "likes": 0,
-    "github_url": "https://github.com/AgentExams/RSIBench",
-    "github_stars": 103,
-    "hf_url": "https://huggingface.co/papers/2612.41450",
-    "arxiv_id": "2612.41450",
-    "digest": {
-      "problem": "固定权重下演化 Agent Harness 是递归自改进的近端路径，但缺乏评估其能否延续改进及泛化至未见任务的基准。",
-      "method": [
-        "建 100 题 RSIBench（四域），均分 50 训练与 50 留出测试，保留原生验证器。",
-        "冻结权重，准许修改 Pi 的 18 个模块；用训练轨迹提议，达标则继承至下一轮。",
-        "7 模型×4 域各 5 轮（28 次），并做跨领域迁移、单模块消融及 Codex 对比。"
-      ],
-      "results": [
-        "7 模型留出均值 +3.75 pp（+0.55 至 +8.33）；Claude Opus 5 最高 +8.33。",
-        "GPT-5.5 Science 留出跌 8.33 pp；初分与提升几乎无关（ρ=-0.018）。",
-        "Terminal 仅改提示：Opus 5 +15.56、DeepSeek V4 Pro -4.44 pp。"
-      ],
-      "takeaways": [
-        "自演化 Harness 须经留出集与目标域独立验收，防训练集过拟合并关注迁移不对称。",
-        "同一模块改动对不同模型效果相反，工具链应按基座模型定制校验而非照搬通用提示。"
-      ],
-      "limitations": "缺固定 H0 提议基线与中间留出评估，难剥离递归贡献；每对仅单次搜索且每域仅 8–15 题。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Discovering Efficient Formulas from Code World Models",
-    "sub_title": "papers · source=arxiv_cs_ai · score=66.3",
-    "url_title": "discovering-efficient-formulas-from-code-world-models",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.47064",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai",
-      "arxiv_cs_lg",
-      "hf_daily_papers"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 66.3,
-    "scores": {
-      "relevance": 78.0,
-      "popularity": 9.0,
-      "freshness": 100.0,
-      "impact": 55.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "代码生成",
-      "编程智能体"
-    ],
-    "summary_zh": "针对编程智能体生成的Three.js/GLSL物理代码，发掘高效闭式公式替代数值循环。",
-    "reason_zh": "聚焦编程智能体生成的着色器物理仿真代码优化。",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code",
-      "sota"
-    ],
-    "summary": "Frontier coding agents increasingly build interactive three-dimensional worlds, games, and procedural videos as standalone single-file HTML programs in Three.js, WebGL2, and OpenGL Shading Language (GLSL). Without external asset files or precomputed lookup textures, these world modeling codes simulate classical, quantum, and relativistic physical laws…",
-    "authors": [
-      "Kai Ruan",
-      "Hao Sun"
-    ],
-    "author_count": 2,
-    "upvotes": 1,
-    "likes": 0,
-    "github_url": "https://github.com/x66ccff/code-world-formulas",
-    "github_stars": 0,
-    "hf_url": "https://huggingface.co/papers/2612.47064",
-    "arxiv_id": "2612.47064",
-    "digest": {
-      "problem": "零资产单 HTML 3D 世界缺乏查找表，编程模型常生成粗粒度数值循环，导致着色器算力高昂且产生条带、阶梯与漂移。",
-      "method": [
-        "抓取 3,183 个单 HTML 世界，建含 8 领域 32 物理内核与高精度连续参考求解器的基准。",
-        "提取无量纲不变量并用最近邻充分性测试剪枝有损坐标，沿奇异边界主动采样后做符号回归。",
-        "叠加 FP32 边界校验与区间算术认证无极点，剥离常数存入符号记忆库支持跨仓库迁移。"
-      ],
-      "results": [
-        "32 内核 ALU 几何均值降 23.3×，FP64/FP32 均 76.74 dB，极点安全率 100%。",
-        "7/8领域居首，超Classical(52.36)/LLM-SR(52.56)/Raw SR(41.29)。",
-        "18 个离散受限内核提速增准，黑洞光偏转 4,480→22 ALU，33.85→84.79 dB。"
-      ],
-      "takeaways": [
-        "编写实时 WebGL/GLSL 物理着色器宜做无量纲化与防抵消改造，用闭式近似替代昂贵循环。",
-        "符号回归生成着色器代码需叠加 FP32 校验与区间无极点检测，防止极点崩溃或数值溢出。"
-      ],
-      "limitations": "部分过迭代内核低于原循环上限；Thermal 略逊 LLM-SR（78.82 对 78.94）。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "CANVAS: Exploring LLM-Assisted Model-Driven Engineering for Transactional Business Logic",
-    "sub_title": "papers · source=arxiv_cs_se · score=65.5",
-    "url_title": "canvas-exploring-llm-assisted-model-driven-engineering-for-transactional-busines",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.46038",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 65.5,
-    "scores": {
-      "relevance": 91.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 0.0
-    },
-    "keywords": [
-      "coding agent",
-      "code generation"
-    ],
-    "topics": [
-      "编程智能体",
-      "代码生成",
-      "开发者与工具研究"
-    ],
-    "summary_zh": "微信支付提出CANVAS，将UML设计转为分步工作区引导SGCA实现事务业务逻辑。",
-    "reason_zh": "工业界LLM驱动MDE与编程智能体代码生成。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "Preserving design knowledge in explicit artifacts supports a shared understanding of software systems and provides a foundation for their continued evolution. Model-Driven Engineering (MDE) gives these artifacts a direct role in implementation, but generating detailed business logic requires substantial modeling and tooling support. We present CANVAS, an…",
-    "authors": [
-      "Kunyi Li",
-      "Zhitao Wang",
-      "Long Wang",
-      "Sai Wu",
-      "Luyang Cao",
-      "Ziming Liu"
-    ],
-    "author_count": 10,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.46038",
-    "digest": {
-      "problem": "vibe coding使设计决策分散在对话中，传统MDE又建模门槛高；微信支付探索用LLM辅助MDE生成可审查事务逻辑。",
-      "method": [
-        "扩展Enhanced UML：类图绑定DDD概念约束，时序图挂规则表(转DRL)与自动数据依赖边。",
-        "确定性模板将设计与框架知识库渲染为分步工作区(含C++骨架等6类文件)，无需额外LLM推理。",
-        "设计SGCA精简工具集及选择性上下文裁剪，达200K窗口60%时由模型自选剔除冗余结果。"
-      ],
-      "results": [
-        "15个C++线上handler(128单测覆盖92.7%规则)上，Enhanced UML跨多框架正确率高。",
-        "较自然语言制品，Enhanced UML有更高观察CPR与更低token；内测516张时序图接纳309张。",
-        "两handler消融中，选择性裁剪在Sonnet下显著省token，在Opus下开销相近，正确率互有高低。"
-      ],
-      "takeaways": [
-        "分步工作区配确定性装配可免除全仓搜索，让业务规则与契约显式沉淀以便审查与复用。",
-        "按时间压缩易丢弃早期API契约，由模型按需删冗余是替代方案但效果因模型而异。"
-      ],
-      "limitations": "离线未计UML建模耗时，接纳指保留待改而非直接上线；未完全融入生产且代码基准不开源。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "BenchAudit: Auditing Construct Validity and Oracle Reliability in App-Generation Benchmarks",
-    "sub_title": "papers · source=arxiv_cs_ai · score=65.0",
-    "url_title": "benchaudit-auditing-construct-validity-and-oracle-reliability-in-app-generation-",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.45996",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 65.0,
-    "scores": {
-      "relevance": 90.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 0.0
-    },
-    "keywords": [
-      "test case"
-    ],
-    "topics": [
-      "评测基准",
-      "编程智能体",
-      "测试与验证"
-    ],
-    "summary_zh": "提出 BenchAudit 审计协议，系统检验应用生成基准的构念效度、判定器可靠性与分数聚合规则。",
-    "reason_zh": "核心聚焦 AI 应用生成基准与预言机审计。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "Large language model (LLM) agents increasingly generate complete applications from natural-language requirements, and multi-dimensional benchmarks rank these agents by aggregating scores over success, quality, experience, stability, aesthetics, and backend completeness. However, the actual measurement of each dimension is rarely verified: dimensions may…",
-    "authors": [
-      "Xikai Yang",
-      "Xuan Liu",
-      "Dong Sun",
-      "Wenyang Wu",
-      "Hongbo Bi",
-      "Lingtao Kong"
-    ],
-    "author_count": 7,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.45996",
-    "digest": {
-      "problem": "多维应用生成基准聚合多项指标给 LLM 智能体排名，但少有研究验证维度定义、评判可靠性与规则敏感性，易测错能力并误导选型。",
-      "method": [
-        "提出 BenchAudit，从源码重建评分公式，拆分概念对齐、评判可靠性和规则敏感性三项审计。",
-        "用字节级归档提示词对历史帧和截图做重复与跨模型重评，量化判官波动、一致性及断言可判定性。",
-        "在固定证据上用 10 种聚合规则重算排名并做 bootstrap，提炼 P1–P5 校准协议，免重跑智能体。"
-      ],
-      "results": [
-        "2,119/2,119 退化为生成启动门控；1,906 满分中 98.6% 业务失败，均值 43.3%。",
-        "美学 ICC 归档 0.98 降至发布 0.90；5 判官选 3 榜首，22% 逐字总分偏离细则。",
-        "7 条不可判定断言全误过；34 样本 5 智能体榜首反转，成功率榜首仅 49.1% 抽样独居。"
-      ],
-      "takeaways": [
-        "使用基准前应核查评分源码与分母，区分缺失测量与零分，并排查跨步断言是否有足够截图证据。",
-        "多维榜单不宜只看单一总分，需固定评判提示词并检验聚合规则敏感性，避免规则决定胜出者。"
-      ],
-      "limitations": "语料非随机（fastapp 占 1,796 条且 Web 偏多）；配对队列仅 34 样本且难度偏高。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Tell Only What You Know: An Empirical Study of How Coding-Agent Harnesses Report Interrupted Tool Calls",
-    "sub_title": "papers · source=arxiv_cs_se · score=65.0",
-    "url_title": "tell-only-what-you-know-an-empirical-study-of-how-coding-agent-harnesses-report-",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.46686",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 65.0,
-    "scores": {
-      "relevance": 90.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 0.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "测试与验证",
-      "开发者与工具研究"
-    ],
-    "summary_zh": "用HarnessCheck实证研究编程智能体框架如何报告中断工具调用并提出记录原则。",
-    "reason_zh": "直接研究编程智能体框架的工具调用容错机制。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "Coding agents run tool calls with side effects: deploying services, calling paid APIs, or sending email. When a stop, crash, or timeout interrupts a call, the resumed model initially sees only what the execution harness recorded. Because an interrupted call may finish or keep running unseen, what happened, what the harness knows, and what it reports can…",
-    "authors": [
-      "Shuyang Xie",
-      "Shuxiao Xie",
-      "Dezhi Ran",
-      "Wei Yang",
-      "Tao Xie"
-    ],
-    "author_count": 5,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.46686",
-    "digest": {
-      "problem": "编程智能体中断带副作用工具调用时，harness 常丢记录或无依据报错，诱发恢复后的模型重复执行或误报未运行。",
-      "method": [
-        "区分世界状态、harness 认知与汇报三层，提出派发前落盘、恢复保留且仅汇报已知信息的原则。",
-        "构建无模型测试床 HarnessCheck，自动化覆盖信号停止、崩溃、并行、远程 MCP 等 16 类中断。",
-        "最小修复保留调用历史，用告知结果未知、可能仍在运行并建议先查状态的提示替代泛化报错。"
-      ],
-      "results": [
-        "15 款 harness（16 版）全违规，144/226 场景不合格（S78/W33/∘33，82 通过）。",
-        "跨 5 个 harness 与 5 模型家族，最小修复将主要重复副作用从 203/315 降至 11/314。",
-        "抽样 91 条 Issue 中 26 条报此类故障；远程 MCP 加状态查询工具后消除早期重复。"
-      ],
-      "takeaways": [
-        "智能体 harness 应先落盘再执行工具，中断后勿臆测失败或拒绝，需明确提示可能仍在运行。",
-        "远程长耗时 MCP 工具除如实报错外，还需提供状态查询接口供模型恢复时核实执行进度。"
-      ],
-      "limitations": "主样本分阶段招募非随机；单组 15 次运行功效有限，部分汇总属描述性统计。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Agent as a Bench: What Do AI-Generated Tests Contribute to Evaluation?",
-    "sub_title": "papers · source=arxiv_cs_se · score=64.9",
-    "url_title": "agent-as-a-bench-what-do-ai-generated-tests-contribute-to-evaluation",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.41635",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 64.9,
-    "scores": {
-      "relevance": 91.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 35.0
-    },
-    "keywords": [
-      "humaneval",
-      "mbpp"
-    ],
-    "topics": [
-      "测试与验证",
-      "评测基准",
-      "编程智能体"
-    ],
-    "summary_zh": "提出评估 AI 生成测试增益与检错能力的协议，在 HumanEval 与 MBPP+ 上检验智能体所生成测试。",
-    "reason_zh": "核心研究智能体生成代码测试及其评测价值。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark"
-    ],
-    "summary": "When one AI system writes tests for code produced by another, how can we tell whether to trust those tests? A test that catches a bug during development may miss a different bug in the next program. We propose a protocol for measuring what generated tests add to the full benchmark suite and which known errors they still catch with fewer inputs. An agent…",
-    "authors": [
-      "Fengshuo Liu",
-      "Zeyuan Wang",
-      "Jing Wang",
-      "Lie Luo",
-      "Ying Liu",
-      "Ruize Sun"
-    ],
-    "author_count": 8,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.41635",
-    "digest": {
-      "problem": "AI为其他程序编写测试时，开发期能抓错不代表对新代码有效，也缺区分“补漏检”与“短套件保检出”的严谨评估协议。",
-      "method": [
-        "用GPT-5.6-Luna据失败见证与CodeGen-6B反馈生成并修订采样器，测目标前冻结输入。",
-        "分开衡量Complementation(过完整套件仍答错)与Compression(同预算留存率)。",
-        "用任务级bootstrap与未决上下界报不确定性，并迁移至MBPP+和2026 USACO验证。"
-      ],
-      "results": [
-        "HumanEval 162题：New@32 21.23%→21.97%，接受检查占0.50点。",
-        "漏检：HumanEval开发集确认1错、固定120例0错；MBPP+负分数揭1+6例错。",
-        "8输入：CodeLlama上C8抓5/6胜随机3与贪心4，开发集9/18逊二者14/18。"
-      ],
-      "takeaways": [
-        "新增测试须证过全套件程序违背规范；缩短套件须同预算对比并报各自漏检项。",
-        "开发期表现未必泛化：C8对CodeLlama的优势全来自单题HE124，开发集反逊基线。"
-      ],
-      "limitations": "开发集17例未决、任务少致区间宽；规范判定含AI辅助，静态去重不证语义独立。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "FlashCodeReview: Efficient Agentic Code Review with Breadth-First Reasoning",
-    "sub_title": "papers · source=arxiv_cs_se · score=64.9",
-    "url_title": "flashcodereview-efficient-agentic-code-review-with-breadth-first-reasoning",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.45092",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_cl",
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 64.9,
-    "scores": {
-      "relevance": 95.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 15.0
-    },
-    "keywords": [
-      "code review",
-      "code generation",
-      "pull request"
-    ],
-    "topics": [
-      "代码评审",
-      "编程智能体"
-    ],
-    "summary_zh": "提出 FlashCodeReview 系统，采用广度优先推理高效审查代码变更及相关依赖。",
-    "reason_zh": "核心贡献为广度优先推理的智能体代码评审。",
-    "relevance_source": "llm",
-    "signals": [
-      "sota"
-    ],
-    "summary": "Code review is essential for ensuring software quality, which yet usually incurs substantial token consumption and time overhead. Most code review agents follow the paradigm of depth-first reasoning commonly adopted in code generation, where code is constructed incrementally through successive generation steps. However, code review operates on fixed code…",
-    "authors": [
-      "Xuning He",
-      "Zibin Feng",
-      "Qingyuan Shi",
-      "Anping Su",
-      "Binghuan Wang",
-      "Yu Wu"
-    ],
-    "author_count": 8,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.45092",
-    "digest": {
-      "problem": "AI已起草超40% GitHub PR，而现有深度优先评审智能体耗时高且易状态漂移，大量检索轮次无新证据却耗尽时间与token。",
-      "method": [
-        "改用广度优先推理：按功能分组变更文件，事前依据diff与符号预取局部窗口、定义及调用点。",
-        "General与Scenario双智能体并行查缺陷与回归，缺证据时各限1批并行Git读取后核验。",
-        "提出System Graph三层行级依赖图量化证据覆盖与无关行，并给出充分性等理论引理。"
-      ],
-      "results": [
-        "F1超OpenCodeReview：31.03/48.20/45.59对28.81/41.30/45.49%。",
-        "快3.0–7.3×、省94.7–95.4% token；60s完成147/151(97.4%)对21/151。",
-        "跨5模型省59.6–95.4% token(4升1平)；SA在15.2% PR补检胜常规4.0%。"
-      ],
-      "takeaways": [
-        "PR变更已知，评审应预取依赖并并行核验，避免ReAct式多轮串行检索触发状态漂移。",
-        "叠加新旧行为回归视角比重复同质评审更易补漏检，配合代码核验去重兼顾召回与延迟。"
-      ],
-      "limitations": "w/ SA在AACR上F1低于无SA(31.03%对33.02%)，Qwen4-Max与基线持平。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Data Compression via Coding Agents",
-    "sub_title": "papers · source=arxiv_cs_ai · score=64.4",
-    "url_title": "data-compression-via-coding-agents",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.43157",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai",
-      "arxiv_cs_lg"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 64.4,
-    "scores": {
-      "relevance": 86.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 55.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "代码生成"
-    ],
-    "summary_zh": "由编程智能体为单文件合成独立解压程序，在 42/49 文件上优于 18 种顶尖压缩器组合。",
-    "reason_zh": "用编程智能体合成解压程序，高相关特色应用。",
-    "relevance_source": "llm",
-    "signals": [
-      "open_source_code",
-      "sota"
-    ],
-    "summary": "We present a new data compression paradigm, where an autonomous coding agent synthesizes a self-contained decompressor program directly from the input file. Across 50 files including the complete Canterbury and Silesia corpora, real-world science, systems, and media, and new late-2026 files, our method beats a strong oracle that selects the best of 18…",
-    "authors": [
-      "Yaniv Leviathan"
-    ],
-    "author_count": 1,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.43157",
-    "digest": {
-      "problem": "通用统计压缩器难捕捉文件全局生成结构与冗余表示，手工定制压缩器又依赖专家，需自动合成结构化无损解压程序。",
-      "method": [
-        "离线智能体(Gemini 4 Neon)在时限内探索数据并合成位级精确解压程序，封为.kolm格式。",
-        "50B文件头(含SHA-256)、解码代码与载荷全计入体积，于44.1MB固定运行时沙盒校验。",
-        "单旋钮时间预算(10min–4h)控强度，4h/32GB下对比18类50+配置SOTA Oracle。"
-      ],
-      "results": [
-        "49真实文件赢42(≥25KB 42/45)，体积降23.7%(39.0→29.7MB)，解压快5.1×。",
-        "Silesia赢11/12至21.89MB，较Oracle(27.94MB)小21.6%、快4.7×。",
-        "Post-2026赢12/14(-35.0%，快5.0×)；三档模型胜场1/49升至42/49。"
-      ],
-      "takeaways": [
-        "智能体可逆向生成规律(osdb 17,270×)、解包APK/PDF去重，适合一次压缩多次分发。",
-        "可在示例文件上合成零LLM成本可复用解码器，但执行不可信归档必须强制沙盒隔离。"
-      ],
-      "limitations": "压缩耗时长且用远端LLM，不适实时流；小文件受约100B开销拖累；需沙盒及固定运行时。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Solo or Spawn: Do Coding Agents Delegate When It Pays Off?",
-    "sub_title": "papers · source=arxiv_cs_se · score=64.4",
-    "url_title": "solo-or-spawn-do-coding-agents-delegate-when-it-pays-off",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.41716",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_cl"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 64.4,
-    "scores": {
-      "relevance": 90.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 35.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "评测基准",
-      "程序修复"
-    ],
-    "summary_zh": "提出15个 CI 修复任务的 Solo or Spawn 基准，评估8套编程智能体的子智能体委派效益。",
-    "reason_zh": "聚焦编程智能体任务委派决策与评测基准。",
-    "relevance_source": "llm",
-    "signals": [
-      "new_benchmark"
-    ],
-    "summary": "Coding systems equipped with modern coding harnesses can delegate work to subagents. However, during task execution, developers have little visibility into whether delegation occurs or whether dividing the work actually saves time or money. We introduce Solo or Spawn (SoS), a small benchmark for evaluating delegation decisions across fifteen continuous…",
-    "authors": [
-      "Xingdi Yuan",
-      "Zhengyan Shi"
-    ],
-    "author_count": 2,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.41716",
-    "digest": {
-      "problem": "编程智能体可自主委派子智能体，但仅看测试通过率无法判断分工是否真省时省钱，开发者难察觉错失的并行收益或重复浪费。",
-      "method": [
-        "构建SoS基准：15个Python CI修复任务(含单命令陷阱)，评测8个模型与harness组合。",
-        "对比自主Free、单干Solo与预设4 worker Spawn；用record time消除抢核干扰。",
-        "耗时翻倍或成本4×扣至0分；另测Asked、harness指令、推理强度及ARVO崩溃分类。"
-      ],
-      "results": [
-        "5个Free全过系统仅26.3–60.6分，均有耗时或成本可减半而不增另一项的任务。",
-        "GPT-6.2 Sol Solo 70.9对43.1；Opus 5.5 Spawn 78.8对60.6。",
-        "Asked令Opus 5.5仅1/3题降实耗(-22%)；单bug令Codex成本升1.5–2.9×。"
-      ],
-      "takeaways": [
-        "催促多用子智能体常仅推高委派率与成本未必提速；应先看测试输出再决定是否并行拆分。",
-        "harness委派指令显著改变同一模型行为(如Codex默认禁止)，选型评测须绑定二者。"
-      ],
-      "limitations": "仅4个Python项目15任务且部分修复或已熟悉；未消除额外核心对worker行为的影响。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "AgenticOps: Accepting the Work of Coding Agents on Evidence, Not Agreement",
-    "sub_title": "papers · source=arxiv_cs_se · score=64.0",
-    "url_title": "agenticops-accepting-the-work-of-coding-agents-on-evidence-not-agreement",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.45715",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-30T05:00:00Z",
-    "first_seen_at": "2026-12-30T05:35:17Z",
-    "score": 64.0,
-    "scores": {
-      "relevance": 88.0,
-      "popularity": 0.0,
-      "freshness": 100.0,
-      "impact": 0.0
-    },
-    "keywords": [
-      "coding agent",
-      "codebase"
-    ],
-    "topics": [
-      "编程智能体",
-      "代码评审",
-      "测试与验证"
-    ],
-    "summary_zh": "提出AgenticOps实践，依据独立于智能体的外部证据而非共识来验收合并其代码。",
-    "reason_zh": "聚焦编程智能体产出验收与合并机制，高度相关。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "As coding agents take on entire software projects, organizations must decide when to merge their work. A mistaken decision can introduce defects into a shared codebase and turn faulty implementations into positive examples for training future agents. Prior work on AgentOps has focused on tracing agent behavior and diagnosing failures. A trace can show that…",
-    "authors": [
-      "Yongyao Duan",
-      "Xiangzhen Gan",
-      "Peng Luo",
-      "Da Lei",
-      "Zhihong Wang",
-      "Fang Chen"
-    ],
-    "author_count": 7,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.45715",
-    "digest": {
-      "problem": "编程智能体常靠自写或同伴测试验收，但同源模型会犯同样误解，易放行缺陷代码且污染后续训练数据。",
-      "method": [
-        "提出 AgenticOps 六要求（R1–R6），将验收依据外置于智能体控制外，分离评审发现与审批权。",
-        "构建 Scion 与 CSGClaw，用短租约、fencing token 与提交检查点管理交接，防过期误合。",
-        "对比 Divide 与 Select 团队流程，并映射至 Git、Issue 与受保护分支 CI 的等价实现。"
-      ],
-      "results": [
-        "21 份实现中 14 份过自测，仅 1 份全过隐藏测(4崩溃)；累计 16/24 仅 1 份。",
-        "15 组配对中 9 组同伴测试偏爱低分实现；受控实验未见团队优于等 token 单智能体。",
-        "6 周可选分支 297/380 无审批无评审即合；过期测试旧 token/commit 均拒。"
-      ],
-      "takeaways": [
-        "自写与同伴测试只宜用于发现缺陷，合并门禁须依赖外部不可写测试、分支保护与人工审批。",
-        "可用 Issue 租约计数、独立会话写测及评审轮次上限，在现有 Git/CI 中落地核心管控。"
-      ],
-      "limitations": "项目少且单次运行，共享账号仅靠提示词隔离角色；日志未隔离审批的因果效应。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "EVOTEST: Self-Evolving Agent for Test Suite Generation with Repository Context",
-    "sub_title": "papers · source=arxiv_cs_se · score=63.9",
-    "url_title": "evotest-self-evolving-agent-for-test-suite-generation-with-repository-context",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.42872",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 63.9,
-    "scores": {
-      "relevance": 93.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 15.0
-    },
-    "keywords": [
-      "test generation"
-    ],
-    "topics": [
-      "测试与验证",
-      "编程智能体"
-    ],
-    "summary_zh": "提出自演化智能体 EVOTEST，结合仓库结构抽象与覆盖率反馈实现闭环测试套件生成。",
-    "reason_zh": "核心贡献是仓库级自主测试生成智能体。",
-    "relevance_source": "llm",
-    "signals": [
-      "sota"
-    ],
-    "summary": "Large Language Models (LLMs) have demonstrated significant potential in autonomous software engineering, yet test suite generation with repository context remains challenging due to structural blindness, coarse-grained feedback, and repeated failures. To address these limitations, we propose EVOTEST, a self-evolving agent that formulates test generation as…",
-    "authors": [
-      "Shuai Liu",
-      "Chang Sun",
-      "Xiaoyu Zhang",
-      "Ruite Fei",
-      "Chenwei Tian",
-      "Tianlin Li"
-    ],
-    "author_count": 8,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.42872",
-    "digest": {
-      "problem": "仓库级测试生成面临隐式依赖幻觉、粗粒度反馈难破瓶颈及跨任务重复踩坑三大难题，影响覆盖率与回归缺陷发现。",
-      "method": [
-        "AST单遍提取目标文件接口、非标库依赖与异常约束，去除函数体以减少幻觉导入和无效调用。",
-        "将未覆盖行映射回支配它的控制流条件，生成结构化探索报告，把覆盖率转为可执行探索目标。",
-        "引入经验记忆系统，在任务间持续总结并复用仓库测试约定与已验证排错轨迹，避免重复试错。"
-      ],
-      "results": [
-        "TestGenEval-Lite Any Pass@1为90.00%，超TestForge 16.25点。",
-        "行覆盖69.31%(+10.56点)；RepoExploreBench分支63.58%最优。",
-        "Django例覆盖93.37%，超Zero-shot(45.86%)与TestForge(64.09%)。"
-      ],
-      "takeaways": [
-        "先注入静态接口约束再将未覆盖行转为控制流前置条件，比原始覆盖率数字更能驱动测试深化。",
-        "仓库fixture与初始化错误高度重复，跨任务沉淀已验证排错记忆可显著降低试错成本。"
-      ],
-      "limitations": "静态提取器看不到monkey-patching或metaclass等动态运行时绑定。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "Teaching Coding Agents Engineering Judgment",
-    "sub_title": "papers · source=arxiv_cs_se · score=63.9",
-    "url_title": "teaching-coding-agents-engineering-judgment",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.42393",
-    "source_id": "arxiv_cs_se",
-    "source_ids": [
-      "arxiv_cs_se",
-      "arxiv_cs_ai",
-      "arxiv_cs_lg"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 63.9,
-    "scores": {
-      "relevance": 96.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 0.0
-    },
-    "keywords": [
-      "coding agent",
-      "terminal-bench",
-      "codebase"
-    ],
-    "topics": [
-      "编程智能体",
-      "模型训练与推理",
-      "训练数据"
-    ],
-    "summary_zh": "在真实代码库任务与专家细则上用 RL 后训练 GLM-5.3，培养超越通过测试的工程判断力。",
-    "reason_zh": "核心研究编程智能体的强化学习后训练。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "Coding agents are trained and graded mostly on whether their code passes tests. Much of what separates a senior engineer from a capable one happens around the code: questioning a requirement nobody confirmed, covering the case a request implies and reporting only what was checked. We ask whether that judgment can be trained. We post-train GLM-5.3 with…",
-    "authors": [
-      "Sushant Mehta",
-      "Nick Heiner",
-      "Edwin Chen"
-    ],
-    "author_count": 3,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.42393",
-    "digest": {
-      "problem": "编码Agent多以测试通过为目标，但质疑错误前提、补全隐含需求与如实汇报等工程判断难以靠测试训练。",
-      "method": [
-        "用End-to-End SE数据集(2,209任务取1,838训练，73库，58,799条标准)做RL。",
-        "GPT-6.2 Sol读完整轨迹并可运行代码逐条判分，按严重度加权算标量奖励。",
-        "GLM-5.3上训练rank-32 LoRA 40步，用无标准差归一化REINFORCE配修正项。"
-      ],
-      "results": [
-        "sudo L7 pass@1由14.4%升至30.3%；DeepSWE由66.9%升至75.2%。",
-        "Terminal-Bench 4由34.8%升至59.1%；57配对增17失1(p=1.4e-4)。",
-        "Terminal-Bench 4配对非软件40题过数14升至26，新过17题中13题非软件。"
-      ],
-      "takeaways": [
-        "主意图加避坑项与严重度惩罚的专家rubric，可直接奖励测试盲区里的工程判断力。",
-        "让评审比对完整轨迹与最终报告，能促使Agent质疑假设、补齐隐含要求并在交付前核验。"
-      ],
-      "limitations": "依赖GPT-6.2 Sol评审与专家rubric；配对分析仅57/66与112/113题且由LLM读。",
-      "basis": "fulltext"
-    }
-  },
-  {
-    "title": "AfterSWE: What Coding Agents Leave Behind",
-    "sub_title": "papers · source=arxiv_cs_ai · score=63.4",
-    "url_title": "afterswe-what-coding-agents-leave-behind",
-    "top_image": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32?auto=format&fit=crop&w=1200&q=80",
-    "external_url": "https://arxiv.org/abs/2612.41689",
-    "source_id": "arxiv_cs_ai",
-    "source_ids": [
-      "arxiv_cs_ai"
-    ],
-    "source_host": "arxiv.org",
-    "category": "papers",
-    "published_at": "2026-12-29T05:00:00Z",
-    "first_seen_at": "2026-12-29T17:36:20Z",
-    "score": 63.4,
-    "scores": {
-      "relevance": 95.0,
-      "popularity": 0.0,
-      "freshness": 79.4,
-      "impact": 0.0
-    },
-    "keywords": [
-      "coding agent"
-    ],
-    "topics": [
-      "编程智能体",
-      "评测基准"
-    ],
-    "summary_zh": "提出 AfterSWE 基准，量化编程智能体在开放需求下擅改 CLI 与默认行为的副作用。",
-    "reason_zh": "核心 AI 编程评测，直击智能体改动副作用。",
-    "relevance_source": "llm",
-    "signals": [],
-    "summary": "A coding agent asked to make a list easier to search might add a filter, change the default sort order, or do both. While all three approaches could pass the tests, they may add options or change default behavior in ways the user never explicitly requested. We study this phenomenon with AfterSWE, a benchmark that measures how much a command-line interface…",
-    "authors": [
-      "Xingdi Yuan",
-      "Zhengyan Shi"
-    ],
-    "author_count": 2,
-    "upvotes": 0,
-    "likes": 0,
-    "github_url": "",
-    "github_stars": 0,
-    "hf_url": "",
-    "arxiv_id": "2612.41689",
-    "digest": {
-      "problem": "开放需求下，编码Agent即便通过测试也常擅自新增CLI选项或改默认输出，破坏兼容并增维护成本。",
-      "method": [
-        "基于29个开源CLI工具构造116个开放请求与窄请求对照，无须参考补丁或LLM评审。",
-        "对比help文本与固定probe输出/退出码，自动统计新增接口条目与既有行为变化。",
-        "筛多变更率≥30%的40题作AfterSWE(每题5次共200轮)，按min(1,k_t/d_r)计分。"
-      ],
-      "results": [
-        "4,640轮开放请求26%有≥2变更(Py 42%/他10%)；1,840轮窄请求0.5%。",
-        "GPT-6.1 Terra 65.9(交付97%)；Qwen3.8-Flash 35.8(交付99%)。",
-        "Haiku 5.5/Sol/Qwen3.8-Flash均过198/200，≥4变更22/50/105次。"
-      ],
-      "takeaways": [
-        "交付率同为99.0%的系统范围蔓延差异巨大，选型需结合变更数与既有调用变动率。",
-        "收窄需求可将多变更率从26%压到0.5%，开发中应明确边界并审查新增选项及默认输出。"
-      ],
-      "limitations": "任务自拟且34/40为Python，不判需求完成度；Agent可改测试且部分变化会漏检。",
       "basis": "fulltext"
     }
   }
