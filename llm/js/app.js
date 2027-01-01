@@ -1777,7 +1777,7 @@
       } else {
         var labMeta = guide.getLabMeta(labId);
         var title = labMeta ? (labMeta.code + ' · ' + labMeta.title) : labId;
-        var summary = labMeta ? labMeta.summary : '交互式量化工程实验组件将在后续里程碑挂载至此槽位。';
+        var summary = labMeta ? labMeta.summary : '交互式工程实验组件正在加载。';
         el.innerHTML =
           '<div class="lab-placeholder">' +
           '<div class="lab-placeholder-head">' +
@@ -2355,14 +2355,14 @@
     return [
       '<div class="chapter-body">',
       '  <div class="callout callout-info">',
-      '    <p class="callout-title">章节结构已就绪 · 深度正文即将载入</p>',
+      '    <p class="callout-title">章节目录已就绪 · 正文正在加载</p>',
       '    <p>' + esc(item.summary) + '</p>',
       '  </div>',
       '  <h2 id="chapter-outline">本章核心大纲与涵盖机制</h2>',
       '  <ul>' + topicsHtml.join('') + '</ul>',
       labsHtml.length ? '  <h3 id="chapter-labs">本章配套交互实验槽位</h3>\n' + labsHtml.join('\n') : '',
       '  <h2 id="chapter-roadmap">延伸入口与快速跳转</h2>',
-      '  <p>您可以先阅读 <a href="#overview">课程导读与统一工程栈</a> 建立全局心智模型，或前往 <a href="#labs">交互式工程实验室</a> 与 <a href="#references">参考文献与李博杰原著致谢</a> 查阅核心论文索引。</p>',
+      '  <p>可以先从 <a href="#overview">课程导读与统一工程栈</a> 了解全站结构与核心概念，或前往 <a href="#labs">交互式工程实验室</a> 与 <a href="#references">参考文献与李博杰原著致谢</a> 查阅核心论文索引。</p>',
       '</div>'
     ].join('\n');
   }
@@ -2373,8 +2373,8 @@
     var parts = [
       '<div class="chapter-body">',
       '  <div class="callout callout-info">',
-      '    <p class="callout-title">纯前端确定性量化计算器与轨迹回放器总览</p>',
-      '    <p>以下 ' + totalLabs + ' 个工程实验基于第一性原理解析公式构建，覆盖基础前置、AI Infra、模型训练与 Agent 机制的核心边界条件。您也可以在对应章节阅读时直接内嵌体验。</p>',
+      '    <p class="callout-title">纯前端确定性计算器与轨迹回放器总览</p>',
+      '    <p>以下 ' + totalLabs + ' 个工程实验基于显式解析公式构建，覆盖基础前置、AI Infra、模型训练与 Agent 机制的核心边界条件。您也可以在对应章节阅读时直接内嵌体验。</p>',
       '  </div>'
     ];
 

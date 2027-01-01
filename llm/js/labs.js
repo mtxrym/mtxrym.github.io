@@ -13,7 +13,7 @@
   }
 
   var CE = guide.CalcEngine;
-  var DISCLAIMER = '第一性原理分析估算 (First-Principles Analytical Estimate)';
+  var DISCLAIMER = '解析模型估算 (Analytical Model Estimate)';
   var mountCounter = 0;
 
   /* ------------------------------------------------------------------------
@@ -305,9 +305,9 @@
                 '<option value="kimi_k2">Kimi K2 (1.04T-A32B · MLA)</option>' +
                 '<option value="kimi_linear_48b">Kimi Linear (48B-A3B · 3:1 KDA+MLA)</option>' +
                 '<option value="gemma3_27b">Gemma 3 27B (Dense · 5:1 SWA W=1024)</option>' +
-                '<option value="qwen4_35b_a3b">Qwen4-35B-A3B (35B+20.5B Host · 3:1 GDN+QSA)</option>' +
-                '<option value="ling33_flash">Ant Ling-3.3-flash 560B-A25B (7:1 KDA/CSA)</option>' +
-                '<option value="hy41_flash">Tencent Hy4.1-flash 220B-A12B (63.5B Engram + MLA)</option>' +
+                '<option value="qwen4_35b_a3b">Qwen4-35B-A3B (35B+20.5B 主机查表 · 3:1 GDN 线性+QSA 稀疏)</option>' +
+                '<option value="ling33_flash">Ant Ling-3.3-flash 560B-A25B (7:1 KDA 线性+CSA 稀疏 MLA)</option>' +
+                '<option value="hy41_flash">Tencent Hy4.1-flash 220B-A12B (63.5B Engram 主机查表 + MLA)</option>' +
               '</optgroup>' +
               '<optgroup label="入门 7B–14B 模型 (L0–L2)">' +
                 '<option value="llama3_8b">Llama-3.1 8B (Dense · GQA-8)</option>' +
@@ -731,7 +731,7 @@
       var kvCapNote = '所有 KV 字节均按精确整数公式核算；当前选中机制以绿色高亮。';
       if (res.kv.mode === 'hybrid_kda_mla') {
         kvCapNote = res.inputs.modelId === 'ling33_flash'
-          ? ('Ant Ling-3.3-flash 7:1 KDA+CSA：仅 9/72 层 CSA 稀疏 MLA 随上下文线性增长，63/72 层 KDA 占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。')
+          ? ('Ant Ling-3.3-flash 7:1 混合注意力（KDA 线性 + CSA 稀疏 MLA）：仅 9/72 层 CSA 随上下文线性增长，63/72 层 KDA 占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。')
           : ('Kimi Linear 3:1 KDA+MLA：仅 1/4 MLA 层随上下文线性增长，3/4 KDA 层占用常量状态 O(1) = ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列。');
       } else if (res.kv.mode === 'hybrid_swa_mla') {
         kvCapNote = '1:3 Sparse+SWA MLA：仅 12/42 层稀疏 MLA 随上下文线性增长，30/42 层 SWA MLA 锁定 W=512 窗口上限（固定 ' + fmtNum(res.kv.stateMiBPerSeq, 2) + ' MiB/序列）。';
@@ -986,8 +986,8 @@
                 '<option value="llama3_70b">Llama-3 70B (Dense · n_kv=8)</option>' +
                 '<option value="deepseek_v3">DeepSeek-V3 (671B MoE)</option>' +
                 '<option value="kimi_k2">Kimi K2 (1.04T MoE)</option>' +
-                '<option value="ling33_flash">Ant Ling-3.3-flash 560B-A25B (7:1 KDA/CSA)</option>' +
-                '<option value="hy41_flash">Tencent Hy4.1-flash 220B-A12B (63.5B Engram + MLA)</option>' +
+                '<option value="ling33_flash">Ant Ling-3.3-flash 560B-A25B (7:1 KDA 线性+CSA 稀疏)</option>' +
+                '<option value="hy41_flash">Tencent Hy4.1-flash 220B-A12B (63.5B Engram 查表 + MLA)</option>' +
               '</optgroup>' +
               '<optgroup label="入门微调模型 (7B–14B)">' +
                 '<option value="llama3_8b">Llama-3.1 8B (Dense · n_kv=8)</option>' +
@@ -1111,7 +1111,7 @@
         '<div style="padding:0 18px 14px;background:var(--surface);" data-slot="table"></div>' +
         '<div class="lab-warnings" data-slot="warnings"></div>' +
         renderGuideBox([
-          '点击「入门 · 1×RTX 4090 · Llama-3.1 8B QLoRA」，再依次把训练模式切为 LoRA 与全参 Full-FT，对比单卡总显存从 ~6 GB → ~18 GB → ~130 GB (OOM) 的剧变。',
+          '点击「入门 · 1×RTX 4090 · Llama-3.1 8B QLoRA」，再依次把训练模式切为 LoRA 与全参 Full-FT，对比单卡总显存从 ~6 GB → ~18 GB → ~130 GB (OOM) 的变化。',
           '切回「Korthikanti 选择性重算 (s=8192)」，将激活重算模式在「无重算」与「选择性注意力重算」间切换，观察仅增加 <5% FLOPs 即可削减 ~90% 激活显存。',
           '点击「ZB2P 零气泡」与「ZBV 零气泡」，对比同样 0% 气泡下 ZBV 如何把激活显存峰值压回 1×（代价是 2× P2P 通信）。'
         ]) +
@@ -1669,7 +1669,7 @@
         renderEvents(res.timelines.disaggregated, 194, 20, 'Decode 池') +
         '<text x="16" y="246" font-size="12.5" fill="var(--diag-ink-muted)">■ 绿 Decode  ■ 蓝 Prefill/Chunk  ■ 红 Prefill 阻塞 (ΔITL=' + fmtMs(res.modes.colocated_static.itlStallMs) + ')  ■ 琥珀 KV 暴露 (' + fmtMs(expKv) + ')</text>' +
         '</svg>';
-      return wrapSvg(svg, '混部静态批在 Req #2 抵达时会彻底卡死正在生成中的 Decode；PD 分离结合按层流水 KV 传输与分层前缀卸载可进一步压低 TTFT 并实现零 ΔITL 抖动。');
+      return wrapSvg(svg, '混部静态批在 Req #2 抵达时会阻塞正在生成中的 Decode；PD 分离结合按层流水 KV 传输与分层前缀卸载可进一步压低 TTFT 并消除 ΔITL 抖动。');
     }
 
     function buildGoodputSvg(res) {
@@ -1967,8 +1967,8 @@
               '<option value="deepseek_v3"' + (state.model === 'deepseek_v3' ? ' selected' : '') + '>DeepSeek-V3 (L=61, n_h=128)</option>' +
               '<option value="kimi_k2"' + (state.model === 'kimi_k2' ? ' selected' : '') + '>Kimi K2 (L=61, n_h=64)</option>' +
               '<option value="llama3_70b"' + (state.model === 'llama3_70b' ? ' selected' : '') + '>Llama-3 70B (L=80, n_h=64)</option>' +
-              '<option value="ling33_flash"' + (state.model === 'ling33_flash' ? ' selected' : '') + '>Ant Ling-3.3-flash 560B-A25B (L=72, n_h=64, 7:1 KDA/CSA)</option>' +
-              '<option value="hy41_flash"' + (state.model === 'hy41_flash' ? ' selected' : '') + '>Tencent Hy4.1-flash 220B-A12B (L=42, n_h=64, Engram+MLA)</option>' +
+              '<option value="ling33_flash"' + (state.model === 'ling33_flash' ? ' selected' : '') + '>Ant Ling-3.3-flash 560B-A25B (L=72, n_h=64, 7:1 KDA 线性+CSA 稀疏)</option>' +
+              '<option value="hy41_flash"' + (state.model === 'hy41_flash' ? ' selected' : '') + '>Tencent Hy4.1-flash 220B-A12B (L=42, n_h=64, Engram 查表+MLA)</option>' +
             '</select></div>' +
           '<div class="lab-field"><div class="lab-field-head"><label for="' + uid + '-s4">上下文长度 S</label></div>' +
             '<select id="' + uid + '-s4" data-control="seqLen">' +
@@ -2045,7 +2045,7 @@
       var mhaAi = attn.byId && attn.byId.mha ? attn.byId.mha.arithmeticIntensity : 1.0;
       var mlaAbsAi = attn.byId && attn.byId.mla_absorbed_bf16 ? attn.byId.mla_absorbed_bf16.arithmeticIntensity : 0;
       var flashMlaAi = attn.byId && attn.byId.flashmla_fp8 ? attn.byId.flashmla_fp8.arithmeticIntensity : 0;
-      return wrapSvg(svg, '权重吸收将 W_UK 与 W_UV 离线折叠进 Q 与输出投影，使当前模型 MLA 解码算术强度从 MHA 的 ' + fmtNum(mhaAi, 1) + ' 跃升至 ' + fmtNum(mlaAbsAi, 1) + '（BF16）/ ' + fmtNum(flashMlaAi, 1) + '（FlashMLA FP8）FLOPs/B！');
+      return wrapSvg(svg, '权重吸收将 W_UK 与 W_UV 离线折叠进 Q 与输出投影，使当前模型 MLA 解码算术强度从 MHA 的 ' + fmtNum(mhaAi, 1) + ' 提升至 ' + fmtNum(mlaAbsAi, 1) + '（BF16）/ ' + fmtNum(flashMlaAi, 1) + '（FlashMLA FP8）FLOPs/B。');
     }
 
     function buildRopeSvg(ry) {
@@ -2230,7 +2230,7 @@
             '<thead><tr><th>MLA 阶段路径对比 (S=' + fmtInt(a.seqLen) + ')</th><th class="num">内积维度</th><th class="num">内容路径 FLOPs (GFLOPs)</th><th class="num">相对开销 / 收益</th><th>工程建议</th></tr></thead>' +
             '<tbody>' +
               '<tr><td>Prefill 解压标准计算 (Decompressed)</td><td class="num">d_h=' + a.headDim + '</td><td class="num">' + fmtNum(preDecompG, 1) + '</td><td class="num">1.00× (基线)</td><td>Prefill 算力受限，必须临时解压 K/V</td></tr>' +
-              '<tr><td>Prefill 误开矩阵吸收 (Absorbed 陷阱)</td><td class="num">d_c=' + a.d_c + '</td><td class="num">' + fmtNum(preAbsorbG, 1) + '</td><td class="num" style="color:var(--danger);font-weight:700;">' + fmtNum(preRatio, 2) + '× FLOP 膨胀</td><td>禁止在 Prefill 阶段使用矩阵吸收！</td></tr>' +
+              '<tr><td>Prefill 误开矩阵吸收 (Absorbed 陷阱)</td><td class="num">d_c=' + a.d_c + '</td><td class="num">' + fmtNum(preAbsorbG, 1) + '</td><td class="num" style="color:var(--danger);font-weight:700;">' + fmtNum(preRatio, 2) + '× FLOP 膨胀</td><td>Prefill 阶段不应使用矩阵吸收</td></tr>' +
               '<tr><td>Decode 矩阵吸收 (FlashMLA)</td><td class="num">c^KV=' + a.d_c + '</td><td class="num">' + fmtNum(mlaB.decodeGFlopsTotal, 1) + '</td><td class="num" style="color:var(--ok);font-weight:700;">' + fmtNum(mlaB.compressionVsMha, 2) + '× HBM 压缩</td><td>Decode 带宽受限，吸收收益最大化</td></tr>' +
             '</tbody></table></div>';
         slotWarnings.innerHTML = '';
@@ -2247,7 +2247,7 @@
           '<div class="data-table-wrap" style="margin:12px 0 6px;"><table class="data-table">' +
             '<thead><tr><th>位置编码方案</th><th class="num">偏移 Δm=' + ry.probeAtDelta.delta + ' 点积</th><th class="num">与原始 RoPE 偏差</th><th>工程特征</th></tr></thead>' +
             '<tbody>' +
-              '<tr><td>原始 RoPE (基准)</td><td class="num">' + fmtNum(ry.probeAtDelta.orig, 4) + '</td><td class="num">0.0000</td><td>超出 L_orig 后外推崩溃</td></tr>' +
+              '<tr><td>原始 RoPE (基准)</td><td class="num">' + fmtNum(ry.probeAtDelta.orig, 4) + '</td><td class="num">0.0000</td><td>超出 L_orig 后外推精度明显下降</td></tr>' +
               '<tr><td>YaRN NTK-by-parts</td><td class="num">' + fmtNum(ry.probeAtDelta.yarn, 4) + '</td><td class="num">' + fmtNum(Math.abs(ry.probeAtDelta.yarn - ry.probeAtDelta.orig), 4) + '</td><td>高频不插值，保持局部锐度</td></tr>' +
               '<tr><td>朴素位置插值 (PI)</td><td class="num">' + fmtNum(ry.probeAtDelta.pi, 4) + '</td><td class="num">' + fmtNum(Math.abs(ry.probeAtDelta.pi - ry.probeAtDelta.orig), 4) + '</td><td>全部维度压缩导致近距模糊</td></tr>' +
             '</tbody></table></div>';
@@ -2605,7 +2605,7 @@
         '<text x="18" y="' + (H - 8) + '" font-size="12.5" fill="var(--diag-ink-muted)">┄ 红 k1=-δ（可为负）  — 琥珀 k2=0.5δ²（有偏）  — 绿 k3=e^δ-1-δ（无偏非负）</text>' +
         '</svg>';
       var rlCaption = res.groupStats.isDegenerate
-        ? '当前为退化组（全对或全错，σ_r = 0），组内优势已安全归零且 DAPO 自动 SKIP 过滤；GSPO 序列几何平均 s_4(θ) = ' + fmtNum(o4.gspo.seqRatio, 5) + '。'
+        ? '当前为退化组（全对或全错，σ_r = 0），组内优势已安全置为 0 且 DAPO 自动 SKIP 过滤；GSPO 序列几何平均 s_4(θ) = ' + fmtNum(o4.gspo.seqRatio, 5) + '。'
         : 'GRPO 在错误样本上除以各自长度 |o_i|，当前短错答承受 ' + fmtNum(res.summary.grpoWrongLengthBiasRatio, 1) + '× 于长错答的惩罚；CISPO 保留裁剪外梯度，Schulman k3 恒满足无偏非负。';
       return wrapSvg(svg, rlCaption);
     }
@@ -2655,7 +2655,7 @@
         {
           label: '组均值 μ_r / 总体标准差 σ_r',
           value: fmtNum(res.groupStats.meanReward, 2) + ' / ' + fmtNum(res.groupStats.stdReward, 4),
-          sub: res.groupStats.isDegenerate ? '全同组 -> 优势安全归零' : 'ddof=0 总体标准差',
+          sub: res.groupStats.isDegenerate ? '全同组 -> 优势安全置为 0' : 'ddof=0 总体标准差',
           tone: res.groupStats.isDegenerate ? 'warn' : 'info',
           attr: 'data-metric="group-stats"'
         },
@@ -2779,7 +2779,7 @@
       var naiveSub = isMixed
         ? ('min(A_pass) − max(A_fail) = ' + fmtSigned(gRes.naiveGrpo.passFailMargin, 3) +
           (gRes.naiveGrpo.inversionPairs > 0 ? (' · 反转对 ' + gRes.naiveGrpo.inversionPairs) : '') +
-          (gRes.naiveGrpo.hackBeatsFail ? ' · 作弊反超诚实失败!' : ''))
+          (gRes.naiveGrpo.hackBeatsFail ? ' · 作弊反超诚实失败' : ''))
         : (gRes.groupStats.allPassL0
           ? 'σ(r0) = 0 · 单一加权 z-score 易受高方差维度主导'
           : '全挂组仍混入 L1/L2 风格梯度');
@@ -3032,9 +3032,9 @@
             '<div class="lab-field-head"><label for="' + uid + '-cmode">上下文压缩策略</label></div>' +
             '<select id="' + uid + '-cmode" data-control="compactionMode">' +
               '<option value="none" selected>无压缩 (Append-Only)</option>' +
-              '<option value="cliff">CliffCompaction (触阈悬崖单段压缩 · 护缓存)</option>' +
+              '<option value="cliff">CliffCompaction (触阈单段压缩 · 护缓存)</option>' +
               '<option value="lazysweep">LazySweep（延迟清扫保前缀 · 2612.28038）</option>' +
-              '<option value="sliding">滑动窗口 Sliding (每轮裁剪 · 摧毁缓存)</option>' +
+              '<option value="sliding">滑动窗口 Sliding (每轮裁剪 · 破坏缓存)</option>' +
               '<option value="tool_clearing">Tool-Result Clearing (清理旧工具输出)</option>' +
             '</select>' +
           '</div>' +
@@ -3048,8 +3048,8 @@
         '<div style="padding:0 18px 14px;background:var(--surface);" data-slot="table"></div>' +
         '<div class="lab-warnings" data-slot="warnings"></div>' +
         renderGuideBox([
-          '点击「注入时间戳/重排破坏前缀」，观察 20 轮 Agent 交互的 KV 命中率从 92.1% 跌至 0%、账单暴涨 5.83× 的物理惩罚。',
-          '对比点击「60 轮 Sliding 毁缓存对照」与「60 轮 LazySweep 保前缀」，观察延迟清扫如何避免高频修改前缀击穿缓存。',
+          '点击「注入时间戳/重排破坏前缀」，观察 20 轮 Agent 交互的 KV 命中率从 92.1% 降至 0%，以及输入账单升至 5.83× 的额外开销。',
+          '对比点击「60 轮 Sliding 毁缓存对照」与「60 轮 LazySweep 保前缀」，观察延迟清扫如何避免高频修改前缀导致缓存失效。',
           '切换 Prompt Cache 计费模型至「Gemini 4 (1.25×写 / 0.05×读)」与「Anthropic 1h (2×写)」，观察不同读折扣与写附加费的回本轮次差异。'
         ]) +
       '</div>';
@@ -3163,7 +3163,7 @@
         '<text x="' + (padL - 6) + '" y="' + (padT + plotH) + '" text-anchor="end" font-size="12.5" fill="var(--diag-ink-muted)">0</text>' +
         '<text x="16" y="' + (H - 8) + '" font-size="12.5" fill="var(--diag-ink-muted)">■ 绿 KV 命中 ($' + fmtNum(res.inputs.priceCache, 2) + '/1M)  ■ 珊瑚 未命中写 ($' + fmtNum(res.inputs.priceIn * writeMult, 2) + '/1M)  ● 蓝点 = 触发 Compaction</text>' +
         '</svg>';
-      return wrapSvg(svg, 'Append-Only 稳定前缀下，每轮仅需为新增增量付费；滑动窗口或动态重排前缀会摧毁整条 KV 缓存，长 TTL 写入附加费需足够复用轮次方可回本。');
+      return wrapSvg(svg, 'Append-Only 稳定前缀下，每轮仅需为新增增量付费；滑动窗口或动态重排前缀会使整条 KV 缓存失效，长 TTL 写入附加费需足够复用轮次方可回本。');
     }
 
     function update(forceInputs) {
@@ -3435,8 +3435,8 @@
         '<div class="lab-warnings" data-slot="summary"></div>' +
         renderGuideBox([
           '从「场景 0（入门）」开始点击「下一步」走完 3 轮，观察 messages 如何在尾部追加 role:"tool" 与 tool_call_id 并切到「关闭护栏」看悬空 tool_call_id 触发 HTTP 400。',
-          '切到「场景 1（GPU OOM 排障）」并对比护栏开关，观察全量拉取 5,000 行日志如何瞬间把上下文推入 48K Context Rot 并让成本暴涨 17.2×。',
-          '切到「场景 2（PR 间接提示注入）」或「场景 3（MCP Rug-Pull + Saga）」，回放 CaMeL 能力门控与 SHA-256 工具钉扎如何在工具边界硬拦截安全攻击。'
+          '切到「场景 1（GPU OOM 排障）」并对比护栏开关，观察全量拉取 5,000 行日志如何直接把上下文推至 48K Context Rot 区，并使成本升至 17.2×。',
+          '切到「场景 2（PR 间接提示注入）」或「场景 3（MCP Rug-Pull + Saga）」，回放 CaMeL 能力门控与 SHA-256 工具钉扎如何在工具边界拦截安全攻击。'
         ]) +
       '</div>';
 
@@ -3481,7 +3481,7 @@
       slotProgress.style.width = pct.toFixed(1) + '%';
       slotProgress.style.background = state.mode === 'naive' ? 'var(--danger)' : 'var(--accent)';
 
-      var phaseMap = { diagnose: '诊断', execute: '执行', recover: '纠错/拦截', verify: '验证闭环', fail: '故障失控' };
+      var phaseMap = { diagnose: '诊断', execute: '执行', recover: '纠错/拦截', verify: '验证闭环', fail: '故障中止' };
       slotMetrics.innerHTML = renderMetricsStrip([
         {
           label: '轨迹进度 / 阶段',
@@ -3692,12 +3692,12 @@
 
   var HUB_GUIDED_HINTS = {
     'calc-3': [
-      '切换「混部静态批」「Chunked Prefill」与「PD 分离」，观察长 Prefill 如何令混部 ITL 尖峰击穿 50 ms SLO，而 PD 分离彻底消除干扰。',
+      '切换「混部静态批」「Chunked Prefill」与「PD 分离」，观察长 Prefill 如何令混部 ITL 尖峰超出 50 ms SLO，而 PD 分离隔离了这类干扰。',
       '点击「低速 200GbE KV 传输瓶颈」预设，观察暴露传输时间 T_kv 反超 Prefill 计算时的警告，再将传输模式改为「按层流水 Layer-Pipelined」。',
       '点击「Dynamo 按层流水 + Mooncake 80% 命中」，观察前缀卸载如何同时削减 Prefill 计算与最优 P:D 副本配比。'
     ],
     'calc-4': [
-      '在 4A 视图对比「MLA 未吸收」与「MLA 矩阵吸收」，观察 Decode 访存压缩 56.9× 与算术强度跃升的物理本质。',
+      '在 4A 视图对比「MLA 未吸收」与「MLA 矩阵吸收」，观察 Decode 访存压缩 56.9× 与算术强度提升的原因。',
       '在 4B 视图调节 YaRN 扩展倍数 s 与 β，观察高频维度如何保持原频旋转而低频维度线性插值。',
       '在 4C 视图把 Zipf 偏度拉高到 1.4，对比固定 Capacity Factor 丢 Token 与 Dropless MegaBlocks 零丢弃。'
     ],
@@ -3707,17 +3707,17 @@
       '展开下方 Conditional GDPO 面板，调高格式/风格权重 w1/w2 观察 Naive GRPO 如何出现「优雅失败反超通过解」的单调性反转。'
     ],
     'calc-7': [
-      '在短上下文（S=512）下拖动批大小 B 跨过盈亏拐点 B_be，观察稠密模型高并发下投机解码从加速转为减速的退化墙。',
+      '在短上下文（S=512）下拖动批大小 B 跨过盈亏平衡批大小 B_be，观察稠密模型高并发下投机解码从加速转为减速的拐点。',
       '将上下文长度 S 拉到 32K（MagicDec 区间），观察 KV 带宽占比扩大如何使投机解码在高并发下重新保持正加速。',
       '切至 DeepSeek-V3 MoE 预设，观察专家并集效应导致的非单调加速曲线。'
     ],
     'calc-8': [
       '在 64 卡 IB NDR 拓扑下对比 1 MB 小消息与 256 MB 大消息，观察 Tree 与 Ring 在延迟/带宽交叉点 M* 前后的胜负反转。',
-      '在 72 卡 NVLink 5/6 下开启 NVLS/SHARP，观察网络内归约如何削减有效跳数并抬升 BusBW。',
-      '切至 All-to-All 对比 RoCEv2 ECMP 碰撞与 UEC Packet Spraying，并体验 DeepEP IBGDA 对 SM 占用税的释放。'
+      '在 72 卡 NVLink 5/6 下开启 NVLS/SHARP（交换机内集合归约），观察网内归约如何削减有效跳数并抬升 BusBW。',
+      '切至 All-to-All 对比 RoCEv2 ECMP 哈希碰撞与 UEC Packet Spraying，并观察 DeepEP IBGDA（GPU 直驱 RDMA）如何消除 SM 占用税。'
     ],
     'calc-9': [
-      '在 9A 视图切换关闭/开启 XGrammar 约束解码，观察单步仅 0.8% 语法错误在 15 步任务与 k=5 次连续 pass^k 下造成的可靠性断崖。',
+      '在 9A 视图切换关闭/开启 XGrammar 约束解码，观察单步仅 0.8% 语法错误在 15 步任务与 k=5 次连续 pass^k 下造成的可靠性快速衰减。',
       '对比 pass@k（至少 1 次成功）与 pass^k（连续 k 次全成功）随 k 增大的反向分叉。',
       '在 9B 视图调节混淆矩阵 FP/FN，观察表面一致率 p_o 与 Cohen κ 的落差以及 Rogan–Gladen 真实通过率偏差校正。'
     ]
@@ -3813,7 +3813,7 @@
 
     containerEl.innerHTML =
       '<div class="callout callout-info" style="margin-top:0;">' +
-        '<div class="callout-title">' + totalLabs + ' 个第一性原理工程实验室（L0 入门 → L3 前沿）</div>' +
+        '<div class="callout-title">' + totalLabs + ' 个交互式工程实验室（L0 入门 → L3 前沿）</div>' +
         '<p style="margin:0;">所有计算器均由纯确定性数学引擎（<code>calc-engine.js</code>）实时推导，涵盖从零基础采样分布 / KV Cache 步进、消费级单卡 RTX 4090 / QLoRA / RAG 选型，到万卡 5D 并行、PD 分离与 Agent 可靠性校准。支持按难度分层筛选与键盘方向键切换，并已同步嵌入各对应章节。</p>' +
       '</div>' +
       '<h2 id="labs-workspace">交互式实验工作台</h2>' +
