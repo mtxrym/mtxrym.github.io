@@ -1,6 +1,6 @@
 # LLM 工程指南 · Android App
 
-面向 `/llm/` v3（L0 入门到 L3 精通大模型工程教学：27 篇全栈章节横跨 Track 0 基础前置 `F1–F3` · Track A AI Infra `A1–A8` · Track B 模型训练 `B1–B8` · Track C Agent 机制 `C1–C8`，配 13 大交互实验室、6 条学习路线与 64 条双语术语表）的独立离线优先 Android 客户端（Kotlin + Jetpack Compose + Material 3 + `androidx.webkit`）。
+面向 `/llm/` v3（L0 入门到 L3 精通大模型工程教学：27 篇全栈章节横跨 Track 0 基础前置 `F1–F3` · Track A AI Infra `A1–A8` · Track B 模型训练 `B1–B8` · Track C Agent 机制 `C1–C8`，配 13 大交互实验室、6 条学习路线与 68 条双语术语表）的独立离线优先 Android 客户端（Kotlin + Jetpack Compose + Material 3 + `androidx.webkit`）。
 
 - 应用包名：`io.github.mtxrym.llmguide`（Debug 版为 `.debug`，可与主站 AI Coding Feed App 共存安装）
 - 最低系统：Android 8.0（API 26）· 目标/编译 SDK：API 36

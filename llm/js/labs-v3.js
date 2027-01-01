@@ -13,7 +13,7 @@
   }
 
   var CE = guide.CalcEngine;
-  var DISCLAIMER = '第一性原理分析估算 (First-Principles Analytical Estimate)';
+  var DISCLAIMER = '解析模型估算 (Analytical Model Estimate)';
   var uidCounter = 0;
 
   function nextUid() {
@@ -228,8 +228,8 @@
         '<div style="padding:0 18px 14px;background:var(--surface);" data-slot="table"></div>' +
         '<div class="lab-warnings" data-slot="warnings"></div>' +
         renderGuideBox([
-          '将 Temperature 拉至 0.00（Greedy），观察香农熵 H 归零、有效词表 2^H 坍缩为 1.00，理解代码生成与评测为何偏好低温度。',
-          '切换到「事实问答」并点「高温无截断发散 (T=1.8)」，观察尾部离谱词（banana）如何渗入采样池，再将 Min-p 缓慢拉到 0.05 看其如何一刀切掉所有噪声尾词。',
+          '将 Temperature 拉至 0.00（Greedy），观察香农熵 H 降至 0、有效词表 2^H 收敛为 1.00，理解代码生成与评测为何偏好低温度。',
+          '切换到「事实问答」并点「高温无截断发散 (T=1.8)」，观察尾部低相关词（banana）如何渗入采样池，再将 Min-p 调至 0.05 看其如何过滤噪声尾词。',
           '切换到「代码补全」并调高 Repetition Penalty 至 1.50，观察上下文中已出现过的 Token（n、1）如何被压低 logit 进而改变 Top-1 排序。'
         ]) +
       '</div>';
@@ -519,7 +519,7 @@
         '<div class="lab-warnings" data-slot="warnings"></div>' +
         renderGuideBox([
           '连续点击「Next Token (+1)」或拖动步数 t，观察 Decode 阶段 Q 始终保持 [B, 1, n_h, d_h]，而 K_cache/V_cache 沿序列维 S+t 线性追加。',
-          '点击切换「KV Cache: OFF」，观察每步计算量瞬间从 O(S) 退化为 O((S+t)²) 暴涨数百至数千倍，直观理解为何生产推理绝不能关闭 KV 缓存。',
+          '点击切换「KV Cache: OFF」，观察每步计算量从 O(S) 退化为 O((S+t)²) 并增至数百至数千倍，理解为何推理服务默认开启 KV 缓存。',
           '将提示词长度调至 16K 并对比「Llama-3 70B (GQA-8)」与「DeepSeek-V3 (MLA)」，观察 MLA 潜向量缓存如何把单序列 KV 显存压缩数倍。'
         ]) +
       '</div>';
@@ -567,7 +567,7 @@
 
       var decBoxFill = on ? 'var(--diag-green)' : 'var(--diag-coral)';
       var decBoxStroke = on ? 'var(--diag-green-stroke)' : 'var(--danger)';
-      var decTitle = on ? ('Decode t=' + state.decodeStep + '（KV ON · O(S+t)）') : ('Decode t=' + state.decodeStep + '（无 KV · O((S+t)²) 灾难）');
+      var decTitle = on ? ('Decode t=' + state.decodeStep + '（KV ON · O(S+t)）') : ('Decode t=' + state.decodeStep + '（无 KV · O((S+t)²) 全量重算）');
 
       var svg = '<svg class="tech-diagram" viewBox="0 0 ' + W + ' ' + H + '" style="min-width:620px;" role="img" aria-label="Prefill 与 Decode 阶段张量维度图、累计 KV 显存条与 FLOPs 节省对比">' +
         '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="var(--diag-bg)"/>' +
@@ -592,7 +592,7 @@
         '<polygon points="352,76 344,71 344,81" fill="var(--diag-line)"/>' +
 
         /* Middle: Cumulative KV Memory Bar */
-        '<text x="20" y="162" font-size="13" font-weight="700" fill="var(--diag-ink)">累计 KV Cache 显存构成（' + (on ? (fmtMem(res.kv.totalKvMB) + ' · ' + fmtNum(res.kv.kibPerToken, 1) + ' KiB/tok') : '已关闭缓存：0 MB 常驻，但每步临时重算全部 KV！') + '）</text>' +
+        '<text x="20" y="162" font-size="13" font-weight="700" fill="var(--diag-ink)">累计 KV Cache 显存构成（' + (on ? (fmtMem(res.kv.totalKvMB) + ' · ' + fmtNum(res.kv.kibPerToken, 1) + ' KiB/tok') : '已关闭缓存：0 MB 常驻，每步临时重算全部 KV') + '）</text>' +
         '<rect x="' + barX + '" y="172" width="' + barW + '" height="22" rx="4" fill="var(--diag-slate)" stroke="var(--border)"/>' +
         (on ? (
           '<rect x="' + barX + '" y="172" width="' + (pRatio * barW).toFixed(1) + '" height="22" rx="3" fill="var(--diag-blue-stroke)"/>' +
@@ -623,7 +623,7 @@
         {
           label: '第 t=' + state.decodeStep + ' 步单步计算量',
           value: fmtFlopsG(res.flops.activeStepGFlops),
-          sub: on ? ('较无缓存省 ' + fmtNum(res.flops.stepFlopsSavedRatio, 1) + '×') : ('无缓存暴涨 ' + fmtNum(res.flops.stepFlopsSavedRatio, 1) + '×！'),
+          sub: on ? ('较无缓存省 ' + fmtNum(res.flops.stepFlopsSavedRatio, 1) + '×') : ('无缓存增至 ' + fmtNum(res.flops.stepFlopsSavedRatio, 1) + '×'),
           tone: on ? 'ok' : 'danger',
           attr: 'data-metric="kvtrace-flops"'
         },
@@ -743,7 +743,7 @@
       { id: 'small_lc', label: '小型知识库 (40 篇 · 长上下文胜出)', patch: { corpusDocs: 40, avgDocTokens: 1200, chunkTokens: 512, overlapRatio: 0.15, topK: 8, queriesPerDay: 500, provider: 'gemini4', useReranker: true, useContextualRetrieval: true } },
       { id: 'mid_hybrid', label: '中型企业文档 (2,000 篇 · 混合 RAG)', patch: { corpusDocs: 2000, avgDocTokens: 1200, chunkTokens: 512, overlapRatio: 0.15, topK: 8, queriesPerDay: 2000, provider: 'claude_sonnet', useReranker: true, useContextualRetrieval: true } },
       { id: 'large_hnsw', label: '大规模库 (25,000 篇 · HNSW 内存评估)', patch: { corpusDocs: 25000, avgDocTokens: 1500, chunkTokens: 512, overlapRatio: 0.15, topK: 10, queriesPerDay: 5000, provider: 'openai_gpt6', useReranker: true, useContextualRetrieval: true } },
-      { id: 'cliff_272k', label: 'OpenAI 272K 阶梯悬崖 (300 篇 × 1.2K)', patch: { corpusDocs: 300, avgDocTokens: 1200, chunkTokens: 512, overlapRatio: 0.15, topK: 8, queriesPerDay: 1500, provider: 'openai_gpt6', useReranker: true, useContextualRetrieval: true } }
+      { id: 'cliff_272k', label: 'OpenAI 272K 分档计费 (300 篇 × 1.2K)', patch: { corpusDocs: 300, avgDocTokens: 1200, chunkTokens: 512, overlapRatio: 0.15, topK: 8, queriesPerDay: 1500, provider: 'openai_gpt6', useReranker: true, useContextualRetrieval: true } }
     ];
 
     container.innerHTML =
@@ -813,9 +813,9 @@
         '<div class="lab-viz" data-slot="viz"></div>' +
         '<div class="lab-warnings" data-slot="warnings"></div>' +
         renderGuideBox([
-          '点击「小型知识库 (40 篇)」观察总语料约 48K tokens 时长上下文 Prompt Caching 为何完胜任何 RAG（零分块、成本更低、召回更高）。',
+          '点击「小型知识库 (40 篇)」观察总语料约 48K tokens 时长上下文 Prompt Caching 为何优于各类 RAG（无需分块、成本更低、召回更高）。',
           '将文档数调至 25,000 篇，观察长上下文超出窗口上限被标红，同时对比 HNSW 向量索引的 FP32 与 SQ8 Int8 量化内存差异。',
-          '切换到「OpenAI 272K 阶梯悬崖 (300 篇)」并比较关闭/开启 Cross-Encoder 精排与 Contextual Retrieval 前缀对月账单与预估 Recall@K 的影响。'
+          '切换到「OpenAI 272K 分档计费 (300 篇)」并比较关闭/开启 Cross-Encoder 精排与 Contextual Retrieval 前缀对月账单与预估 Recall@K 的影响。'
         ]) +
       '</div>';
 

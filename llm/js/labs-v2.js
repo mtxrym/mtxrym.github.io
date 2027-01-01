@@ -13,7 +13,7 @@
   }
 
   var CE = guide.CalcEngine;
-  var DISCLAIMER = '第一性原理分析估算 (First-Principles Analytical Estimate)';
+  var DISCLAIMER = '解析模型估算 (Analytical Model Estimate)';
   var uidCounter = 0;
 
   function nextUid() {
@@ -173,7 +173,7 @@
 
     var presets = [
       { id: 'dense_short', label: 'Llama-3 70B 短上下文 (B=1 · B_be=162)', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 2, batchSize: 1, seqLen: 512, gamma: 4, alpha: 0.75, draftCostRatio: 0.04 } },
-      { id: 'dense_sat', label: '高并发算力饱和墙 (S=512, B=256)', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 2, batchSize: 256, seqLen: 512, gamma: 4, alpha: 0.75, draftCostRatio: 0.04 } },
+      { id: 'dense_sat', label: '高并发算力饱和 (S=512, B=256)', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 2, batchSize: 256, seqLen: 512, gamma: 4, alpha: 0.75, draftCostRatio: 0.04 } },
       { id: 'magicdec', label: 'MagicDec 长上下文 (S=32K, B=256)', patch: { gpu: 'h100_sxm', model: 'llama3_70b', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 2, batchSize: 256, seqLen: 32768, gamma: 4, alpha: 0.75, draftCostRatio: 0.04 } },
       { id: 'dsv3_mtp', label: 'DeepSeek-V3 MTP (γ=1, α=0.85, B=64)', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 8, batchSize: 64, seqLen: 4096, gamma: 1, alpha: 0.85, draftCostRatio: 0.03 } },
       { id: 'dsv3_eagle3', label: 'DeepSeek-V3 EAGLE-3 (MoE B=1 减速陷阱)', patch: { gpu: 'h200_sxm', model: 'deepseek_v3', weightPrecision: 'fp8', kvPrecision: 'fp8', numGpus: 8, batchSize: 1, seqLen: 4096, gamma: 4, alpha: 0.75, draftCostRatio: 0.04 } }
@@ -185,7 +185,7 @@
           '<p class="lab-title"><span class="lab-badge">LAB 7</span><span>投机解码屋顶线与高并发盈亏拐点仿真器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-7', 'a4', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('短上下文稠密算力饱和墙 vs MagicDec 长上下文红利 vs MoE 专家并集非单调曲线') +
+        renderDisclaimerBar('短上下文稠密算力饱和 vs MagicDec 长上下文收益 vs MoE 专家并集非单调曲线') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>典型投机解码场景预设</span><span class="lab-value" data-out="regime-tag"></span></div>' +
@@ -361,7 +361,7 @@
         '</svg>';
       return wrapSvg(svg, res.model.isMoE
         ? 'MoE 模型在极低并发（如 B=1）下验证步 B·V 个 Token 触发专家并集膨胀，净加速比可能先跌破 1.0× 再随并发上升回弹至峰值。'
-        : '短上下文高并发下验证步率先撞上 Tensor Core 算力天花板形成盈亏拐点 B_be；MagicDec 长上下文由 KV 带宽主导，高并发仍保持正向加速。');
+        : '短上下文高并发下验证步率先触及 Tensor Core 算力上限，形成盈亏平衡批大小 B_be；MagicDec 长上下文由 KV 带宽主导，高并发仍保持正向加速。');
     }
 
     function update() {
@@ -370,9 +370,9 @@
       root.querySelector('[data-out="regime-tag"]').textContent =
         res.hardware.name + ' · ' + res.inputs.effectiveComputePrec.toUpperCase() + ' · I_ridge=' + fmtNum(res.ridgePoint, 1) + ' · 验证态 ' + (res.current.verifyRegime === 'compute_bound' ? 'Compute-Bound' : 'Memory-Bound');
 
-      var beLabel = res.breakEvenBatch !== null ? ('B = ' + res.breakEvenBatch) : '无退化墙 (MagicDec)';
+      var beLabel = res.breakEvenBatch !== null ? ('B = ' + res.breakEvenBatch) : '无减速拐点 (MagicDec)';
       var beSub = res.breakEvenBatch !== null
-        ? (res.breakEvenBatch === 1 ? '全并发区间投机均负收益 (<1.0×)' : ('超过 B=' + res.breakEvenBatch + ' 撞算力天花板'))
+        ? (res.breakEvenBatch === 1 ? '全并发区间投机均负收益 (<1.0×)' : ('超过 B=' + res.breakEvenBatch + ' 触及算力上限'))
         : ('S=' + fmtInt(state.seqLen) + ' 高并发全程正向加速');
 
       slotMetrics.innerHTML = renderMetricsStrip([
@@ -517,7 +517,7 @@
           '<p class="lab-title"><span class="lab-badge">LAB 8</span><span>集合通信 α-β 延迟、BusBW 与计算重叠估算器</span></p>' +
           '<div class="lab-presets">' + renderHeaderLink('calc-8', 'a5', inHub) + '</div>' +
         '</div>' +
-        renderDisclaimerBar('NVLink 4/5/6 · IB NDR/XDR · RoCEv2 ECMP vs UEC Spray · Ring/Tree/SHARP 交叉点 M* · DeepEP SM 占用税') +
+        renderDisclaimerBar('NVLink 4/5/6 · IB NDR/XDR · RoCEv2 ECMP vs UEC Spray · Ring/Tree/SHARP 交叉点 M* · DeepEP IBGDA (GPU 直驱 RDMA) 消除 SM 税') +
         '<div class="lab-controls">' +
           '<div class="lab-field" style="grid-column:1 / -1;">' +
             '<div class="lab-field-head"><span>典型集合通信拓扑预设</span><span class="lab-value" data-out="ic-meta"></span></div>' +
@@ -569,7 +569,7 @@
             '<select id="' + uid + '-be" data-control="commBackend">' +
               '<option value="nccl_sm_tax" selected>NCCL 通信核 (15% SM 占用税)</option>' +
               '<option value="uccl_ep">UCCL-EP 256-QP (2% SM 税)</option>' +
-              '<option value="deepep_ibgda">DeepEP IBGDA (0% SM 税 · GPU 直驱)</option>' +
+              '<option value="deepep_ibgda">DeepEP IBGDA (0% SM 税 · GPU 直驱 RDMA)</option>' +
             '</select>' +
           '</div>' +
         '</div>' +
